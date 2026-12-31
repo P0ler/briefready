@@ -48,7 +48,7 @@ export function BriefView({ embedded = false, project, update, onAsk, wording, o
         </div>
       </div>
       {tab === 'Points' && (
-        <div role="group" aria-label="Brief point filter" className="segment">
+        <div role="group" aria-label="Brief point filter" className="segment filters">
           <button type="button" aria-pressed={focus === null} onClick={() => setFocus(null)} className="tab">All ({total})</button>
           {(Object.keys(CATEGORY_LABEL) as Category[]).filter((c) => counts[c] || focus === c).map((c) => (
             <button key={c} type="button" aria-pressed={focus === c} onClick={() => setFocus(c)} className="tab">{CATEGORY_LABEL[c]} ({counts[c]})</button>

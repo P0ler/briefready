@@ -31,7 +31,7 @@ function Screens({ ready }: { ready: boolean }) {
     <>
       <header className="topbar">
         <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <button type="button" onClick={() => w.go('home')} className="flex min-h-11 cursor-pointer items-center gap-2 text-left">
+          <button type="button" aria-label="BriefReady" onClick={() => w.go('home')} className="flex min-h-11 cursor-pointer items-center gap-2 text-left">
             <Image src={mark} alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
             <span className="display text-base">BriefReady</span>
           </button>

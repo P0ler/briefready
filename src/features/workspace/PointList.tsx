@@ -85,7 +85,7 @@ function Point({ project, item, category, delay, active, onPick, update }: {
         <div className="flex flex-wrap items-center gap-2">
           <Tag category={category} />
           <span className="ml-auto flex flex-wrap gap-1">
-            {item.reviewStatus === 'pending' && <button type="button" className="btn btn-ink btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { reviewStatus: 'reviewed' } })); }}>{category === 'unclear' ? 'Keep as unclear' : 'Accept'}</button>}
+            {item.reviewStatus === 'pending' && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { reviewStatus: 'reviewed' } })); }}>{category === 'unclear' ? 'Keep as unclear' : 'Accept'}</button>}
             {category === 'unclear' && item.evidence.length > 0 && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { commitment: 'confirmed', reviewStatus: 'reviewed' } })); }}>Mark confirmed</button>}
             <button type="button" className="quiet" onClick={() => { setDraft(item.title); setEditing(!editing); }}>{editing ? 'Cancel' : 'Edit'}</button>
           </span>

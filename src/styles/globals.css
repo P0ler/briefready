@@ -14,6 +14,10 @@
   --muted: #52525b;
   --teal: #006b63;
   --accent: #9b4500;
+  /* one family for the landing page and the app */
+  --font-body: var(--font-lp);
+  --font-head: var(--font-lp);
+  --font-num: var(--font-lp);
 }
 
 html { background: var(--canvas); color-scheme: light; }
@@ -21,7 +25,7 @@ body { min-height: 100dvh; color: var(--ink); font-family: var(--font-body), san
 ::selection { background: var(--ink); color: #fff; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 h1, h2, h3, .display { font-family: var(--font-head), sans-serif; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
-.num { font-family: var(--font-num), monospace; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-num), sans-serif; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .soft { color: var(--muted); }
 ::placeholder { color: #71717a; }
 
@@ -30,7 +34,7 @@ h1, h2, h3, .display { font-family: var(--font-head), sans-serif; font-weight: 6
 .cat-missing { --bg: #ffe4e6; --fg: #560015; --mark: #bc103b; }
 .cat-excluded { --bg: #e4e4e7; --fg: #27272a; --mark: #52525b; }
 .cat-suggested { --bg: #ccfbf1; --fg: #003733; --mark: #006b63; }
-.tag { display: inline-flex; align-items: center; gap: .3rem; background: var(--bg); color: var(--fg); font-family: var(--font-num), monospace; font-size: 12px; font-weight: 500; line-height: 1; padding: .34rem .55rem; border-radius: 99px; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: .3rem; background: var(--bg); color: var(--fg); font-family: var(--font-num), sans-serif; font-size: 12px; font-weight: 500; line-height: 1; padding: .34rem .55rem; border-radius: 99px; white-space: nowrap; }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .recess { background: var(--low); border: 1px solid var(--line); border-radius: 8px; }
@@ -62,6 +66,8 @@ h1, h2, h3, .display { font-family: var(--font-head), sans-serif; font-weight: 6
 .tab:hover:not(:disabled) { color: var(--ink); }
 .tab:disabled { opacity: .45; cursor: default; }
 .tab[aria-selected="true"], .tab[aria-current="step"], .tab[aria-pressed="true"] { background: var(--surface); color: var(--ink); border-color: var(--line); }
+/* filters sit under the view switch, so they carry no tray of their own */
+.segment.filters { padding: 0; background: none; border-color: transparent; }
 .file-picker:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .skeleton { background: var(--container); border-radius: 4px; animation: pulse 1s ease-in-out infinite alternate; }
@@ -82,7 +88,8 @@ h1, h2, h3, .display { font-family: var(--font-head), sans-serif; font-weight: 6
 /* Editorial scale: very wide display type, the client's words as the centrepiece */
 .topbar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: var(--surface); }
 @media (max-width: 639px) { .topbar { position: static; } .topbar > div { padding: .5rem 1rem; gap: .25rem; } .topbar .tab, .topbar .quiet { min-height: 2.75rem; padding-inline: .6rem; font-size: 13px; } }
-main h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); line-height: 1.05; }
+main:not(.lp) h1 { font-size: 28px; line-height: 34px; }
+main.lp h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); line-height: 1.05; }
 .mega { font-stretch: 122%; font-weight: 600; font-size: clamp(2.5rem, 5.4vw, 4.5rem); line-height: .94; letter-spacing: -.035em; }
 .mega > span { display: block; }
 .mega-end { font-size: clamp(2.6rem, 8vw, 6rem); }

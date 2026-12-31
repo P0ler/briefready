@@ -1,0 +1,163 @@
+import type {
+  EngineErrorCode,
+  EngineResult,
+  Evidence,
+  Item,
+  ItemProvenance,
+  Source,
+} from "@/lib/contracts";
+
+export type ContextualSignalKind =
+  | "negation"
+  | "uncertainty"
+  | "conditional"
+  | "retraction";
+
+export interface ContextualSignal {
+  kind: ContextualSignalKind;
+  match: string;
+}
+
+const CONTEXTUAL_SIGNAL_PATTERNS: ReadonlyArray<{
+  kind: ContextualSignalKind;
+  pattern: RegExp;
+}> = [
+  {
+    kind: "retraction",
+    pattern:
+      /\b(?:actually|instead|never\s*mind|scratch\s+that|ignore\s+that|forget\s+that|no\s+longer|changed\s+our\s+mind|drop\s+the|cancel\s+the)\b/i,
+  },
+  {
+    kind: "uncertainty",
+    pattern:
+      /\b(?:maybe|might|perhaps|possibly|not\s+sure|unsure|haven't\s+decided|havent\s+decided|undecided|tbd|to\s+be\s+confirmed|probably|hopefully)\b/i,
+  },
+  {
+    kind: "conditional",
+    pattern:
+      /\b(?:if|unless|depending\s+on|only\s+when|assuming|provided\s+that|in\s+case|whether)\b/i,
+  },
+  {
+    kind: "negation",
+    pattern:
+      /\b(?:no|not|never|don't|do\s+not|without|exclude|excluding|skip|none)\b/i,
+  },
+];
+
+export function ok<T>(value: T, warnings: string[] = []): EngineResult<T> {
+  return { ok: true, value, warnings };
+}
+
+export function fail<T = never>(
+  code: EngineErrorCode,
+  message: string,
+  details?: Record<string, unknown>
+): EngineResult<T> {
+  return {
+    ok: false,
+    error: details ? { code, message, details } : { code, message },
+  };
+}
+
+export function unique<T>(values: readonly T[]): T[] {
+  return [...new Set(values)];
+}
+
+/**
+ * Checks whether an Evidence record points to an exact UTF-16 span
+ * in the referenced Source text (inclusive start, exclusive end).
+ */
+export function hasExactEvidenceSpan(
+  source: Source,
+  evidence: Evidence
+): boolean {
+  if (evidence.sourceId !== source.id) return false;
+  if (!Number.isInteger(evidence.start) || !Number.isInteger(evidence.end)) {
+    return false;
+  }
+  if (evidence.start < 0 || evidence.end <= evidence.start) return false;
+  if (evidence.end > source.text.length) return false;
+  if (evidence.quote.length === 0) return false;
+  return source.text.slice(evidence.start, evidence.end) === evidence.quote;
+}
+
+function isSentenceBoundary(text: string, index: number): boolean {
+  const ch = text.charAt(index);
+  return ch === "\n" || ch === "." || ch === "!" || ch === "?";
+}
+
+/**
+ * Extracts the surrounding sentence span for contextual warning checks
+ * without altering the original source text.
+ */
+export function sentenceContextAround(
+  text: string,
+  start: number,
+  end: number
+): string {
+  let from = Math.max(0, start);
+  while (from > 0 && !isSentenceBoundary(text, from - 1)) {
+    from--;
+  }
+  let to = Math.min(text.length, end);
+  while (to < text.length && !isSentenceBoundary(text, to)) {
+    to++;
+  }
+  return text.slice(from, to);
+}
+
+/**
+ * Detects linguistic/contextual signals (negation, uncertainty, conditional
+ * language, retraction) to surface for human review. Does not determine
+ * semantic truth.
+ */
+export function detectContextualSignals(text: string): ContextualSignal[] {
+  const signals: ContextualSignal[] = [];
+  for (const { kind, pattern } of CONTEXTUAL_SIGNAL_PATTERNS) {
+    const match = pattern.exec(text);
+    if (match) {
+      signals.push({ kind, match: match[0] });
+    }
+  }
+  return signals;
+}
+
+export function createSequentialIdFactory(): (prefix: string) => string {
+  const counters = new Map<string, number>();
+  return (prefix: string) => {
+    const next = (counters.get(prefix) ?? 0) + 1;
+    counters.set(prefix, next);
+    return `${prefix}_${next}`;
+  };
+}
+
+/**
+ * Returns true only when an item has non-empty evidence whose spans match the
+ * referenced source texts verbatim. Neither `builder-edited` provenance nor
+ * `reviewStatus: "reviewed"` establishes client agreement on its own.
+ */
+export function canBeClientConfirmed(
+  item: Pick<Item, "evidence">,
+  sourceMap: ReadonlyMap<string, Source>
+): boolean {
+  if (item.evidence.length === 0) return false;
+  return item.evidence.every((ev) => {
+    const source = sourceMap.get(ev.sourceId);
+    return source !== undefined && hasExactEvidenceSpan(source, ev);
+  });
+}
+
+/**
+ * Determines provenance after a builder edit. Modifying either `title` or
+ * `description` switches provenance to `"builder-edited"` so builder-written
+ * text never retains `"client-quoted"` attribution.
+ */
+export function resolveEditedProvenance(
+  before: Pick<Item, "provenance" | "title" | "description">,
+  patch: { title?: string; description?: string }
+): ItemProvenance {
+  const titleChanged = patch.title !== undefined && patch.title !== before.title;
+  const descriptionChanged =
+    patch.description !== undefined && patch.description !== before.description;
+  return titleChanged || descriptionChanged ? "builder-edited" : before.provenance;
+}

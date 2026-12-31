@@ -223,7 +223,50 @@ export function buildProposalFromReply({
       continue;
     }
 
+    const signals = hasStrongUncertaintyOrConditional(
+      replySource.text,
+      evResult.value.verified
+    );
+    const isUncertainOrConditional =
+      signals.includes("uncertainty") || signals.includes("conditional");
+
+    if (evResult.warnings.length > 0) {
+      warnings.push(...evResult.warnings);
+      for (const w of evResult.warnings) pushFlag(existing.id, w);
+    }
+
     if (update.supersede) {
+      if (isUncertainOrConditional) {
+        const msg = `Withdrawal of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Item remains active pending clarification.`;
+        pushFlag(existing.id, msg);
+        warnings.push(msg);
+        changes.push({
+          type: "add_decision",
+          decision: {
+            id: nextUniqueId(allIds, "dec_reply"),
+            title: `Confirm withdrawal of "${existing.title}"`,
+            question: `Should "${existing.title}" be kept in scope or removed?`,
+            linkedItemIds: [existing.id],
+            evidence: evResult.value.verified,
+            origin: "ambiguity",
+            impact: "effort-shaping",
+            status: "open",
+            options: [
+              { id: nextUniqueId(allIds, "opt_reply"), label: "Keep requirement" },
+              { id: nextUniqueId(allIds, "opt_reply"), label: "Remove requirement" },
+            ],
+            answer: null,
+          },
+        });
+        continue;
+      }
+
+      if (signals.length > 0) {
+        const msg = `Contextual signal (${signals.join(", ")}) detected on withdrawal of "${existing.title}". Verify before applying.`;
+        pushFlag(existing.id, msg);
+        warnings.push(msg);
+      }
+
       changes.push({
         type: "supersede_item",
         itemId: existing.id,
@@ -232,6 +275,37 @@ export function buildProposalFromReply({
         nextLifecycle: "superseded",
       });
       continue;
+    }
+
+    if (isUncertainOrConditional) {
+      const msg = `Revision of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Existing requirement remains unchanged pending confirmation.`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
+      changes.push({
+        type: "add_decision",
+        decision: {
+          id: nextUniqueId(allIds, "dec_reply"),
+          title: `Confirm proposed revision to "${existing.title}"`,
+          question: `Should "${existing.title}" stay as agreed or be updated${update.title ? ` to "${update.title}"` : ""}?`,
+          linkedItemIds: [existing.id],
+          evidence: evResult.value.verified,
+          origin: "ambiguity",
+          impact: "effort-shaping",
+          status: "open",
+          options: [
+            { id: nextUniqueId(allIds, "opt_reply"), label: "Keep current requirement" },
+            { id: nextUniqueId(allIds, "opt_reply"), label: "Apply proposed revision" },
+          ],
+          answer: null,
+        },
+      });
+      continue;
+    }
+
+    if (signals.length > 0) {
+      const msg = `Contextual signal (${signals.join(", ")}) detected for reply update on "${existing.title}". Review before confirming.`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
     }
 
     const previous: Record<string, unknown> = {};
@@ -266,6 +340,10 @@ export function buildProposalFromReply({
     if (Object.keys(next).length > 0) {
       previous.evidence = existing.evidence;
       next.evidence = [...existing.evidence, ...evResult.value.verified];
+      previous.provenance = existing.provenance;
+      next.provenance = "client-quoted";
+      previous.reviewStatus = existing.reviewStatus;
+      next.reviewStatus = "pending";
       changes.push({
         type: "update_item",
         itemId: existing.id,
@@ -432,12 +510,20 @@ function applyProposalChanges(
       case "update_item":
         items = items.map((item) => {
           if (item.id !== change.itemId) return item;
+          const hasReplyEvidence = (change.next.evidence ?? []).some(
+            (ev) =>
+              ev.sourceId === prop.source.id &&
+              hasExactEvidenceSpan(prop.source, ev)
+          );
           const provenance =
-            change.next.provenance ??
-            resolveEditedProvenance(item, {
-              title: change.next.title,
-              description: change.next.description,
-            });
+            change.next.provenance === "client-quoted" && hasReplyEvidence
+              ? "client-quoted"
+              : change.next.provenance === "builder-edited"
+                ? "builder-edited"
+                : resolveEditedProvenance(item, {
+                    title: change.next.title,
+                    description: change.next.description,
+                  });
           return { ...item, ...change.next, provenance };
         });
         break;

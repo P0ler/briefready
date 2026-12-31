@@ -1,0 +1,20 @@
+# Round 1 files: some name interview participants. This repository is public.
+*.pdf
+*.pptx
+
+# Secrets
+.env*
+!.env.example
+
+# Build output
+node_modules/
+.next/
+out/
+coverage/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local tool settings
+.claude/settings.local.json
+.impeccable/config.local.json

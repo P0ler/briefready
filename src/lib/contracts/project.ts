@@ -45,6 +45,9 @@ export type ItemLifecycle = z.infer<typeof ItemLifecycleSchema>;
 export const ReviewStatusSchema = z.enum(["pending", "reviewed"]);
 export type ReviewStatus = z.infer<typeof ReviewStatusSchema>;
 
+export const DeactivationOriginSchema = z.enum(["manual", "dependency"]);
+export type DeactivationOrigin = z.infer<typeof DeactivationOriginSchema>;
+
 export const ItemSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -56,6 +59,7 @@ export const ItemSchema = z.object({
   reviewStatus: ReviewStatusSchema,
   evidence: z.array(EvidenceSchema),
   linkedDecisionIds: z.array(z.string().min(1)),
+  deactivationOrigin: DeactivationOriginSchema.optional(),
 });
 export type Item = z.infer<typeof ItemSchema>;
 
@@ -85,6 +89,52 @@ export const DecisionAnswerSchema = z.object({
 });
 export type DecisionAnswer = z.infer<typeof DecisionAnswerSchema>;
 
+export const PendingChangeStatusSchema = z.enum([
+  "pending",
+  "applied",
+  "rejected",
+  "invalidated",
+]);
+export type PendingChangeStatus = z.infer<typeof PendingChangeStatusSchema>;
+
+export const PendingItemRevisionFieldsSchema = z.object({
+  title: z.string().min(1).optional(),
+  description: z.string().optional(),
+  commitment: CommitmentSchema.optional(),
+  specStatus: SpecStatusSchema.optional(),
+});
+export type PendingItemRevisionFields = z.infer<
+  typeof PendingItemRevisionFieldsSchema
+>;
+
+export const PendingItemOperationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("revise"),
+    previous: PendingItemRevisionFieldsSchema,
+    next: PendingItemRevisionFieldsSchema,
+  }),
+  z.object({
+    kind: z.literal("supersede"),
+    previousLifecycle: ItemLifecycleSchema,
+  }),
+]);
+export type PendingItemOperation = z.infer<typeof PendingItemOperationSchema>;
+
+/**
+ * Narrowly scoped, non-recursive deferred item change linked to a
+ * clarification decision. Never encodes executable logic in option labels.
+ */
+export const PendingChangeSchema = z.object({
+  id: z.string().min(1),
+  targetItemId: z.string().min(1),
+  acceptOptionId: z.string().min(1),
+  operation: PendingItemOperationSchema,
+  proposalEvidence: z.array(EvidenceSchema).min(1),
+  confirmationEvidence: z.array(EvidenceSchema).optional(),
+  status: PendingChangeStatusSchema,
+});
+export type PendingChange = z.infer<typeof PendingChangeSchema>;
+
 export const DecisionSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -96,6 +146,8 @@ export const DecisionSchema = z.object({
   status: DecisionStatusSchema,
   options: z.array(DecisionOptionSchema),
   answer: DecisionAnswerSchema.nullable(),
+  pendingChange: PendingChangeSchema.optional(),
+  deactivationOrigin: DeactivationOriginSchema.optional(),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
 

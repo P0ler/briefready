@@ -159,6 +159,96 @@ export function canBeClientConfirmed(
   });
 }
 
+const BUDGET_CONFLICT_CUE =
+  /\b(?:budget|price\s+cap|fixed\s+price|quote\s+cap|max(?:imum)?\s+spend|cost\s+cap)\b/i;
+const CONFLICT_MONEY_AMOUNT =
+  /(?:(?:[\$£€₹]|\b(?:inr|usd|eur|gbp|rs\.?))\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|m|lakhs?|lacs?)\b)?|\d[\d,]*(?:\.\d+)?(?:\s*(?:k|m|lakhs?|lacs?))?\s*(?:inr|usd|eur|gbp|rs\.?|dollars?|rupees?)\b)/gi;
+
+export function extractNormalizedAmounts(text: string): string[] {
+  const matches = text.match(CONFLICT_MONEY_AMOUNT) ?? [];
+  return [
+    ...new Set(matches.map((m) => m.toLowerCase().replace(/\s+/g, " ").trim())),
+  ];
+}
+
+export type BudgetConflictStatus = "none" | "unresolved" | "superseded";
+
+/**
+ * Classifies whether an active `confirmed` budget item is blocked by a linked
+ * ambiguity/tension decision presenting >=2 competing money amounts:
+ * - `"unresolved"`: the conflict decision is still `open`.
+ * - `"superseded"`: the conflict decision was `resolved` in favor of a
+ *   different money amount than this item states.
+ * - `"none"`: no conflict, or resolved in favor of this item's amount.
+ *
+ * Conservative by design: does NOT affect non-budget items, `"missing"`
+ * inclusion/tax decisions, or fixed budgets with unresolved implementation details.
+ */
+export function getBudgetConflictStatus(
+  item: Item,
+  state: Pick<import("@/lib/contracts").ProjectState, "items" | "decisions">
+): BudgetConflictStatus {
+  if (item.lifecycle !== "active" || item.commitment !== "confirmed") {
+    return "none";
+  }
+  const text = `${item.title} ${item.description}`;
+  const itemAmounts = extractNormalizedAmounts(text);
+  if (!BUDGET_CONFLICT_CUE.test(text) || itemAmounts.length === 0) {
+    return "none";
+  }
+
+  for (const decision of state.decisions) {
+    if (decision.origin !== "ambiguity" && decision.origin !== "tension") {
+      continue;
+    }
+    const isLinked =
+      item.linkedDecisionIds.includes(decision.id) ||
+      decision.linkedItemIds.includes(item.id);
+    if (!isLinked) continue;
+
+    const amounts = new Set<string>();
+    for (const option of decision.options) {
+      for (const a of extractNormalizedAmounts(option.label)) amounts.add(a);
+    }
+    if (amounts.size < 2) {
+      for (const other of state.items) {
+        if (other.lifecycle !== "active" || other.commitment === "excluded") {
+          continue;
+        }
+        const linkedToDecision =
+          other.linkedDecisionIds.includes(decision.id) ||
+          decision.linkedItemIds.includes(other.id);
+        if (!linkedToDecision) continue;
+        for (const a of extractNormalizedAmounts(`${other.title} ${other.description}`)) {
+          amounts.add(a);
+        }
+      }
+    }
+    if (amounts.size < 2) continue;
+
+    if (decision.status === "open") {
+      return "unresolved";
+    }
+    if (decision.status === "resolved" && decision.answer) {
+      const answerAmounts = extractNormalizedAmounts(decision.answer.text);
+      if (
+        answerAmounts.length > 0 &&
+        !itemAmounts.some((amt) => answerAmounts.includes(amt))
+      ) {
+        return "superseded";
+      }
+    }
+  }
+  return "none";
+}
+
+export function isBlockedByUnresolvedBudgetConflict(
+  item: Item,
+  state: Pick<import("@/lib/contracts").ProjectState, "items" | "decisions">
+): boolean {
+  return getBudgetConflictStatus(item, state) === "unresolved";
+}
+
 /**
  * Determines provenance after a builder edit. Modifying either `title` or
  * `description` switches provenance to `"builder-edited"` so builder-written

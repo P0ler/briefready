@@ -43,7 +43,9 @@ export function tidyReply(project: ProjectState, draft: ReplyDraft) {
       if (u.supersede || (u.commitment && u.commitment !== 'confirmed' && u.commitment !== operation.next.commitment)) return false;
       const next = operation.next.title;
       if (!u.title || !next) return !u.title;
-      return numbers(next) ? numbers(u.title) === numbers(next) : u.title.trim().toLowerCase() === next.trim().toLowerCase();
+      return numbers(next)
+        ? numbers(u.title) === numbers(next) && wording(u.title) === wording(next)
+        : u.title.trim().toLowerCase() === next.trim().toLowerCase();
     };
     if (!mine.every(same)) return false;
     const item = project.items.find((i) => i.id === pending.targetItemId);

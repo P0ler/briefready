@@ -646,10 +646,7 @@ export function buildStructuredBrief(
   const findConfirmedMatch = (pattern: RegExp): string[] =>
     checklist.filter((c) => pattern.test(c.text)).map((c) => c.text);
 
-  const primaryObjective =
-    checklist[0]?.text
-      ? `Deliver ${checklist[0].text.toLowerCase()} aligned with verified client requirements.`
-      : 'To be confirmed';
+  const primaryObjective = checklist[0]?.text ?? 'To be confirmed';
 
   const pagesValue = findResolvedAnswer(/page|sitemap/i) ?? 'To be confirmed';
   const deadlineValue =
@@ -691,11 +688,6 @@ export function buildStructuredBrief(
     ...(checklist.length > 0
       ? checklist.map((c) => `• ${c.text}`)
       : ['• To be confirmed (review and approve quoted requirements first)']),
-    '',
-    'Functional requirements:',
-    ...(checklist.length > 0
-      ? checklist.map((c) => `• ${c.text}`)
-      : ['• To be confirmed']),
     '',
     `Design preferences: ${styleValue}`,
     `Required pages: ${pagesValue}`,

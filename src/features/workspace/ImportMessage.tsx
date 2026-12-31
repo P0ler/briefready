@@ -20,7 +20,8 @@ export function ImportMessage({ disabled, onText }: { disabled: boolean; onText:
       setChat(messages);
       return setNote('Who is your client? Only their messages are used.');
     }
-    const text = (email ? parseEmail(raw) : raw).trim();
+    // email is read from the bytes, since each part may use its own character set
+    const text = (email ? parseEmail(new Uint8Array(await file.arrayBuffer())) : raw).trim();
     if (!text) return setNote('No message text was found in that file.');
     onText(text.slice(0, MAX_INPUT));
     setNote(text.length > MAX_INPUT ? 'Added the first part. Check it before you continue.' : 'Added. Check it before you continue.');

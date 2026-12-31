@@ -55,43 +55,84 @@ function split(part: string): { headers: Map<string, string>; body: string } {
   return { headers, body: at < 0 ? '' : part.slice(at + 2) };
 }
 
-function decode(body: string, encoding: string): string {
-  const utf8 = (bytes: number[]) => new TextDecoder().decode(new Uint8Array(bytes));
+/** `bytes` holds one byte per character. */
+function toText(bytes: string, charset: string): string {
+  const data = Uint8Array.from(bytes, (c) => c.charCodeAt(0));
+  try {
+    return new TextDecoder(charset).decode(data);
+  } catch {
+    return new TextDecoder().decode(data);
+  }
+}
+
+/** `binary` means the body still holds the file's raw bytes. Otherwise it is already readable text. */
+function decode(body: string, encoding: string, charset: string, binary: boolean): string {
   if (encoding === 'base64') {
     try {
-      return utf8([...atob(body.replace(/\s/g, ''))].map((c) => c.charCodeAt(0)));
+      return toText(atob(body.replace(/\s/g, '')), charset);
     } catch {
       return '';
     }
   }
   if (encoding === 'quoted-printable') {
-    return body.replace(/=\n/g, '').replace(/(?:=[0-9a-f]{2})+/gi, (run) => utf8(run.slice(1).split('=').map((h) => parseInt(h, 16))));
+    const joined = body.replace(/=\n/g, '');
+    const hex = (run: string) => run.slice(1).split('=').map((h) => String.fromCharCode(parseInt(h, 16))).join('');
+    return binary ? toText(joined.replace(/(?:=[0-9a-f]{2})+/gi, hex), charset) : joined.replace(/(?:=[0-9a-f]{2})+/gi, (run) => toText(hex(run), charset));
   }
-  return body;
+  return binary ? toText(body, charset) : body;
+}
+
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', pound: '£', euro: '€' };
+
+/** The readable words of an HTML body, without the earlier messages quoted inside it. */
+function fromHtml(html: string): string {
+  return html
+    // Gmail and Outlook put the older thread after these markers, to the end of the message
+    .replace(/<[^>]+(?:class="[^"]*gmail_quote|id="(?:divRplyFwdMsg|appendonsend))[\s\S]*$/i, '')
+    .replace(/<(style|script|head|blockquote)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(?:br|\/p|\/div|\/li|\/tr|\/h\d)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, name: string) => {
+      if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? all;
+      const code = name[1]!.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
 }
 
 /** The plain text of one MIME part, looking inside multipart containers. */
-function plainText(part: string, depth = 0): string {
+function plainText(part: string, binary: boolean, depth = 0): string {
   const { headers, body } = split(part);
   const type = headers.get('content-type') ?? 'text/plain';
   const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
   if (boundary && depth < 4) {
     const parts = body.split(`--${boundary}`).slice(1).filter((p) => !p.startsWith('--')).map((p) => p.replace(/^\n/, ''));
     const plain = parts.find((p) => /text\/plain|multipart\//i.test(split(p).headers.get('content-type') ?? 'text/plain'));
-    return plain ? plainText(plain, depth + 1) : parts[0] ? plainText(parts[0], depth + 1) : '';
+    const chosen = plain ?? parts[0];
+    return chosen ? plainText(chosen, binary, depth + 1) : '';
   }
-  const text = decode(body, (headers.get('content-transfer-encoding') ?? '').toLowerCase());
-  return /text\/html/i.test(type) ? text.replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<(?:br|\/p|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&') : text;
+  const charset = /charset="?([^";]+)"?/i.exec(type)?.[1] ?? 'utf-8';
+  const text = decode(body, (headers.get('content-transfer-encoding') ?? '').toLowerCase(), charset, binary);
+  return /text\/html/i.test(type) ? fromHtml(text) : text;
 }
 
-export const looksLikeEmail = (raw: string) => /^(?:from|to|subject|date|received|delivered-to|return-path|mime-version|message-id):/i.test(raw);
+/** A header block: more than one header, and at least one that only mail has. A note starting "To:" is not mail. */
+export function looksLikeEmail(raw: string): boolean {
+  const head = raw.replace(/\r\n?/g, '\n').split('\n\n')[0]!;
+  const names = [...head.matchAll(/^([a-z][a-z0-9-]*):/gim)].map((m) => m[1]!.toLowerCase());
+  return /^[a-z][a-z0-9-]*:/i.test(head) && names.length > 1 && names.some((n) => ['from', 'received', 'delivered-to', 'return-path', 'mime-version', 'message-id'].includes(n));
+}
 
-/** The new part of a saved .eml, without the earlier messages quoted under it. */
-export function parseEmail(raw: string): string {
-  const text = plainText(raw.replace(/\r\n?/g, '\n'));
+/** The new part of a saved .eml, without the earlier messages quoted under it. Pass the file's bytes when you have them. */
+export function parseEmail(raw: string | Uint8Array): string {
+  const binary = typeof raw !== 'string';
+  const source = typeof raw === 'string' ? raw : Array.from(raw, (b) => String.fromCharCode(b)).join('');
+  const all = plainText(source.replace(/\r\n?/g, '\n'), binary).split('\n');
   const lines: string[] = [];
-  for (const line of text.split('\n')) {
-    if (/^(?:on .+wrote:|-{2,}\s*original message\s*-{2,})$/i.test(line.trim())) break;
+  for (const [i, line] of all.entries()) {
+    const t = line.trim();
+    // where the older thread starts: "On … wrote:", "Original Message", or Outlook's line and From/Sent block
+    if (/^(?:on .+wrote:|-{2,}\s*original message\s*-{2,}|_{10,})$/i.test(t)) break;
+    if (/^from:\s/i.test(t) && all.slice(i + 1, i + 4).some((next) => /^(?:sent|date):\s/i.test(next.trim()))) break;
     if (!line.startsWith('>')) lines.push(line);
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();

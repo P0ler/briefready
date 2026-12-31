@@ -1,0 +1,1294 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  ChangeProposal,
+  EngineResult,
+  ProjectState,
+} from '@/lib/contracts';
+import { applyProposal, buildProposalFromReply, resolveDecision } from '@/lib/engine';
+import {
+  analyseClientReply,
+  analyseClientRequest,
+  WorkspaceApiError,
+} from './api';
+import {
+  briefSampleReplyDraft,
+  briefSampleReplyText,
+  briefSampleState,
+  briefSampleText,
+  exampleReplySource,
+  SAMPLE_PROJECT_ID,
+} from './example';
+import {
+  deleteProjectState,
+  downloadProjectJson,
+  listAllSavedProjects,
+  loadWorkspaceMeta,
+  parseImportedProject,
+  saveProjectState,
+  saveWorkspaceMeta,
+} from './persistence';
+import {
+  FOLDER_COLOR_ORDER,
+  type AppScreen,
+  type ClientRecord,
+  type CustomQuestion,
+  type FolderColor,
+  type ProjectFolderMeta,
+  type QuestionPriority,
+  type WorkspaceMetaStore,
+  type WorkspaceSection,
+} from './types';
+
+export type EngineCommand = (ctx: {
+  project: ProjectState;
+  now: string;
+  revisionId: string;
+}) => EngineResult<ProjectState>;
+
+export interface WorkspaceErrorState {
+  message: string;
+  retryable: boolean;
+  canOfferSample?: boolean;
+}
+
+const makeStamp = () => ({
+  now: new Date().toISOString(),
+  revisionId: crypto.randomUUID(),
+});
+
+function hydrateInitialState(): {
+  meta: WorkspaceMetaStore;
+  projectsMap: Record<string, ProjectState>;
+  initialWarnings: string[];
+} {
+  if (typeof window === 'undefined') {
+    return { meta: { schemaVersion: 1, clients: [], projects: [] }, projectsMap: {}, initialWarnings: [] };
+  }
+
+  const stored = listAllSavedProjects();
+  const projectsMap: Record<string, ProjectState> = {};
+  for (const p of stored.projects) {
+    projectsMap[p.id] = p;
+  }
+
+  const initialWarnings = [...stored.warnings];
+  if (stored.corrupted.length > 0) {
+    initialWarnings.push(
+      `${stored.corrupted.length} corrupted saved project ${stored.corrupted.length === 1 ? 'entry was' : 'entries were'} skipped safely.`
+    );
+  }
+
+  let meta = loadWorkspaceMeta();
+  if (!meta) {
+    if (stored.projects.length === 0) {
+      meta = { schemaVersion: 1, clients: [], projects: [] };
+      saveWorkspaceMeta(meta);
+    } else {
+      // Adopt pre-existing stored projects into a default client without losing them
+      const now = new Date().toISOString();
+      const defaultClientId = 'client-default';
+      meta = {
+        schemaVersion: 1,
+        clients: [{ id: defaultClientId, name: 'Saved Projects', createdAt: now }],
+        projects: stored.projects.map((p, idx) => ({
+          id: p.id,
+          clientId: defaultClientId,
+          name: p.title,
+          color: FOLDER_COLOR_ORDER[idx % FOLDER_COLOR_ORDER.length]!,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+          draftRequestText: p.sources[0]?.text ?? '',
+          analysisOutdated: false,
+          completedItemIds: [],
+          customQuestions: [],
+          questionTextOverrides: {},
+          hiddenDecisionIds: [],
+          briefDraft: null,
+          customBriefSections: [],
+        })),
+      };
+      saveWorkspaceMeta(meta);
+    }
+  } else {
+    // Reconcile any stored projects created outside metadata
+    const knownIds = new Set(meta.projects.map((m) => m.id));
+    const fallbackClientId = meta.clients[0]?.id ?? 'client-default';
+    let changed = false;
+    const clients = [...meta.clients];
+    const projects = [...meta.projects];
+    for (const p of stored.projects) {
+      if (!knownIds.has(p.id)) {
+        if (!clients.length) {
+          clients.push({
+            id: fallbackClientId,
+            name: 'Saved Projects',
+            createdAt: p.createdAt,
+          });
+        }
+        projects.push({
+          id: p.id,
+          clientId: clients[0]!.id,
+          name: p.title,
+          color: FOLDER_COLOR_ORDER[projects.length % FOLDER_COLOR_ORDER.length]!,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+          draftRequestText: p.sources[0]?.text ?? '',
+          analysisOutdated: false,
+          completedItemIds: [],
+          customQuestions: [],
+          questionTextOverrides: {},
+          hiddenDecisionIds: [],
+          briefDraft: null,
+          customBriefSections: [],
+        });
+        changed = true;
+      }
+    }
+    if (changed) {
+      meta = { schemaVersion: 1, clients, projects };
+      saveWorkspaceMeta(meta);
+    }
+  }
+
+  return { meta, projectsMap, initialWarnings };
+}
+
+export interface WorkspaceContextValue {
+  screen: AppScreen;
+  setScreen: (screen: AppScreen) => void;
+  section: WorkspaceSection;
+  setSection: (section: WorkspaceSection) => void;
+
+  clients: ClientRecord[];
+  selectedClientId: string | null;
+  selectClient: (clientId: string) => void;
+  createClient: (name: string) => ClientRecord;
+  renameClient: (clientId: string, name: string) => void;
+  deleteClient: (clientId: string) => void;
+
+  projectsMeta: ProjectFolderMeta[];
+  projectsById: Record<string, ProjectState>;
+  activeProjectId: string | null;
+  activeMeta: ProjectFolderMeta | null;
+  activeProject: ProjectState | null;
+  activeClient: ClientRecord | null;
+
+  createProject: (clientId: string, name: string, color: FolderColor) => void;
+  renameProject: (projectId: string, name: string) => void;
+  recolorProject: (projectId: string, color: FolderColor) => void;
+  deleteProject: (projectId: string) => void;
+  openProject: (projectId: string, initialSection?: WorkspaceSection) => void;
+  openNewAnalysisFromLanding: () => void;
+  openSampleFromLanding: () => void;
+
+  busy: boolean;
+  busyLabel: string | null;
+  error: WorkspaceErrorState | null;
+  clearError: () => void;
+  warnings: string[];
+  dismissWarnings: () => void;
+  storageSaved: boolean;
+
+  proposal: ChangeProposal | null;
+  discardProposal: () => void;
+
+  setDraftRequestText: (text: string) => void;
+  analyseRequest: (text: string) => Promise<void>;
+  loadSampleIntoActiveProject: () => void;
+  cancelRequest: () => void;
+  runCommands: (...commands: EngineCommand[]) => boolean;
+  readClientReply: (replyText: string, forceSample?: boolean) => Promise<void>;
+  applyApprovedProposal: (approved: ChangeProposal) => boolean;
+
+  importProjectFile: (file: File) => Promise<void>;
+  exportActiveProject: () => void;
+
+  toggleChecklistItem: (itemId: string) => void;
+  addManualChecklistItem: (text: string, note?: string) => void;
+  updateManualChecklistItem: (id: string, text: string, note?: string) => void;
+  deleteManualChecklistItem: (id: string) => void;
+  reorderChecklistItems: (orderedIds: string[]) => void;
+  resolveUnresolvedField: (input: {
+    decisionId: string;
+    optionId: string | null;
+    resolvedValue: string;
+    clientEvidenceText: string;
+    addAsInternalTask?: boolean;
+  }) => { ok: true } | { ok: false; message: string };
+  addCustomQuestion: (
+    text: string,
+    priority: CustomQuestion['priority']
+  ) => void;
+  updateCustomQuestion: (questionId: string, text: string) => void;
+  updateCustomQuestionPriority: (
+    questionId: string,
+    priority: CustomQuestion['priority']
+  ) => void;
+  deleteCustomQuestion: (questionId: string) => void;
+  setQuestionTextOverride: (decisionId: string, text: string) => void;
+  setQuestionPriorityOverride: (
+    decisionId: string,
+    priority: QuestionPriority
+  ) => void;
+  toggleHideDecision: (decisionId: string) => void;
+  setBriefDraft: (base: string, text: string) => void;
+  resetBriefDraft: () => void;
+  addBriefSection: (heading: string, content: string) => void;
+  updateBriefSection: (id: string, heading: string, content: string) => void;
+  deleteBriefSection: (id: string) => void;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const initial = useMemo(() => hydrateInitialState(), []);
+  const [meta, setMeta] = useState<WorkspaceMetaStore>(initial.meta);
+  const [projectsById, setProjectsById] = useState<Record<string, ProjectState>>(
+    initial.projectsMap
+  );
+  const [screen, setScreen] = useState<AppScreen>('landing');
+  const [section, setSection] = useState<WorkspaceSection>('input');
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(
+    initial.meta.clients[0]?.id ?? null
+  );
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const [error, setError] = useState<WorkspaceErrorState | null>(null);
+  const [warnings, setWarnings] = useState<string[]>(initial.initialWarnings);
+  const [storageSaved, setStorageSaved] = useState(true);
+  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const commitMeta = useCallback(
+    (updater: (prev: WorkspaceMetaStore) => WorkspaceMetaStore) => {
+      setMeta((prev) => {
+        const next = updater(prev);
+        const ok = saveWorkspaceMeta(next);
+        setStorageSaved(ok);
+        return next;
+      });
+    },
+    []
+  );
+
+  const persistProject = useCallback((project: ProjectState): boolean => {
+    const res = saveProjectState(project);
+    if (!res.ok) {
+      setStorageSaved(false);
+      setWarnings((prev) => [...new Set([...prev, res.error.message])]);
+      return false;
+    }
+    setStorageSaved(true);
+    if (res.warnings.length > 0) {
+      setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+    }
+    setProjectsById((prev) => ({ ...prev, [project.id]: project }));
+    return true;
+  }, []);
+
+  const activeMeta = useMemo(
+    () => meta.projects.find((p) => p.id === activeProjectId) ?? null,
+    [meta.projects, activeProjectId]
+  );
+
+  const activeProject = useMemo(
+    () => (activeProjectId ? projectsById[activeProjectId] ?? null : null),
+    [activeProjectId, projectsById]
+  );
+
+  const activeClient = useMemo(() => {
+    const cid = activeMeta?.clientId ?? selectedClientId;
+    return meta.clients.find((c) => c.id === cid) ?? null;
+  }, [activeMeta?.clientId, selectedClientId, meta.clients]);
+
+  const updateActiveMeta = useCallback(
+    (updater: (current: ProjectFolderMeta) => ProjectFolderMeta) => {
+      if (!activeProjectId) return;
+      commitMeta((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === activeProjectId
+            ? { ...updater(p), updatedAt: new Date().toISOString() }
+            : p
+        ),
+      }));
+    },
+    [activeProjectId, commitMeta]
+  );
+
+  // Client CRUD
+  const selectClient = useCallback((clientId: string) => {
+    setSelectedClientId(clientId);
+    setError(null);
+  }, []);
+
+  const createClient = useCallback(
+    (name: string): ClientRecord => {
+      const trimmed = name.trim() || 'Untitled Client';
+      const record: ClientRecord = {
+        id: `client-${crypto.randomUUID().slice(0, 8)}`,
+        name: trimmed,
+        createdAt: new Date().toISOString(),
+      };
+      commitMeta((prev) => ({
+        ...prev,
+        clients: [...prev.clients, record],
+      }));
+      setSelectedClientId(record.id);
+      return record;
+    },
+    [commitMeta]
+  );
+
+  const renameClient = useCallback(
+    (clientId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      commitMeta((prev) => ({
+        ...prev,
+        clients: prev.clients.map((c) =>
+          c.id === clientId ? { ...c, name: trimmed } : c
+        ),
+      }));
+    },
+    [commitMeta]
+  );
+
+  const deleteClient = useCallback(
+    (clientId: string) => {
+      const clientProjects = meta.projects.filter((p) => p.clientId === clientId);
+      for (const proj of clientProjects) {
+        deleteProjectState(proj.id);
+      }
+      setProjectsById((prev) => {
+        const next = { ...prev };
+        for (const proj of clientProjects) delete next[proj.id];
+        return next;
+      });
+      commitMeta((prev) => {
+        const remainingClients = prev.clients.filter((c) => c.id !== clientId);
+        if (selectedClientId === clientId) {
+          setSelectedClientId(remainingClients[0]?.id ?? null);
+        }
+        return {
+          ...prev,
+          clients: remainingClients,
+          projects: prev.projects.filter((p) => p.clientId !== clientId),
+        };
+      });
+      if (clientProjects.some((p) => p.id === activeProjectId)) {
+        setActiveProjectId(null);
+        setProposal(null);
+        setScreen('dashboard');
+      }
+    },
+    [meta.projects, selectedClientId, activeProjectId, commitMeta]
+  );
+
+  // Project CRUD
+  const createProject = useCallback(
+    (clientId: string, name: string, color: FolderColor) => {
+      const now = new Date().toISOString();
+      const id = `proj-${crypto.randomUUID().slice(0, 8)}`;
+      const folder: ProjectFolderMeta = {
+        id,
+        clientId,
+        name: name.trim() || 'Untitled project',
+        color,
+        createdAt: now,
+        updatedAt: now,
+        draftRequestText: '',
+        analysisOutdated: false,
+        completedItemIds: [],
+        customQuestions: [],
+        questionTextOverrides: {},
+        hiddenDecisionIds: [],
+        briefDraft: null,
+        customBriefSections: [],
+      };
+      commitMeta((prev) => ({
+        ...prev,
+        projects: [folder, ...prev.projects],
+      }));
+      setSelectedClientId(clientId);
+      setActiveProjectId(id);
+      setProposal(null);
+      setError(null);
+      setSection('input');
+      setScreen('project');
+    },
+    [commitMeta]
+  );
+
+  const renameProject = useCallback(
+    (projectId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      commitMeta((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, name: trimmed, updatedAt: new Date().toISOString() }
+            : p
+        ),
+      }));
+    },
+    [commitMeta]
+  );
+
+  const recolorProject = useCallback(
+    (projectId: string, color: FolderColor) => {
+      commitMeta((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, color, updatedAt: new Date().toISOString() }
+            : p
+        ),
+      }));
+    },
+    [commitMeta]
+  );
+
+  const deleteProject = useCallback(
+    (projectId: string) => {
+      deleteProjectState(projectId);
+      setProjectsById((prev) => {
+        const next = { ...prev };
+        delete next[projectId];
+        return next;
+      });
+      commitMeta((prev) => ({
+        ...prev,
+        projects: prev.projects.filter((p) => p.id !== projectId),
+      }));
+      if (activeProjectId === projectId) {
+        setActiveProjectId(null);
+        setProposal(null);
+        setScreen('dashboard');
+      }
+    },
+    [activeProjectId, commitMeta]
+  );
+
+  const openProject = useCallback(
+    (projectId: string, initialSection?: WorkspaceSection) => {
+      const folder = meta.projects.find((p) => p.id === projectId);
+      if (!folder) return;
+      setSelectedClientId(folder.clientId);
+      setActiveProjectId(projectId);
+      setProposal(null);
+      setError(null);
+      const hasAnalysis = Boolean(projectsById[projectId]);
+      setSection(initialSection ?? (hasAnalysis ? 'analysis' : 'input'));
+      setScreen('project');
+      window.scrollTo(0, 0);
+    },
+    [meta.projects, projectsById]
+  );
+
+  const openNewAnalysisFromLanding = useCallback(() => {
+    setError(null);
+    setScreen('dashboard');
+    window.scrollTo(0, 0);
+  }, []);
+
+  const openSampleFromLanding = useCallback(() => {
+    const existingSample = meta.projects.find((p) => p.id === SAMPLE_PROJECT_ID);
+    if (existingSample) {
+      if (!projectsById[SAMPLE_PROJECT_ID]) {
+        const sample = briefSampleState(SAMPLE_PROJECT_ID);
+        persistProject(sample);
+      }
+      setSelectedClientId(existingSample.clientId);
+      setActiveProjectId(SAMPLE_PROJECT_ID);
+      setProposal(null);
+      setError(null);
+      setSection('analysis');
+      setScreen('project');
+      window.scrollTo(0, 0);
+      return;
+    }
+    const client = meta.clients[0] ?? createClient('Example client');
+    const now = new Date().toISOString();
+    const sample = briefSampleState(SAMPLE_PROJECT_ID);
+    persistProject(sample);
+    commitMeta((prev) => ({
+      ...prev,
+      projects: [
+        {
+          id: SAMPLE_PROJECT_ID,
+          clientId: client.id,
+          name: 'Restaurant website',
+          color: 'cobalt',
+          createdAt: now,
+          updatedAt: now,
+          draftRequestText: briefSampleText,
+          analysisOutdated: false,
+          isSample: true,
+          completedItemIds: [],
+          customQuestions: [],
+          questionTextOverrides: {},
+          hiddenDecisionIds: [],
+          briefDraft: null,
+          customBriefSections: [],
+        },
+        ...prev.projects,
+      ],
+    }));
+    setSelectedClientId(client.id);
+    setActiveProjectId(SAMPLE_PROJECT_ID);
+    setSection('analysis');
+    setScreen('project');
+    window.scrollTo(0, 0);
+  }, [meta.projects, meta.clients, projectsById, persistProject, createClient, commitMeta]);
+
+  // Request draft & analysis
+  const setDraftRequestText = useCallback(
+    (text: string) => {
+      const original = activeProject?.sources[0]?.text ?? null;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        draftRequestText: text,
+        analysisOutdated: original !== null && text !== original,
+      }));
+    },
+    [activeProject, updateActiveMeta]
+  );
+
+  const cancelRequest = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
+  const loadSampleIntoActiveProject = useCallback(() => {
+    if (!activeProjectId) return;
+    const sample = briefSampleState(activeProjectId);
+    persistProject(sample);
+    updateActiveMeta((cur) => ({
+      ...cur,
+      draftRequestText: briefSampleText,
+      analysisOutdated: false,
+      isSample: true,
+      briefDraft: null,
+    }));
+    setProposal(null);
+    setError(null);
+    setSection('analysis');
+  }, [activeProjectId, persistProject, updateActiveMeta]);
+
+  const analyseRequest = useCallback(
+    async (text: string) => {
+      if (!activeProjectId) return;
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setError({
+          message: "Paste your client's original project request first.",
+          retryable: false,
+        });
+        return;
+      }
+
+      if (projectsById[activeProjectId] && !window.confirm('Analyse again? This replaces the current points, answers and client replies for this project.')) return;
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setBusy(true);
+      setBusyLabel('Analysing request and checking exact source quotes…');
+      setError(null);
+
+      try {
+        const result = await analyseClientRequest(text, controller.signal);
+        const oldId = activeProjectId;
+        const newProject = result.project;
+
+        // Keep authoritative ProjectState.id intact; migrate folder meta to match
+        if (!persistProject(newProject)) return;
+        if (oldId !== newProject.id && projectsById[oldId]) {
+          deleteProjectState(oldId);
+          setProjectsById((prev) => {
+            const next = { ...prev };
+            delete next[oldId];
+            return next;
+          });
+        }
+        commitMeta((prev) => ({
+          ...prev,
+          projects: prev.projects.map((p) =>
+            p.id === oldId
+              ? {
+                  ...p,
+                  id: newProject.id,
+                  name: p.name === 'Untitled project' ? newProject.title : p.name,
+                  draftRequestText: text,
+                  analysisOutdated: false,
+                  isSample: false,
+                  briefDraft: null,
+                  updatedAt: new Date().toISOString(),
+                }
+              : p
+          ),
+        }));
+        setActiveProjectId(newProject.id);
+        setProposal(null);
+        if (result.warnings.length > 0) {
+          setWarnings((prev) => [...new Set([...prev, ...result.warnings])]);
+        }
+        setSection('analysis');
+      } catch (e) {
+        if (e instanceof WorkspaceApiError) {
+          setError({
+            message: e.message,
+            retryable: e.retryable,
+            canOfferSample: e.code === 'PROVIDER_ERROR' || e.code === 'NETWORK_ERROR',
+          });
+        } else {
+          setError({
+            message: 'Something went wrong while analysing the request. Try again.',
+            retryable: true,
+            canOfferSample: true,
+          });
+        }
+      } finally {
+        setBusy(false);
+        setBusyLabel(null);
+      }
+    },
+    [activeProjectId, projectsById, persistProject, commitMeta]
+  );
+
+  // Authoritative engine commands
+  const runCommands = useCallback(
+    (...commands: EngineCommand[]): boolean => {
+      if (!activeProject) return false;
+      let next = activeProject;
+      const collectedWarnings: string[] = [];
+
+      for (const cmd of commands) {
+        const res = cmd({ project: next, ...makeStamp() });
+        if (!res.ok) {
+          setError({ message: res.error.message, retryable: false });
+          return false;
+        }
+        next = res.value;
+        if (res.warnings.length > 0) {
+          collectedWarnings.push(...res.warnings);
+        }
+      }
+
+      persistProject(next);
+      setError(null);
+      if (collectedWarnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...collectedWarnings])]);
+      }
+      return true;
+    },
+    [activeProject, persistProject]
+  );
+
+  // ClarifyLoop reply handling
+  const readClientReply = useCallback(
+    async (replyText: string, forceSample = false) => {
+      if (!activeProject) return;
+      if (!replyText.trim()) {
+        setError({ message: "Paste the client's reply first.", retryable: false });
+        return;
+      }
+
+      if (forceSample || (activeMeta?.isSample && replyText.trim() === briefSampleReplyText.trim())) {
+        const { now, revisionId: proposalId } = makeStamp();
+        const built = buildProposalFromReply({
+          project: activeProject,
+          source: exampleReplySource(now, replyText),
+          replyDraft: briefSampleReplyDraft(activeProject, replyText),
+          proposalId,
+        });
+        if (!built.ok) {
+          setError({ message: built.error.message, retryable: false });
+          return;
+        }
+        setProposal(built.value);
+        setError(null);
+        if (built.warnings.length > 0) {
+          setWarnings((prev) => [...new Set([...prev, ...built.warnings])]);
+        }
+        return;
+      }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setBusy(true);
+      setBusyLabel('Reading client reply and verifying quotes…');
+      setError(null);
+
+      try {
+        const res = await analyseClientReply(
+          activeProject,
+          replyText,
+          controller.signal
+        );
+        setProposal(res.proposal);
+        if (res.warnings.length > 0) {
+          setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+        }
+      } catch (e) {
+        if (e instanceof WorkspaceApiError) {
+          setError({
+            message: e.message,
+            retryable: e.retryable,
+            canOfferSample: activeMeta?.isSample,
+          });
+        } else {
+          setError({
+            message: 'Could not interpret the client reply. Try again.',
+            retryable: true,
+          });
+        }
+      } finally {
+        setBusy(false);
+        setBusyLabel(null);
+      }
+    },
+    [activeProject, activeMeta?.isSample]
+  );
+
+  const applyApprovedProposal = useCallback(
+    (approved: ChangeProposal): boolean => {
+      if (!activeProject) return false;
+      const res = applyProposal({
+        project: activeProject,
+        proposal: approved,
+        ...makeStamp(),
+      });
+      if (!res.ok) {
+        setError({ message: res.error.message, retryable: false });
+        return false;
+      }
+      persistProject(res.value);
+      setProposal(null);
+      setError(null);
+      if (res.warnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+      }
+      return true;
+    },
+    [activeProject, persistProject]
+  );
+
+  // Import / export
+  const importProjectFile = useCallback(
+    async (file: File) => {
+      const text = await file.text().catch(() => '');
+      const parsed = parseImportedProject(text);
+      if (!parsed.ok) {
+        setError({
+          message: `${parsed.message} Your existing projects were left unchanged.`,
+          retryable: false,
+        });
+        return;
+      }
+      const imported = parsed.project;
+      const targetClientId =
+        selectedClientId ?? meta.clients[0]?.id ?? createClient('Imported Projects').id;
+
+      const mine = projectsById[imported.id];
+      if (mine && JSON.stringify(mine) !== JSON.stringify(imported)) {
+        if (!window.confirm('This project is already saved here and differs from the file. Replace the saved copy with the file? Changes made since the file was saved will be lost.')) return;
+        deleteProjectState(imported.id);
+      }
+      if (!persistProject(imported)) {
+        if (mine) persistProject(mine);
+        setError({ message: 'The file could not be saved in this browser. Your projects were left unchanged.', retryable: false });
+        return;
+      }
+      commitMeta((prev) => {
+        const exists = prev.projects.some((p) => p.id === imported.id);
+        const now = new Date().toISOString();
+        const projects = exists
+          ? prev.projects.map((p) =>
+              p.id === imported.id
+                ? {
+                    ...p,
+                    name: imported.title,
+                    draftRequestText: imported.sources[0]?.text ?? p.draftRequestText,
+                    analysisOutdated: false,
+                    updatedAt: now,
+                  }
+                : p
+            )
+          : [
+              {
+                id: imported.id,
+                clientId: targetClientId,
+                name: imported.title,
+                color:
+                  FOLDER_COLOR_ORDER[prev.projects.length % FOLDER_COLOR_ORDER.length]!,
+                createdAt: imported.createdAt,
+                updatedAt: now,
+                draftRequestText: imported.sources[0]?.text ?? '',
+                analysisOutdated: false,
+                completedItemIds: [],
+                customQuestions: [],
+                questionTextOverrides: {},
+                hiddenDecisionIds: [],
+                briefDraft: null,
+                customBriefSections: [],
+              },
+              ...prev.projects,
+            ];
+        return { ...prev, projects };
+      });
+      if (parsed.warnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...parsed.warnings])]);
+      }
+      setSelectedClientId(targetClientId);
+      setActiveProjectId(imported.id);
+      setProposal(null);
+      setError(null);
+      setSection('analysis');
+      setScreen('project');
+    },
+    [selectedClientId, meta.clients, projectsById, createClient, persistProject, commitMeta]
+  );
+
+  const exportActiveProject = useCallback(() => {
+    if (!activeProject) return;
+    const res = downloadProjectJson(activeProject, activeMeta?.name);
+    if (!res.ok) {
+      setError({ message: res.message, retryable: false });
+    }
+  }, [activeProject, activeMeta?.name]);
+
+  // Checklist & UI overlay operations
+  const toggleChecklistItem = useCallback(
+    (itemId: string) => {
+      updateActiveMeta((cur) => {
+        const exists = cur.completedItemIds.includes(itemId);
+        return {
+          ...cur,
+          completedItemIds: exists
+            ? cur.completedItemIds.filter((id) => id !== itemId)
+            : [...cur.completedItemIds, itemId],
+        };
+      });
+    },
+    [updateActiveMeta]
+  );
+
+  const addManualChecklistItem = useCallback(
+    (text: string, note?: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const id = `task-${crypto.randomUUID().slice(0, 8)}`;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        manualChecklistItems: [
+          ...(cur.manualChecklistItems ?? []),
+          {
+            id,
+            text: trimmed,
+            note: note?.trim() || undefined,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        checklistOrder: cur.checklistOrder ? [...cur.checklistOrder, id] : undefined,
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const updateManualChecklistItem = useCallback(
+    (id: string, text: string, note?: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        manualChecklistItems: (cur.manualChecklistItems ?? []).map((item) =>
+          item.id === id
+            ? { ...item, text: trimmed, note: note?.trim() || undefined }
+            : item
+        ),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const deleteManualChecklistItem = useCallback(
+    (id: string) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        manualChecklistItems: (cur.manualChecklistItems ?? []).filter(
+          (item) => item.id !== id
+        ),
+        completedItemIds: cur.completedItemIds.filter((cid) => cid !== id),
+        checklistOrder: cur.checklistOrder?.filter((cid) => cid !== id),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const reorderChecklistItems = useCallback(
+    (orderedIds: string[]) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        checklistOrder: orderedIds,
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const resolveUnresolvedField = useCallback(
+    ({
+      decisionId,
+      optionId,
+      resolvedValue,
+      clientEvidenceText,
+      addAsInternalTask = false,
+    }: {
+      decisionId: string;
+      optionId: string | null;
+      resolvedValue: string;
+      clientEvidenceText: string;
+      addAsInternalTask?: boolean;
+    }): { ok: true } | { ok: false; message: string } => {
+      if (!activeProject) {
+        return { ok: false, message: 'No active project loaded.' };
+      }
+      const value = resolvedValue.trim();
+      if (!value) {
+        return { ok: false, message: 'Enter a resolved value first.' };
+      }
+
+      const evidenceQuote = clientEvidenceText.trim();
+      const { now, revisionId } = makeStamp();
+
+      if (evidenceQuote.length > 0) {
+        // Record client clarification as a real reply Source and apply through ClarifyLoop
+        const decision = activeProject.decisions.find((d) => d.id === decisionId);
+        const sourceId = `reply-${crypto.randomUUID().slice(0, 8)}`;
+        const built = buildProposalFromReply({
+          project: activeProject,
+          source: {
+            id: sourceId,
+            kind: 'reply',
+            text: evidenceQuote,
+            createdAt: now,
+          },
+          replyDraft: {
+            summary: `Client confirmed ${decision?.title ?? 'clarification'}: ${value}`,
+            newItems: [],
+            itemUpdates: [],
+            decisionResolutions: [
+              {
+                targetDecisionId: decisionId,
+                selectedOptionId: optionId,
+                customAnswerText: optionId ? null : value,
+                evidenceQuotes: [evidenceQuote],
+              },
+            ],
+            newDecisions: [],
+            newRecommendations: [],
+          },
+          proposalId: `prop-manual-${crypto.randomUUID().slice(0, 8)}`,
+        });
+
+        if (!built.ok) {
+          setError({ message: built.error.message, retryable: false });
+          return { ok: false, message: built.error.message };
+        }
+
+        const applied = applyProposal({
+          project: activeProject,
+          proposal: built.value,
+          now,
+          revisionId,
+        });
+        if (!applied.ok) {
+          setError({ message: applied.error.message, retryable: false });
+          return { ok: false, message: applied.error.message };
+        }
+
+        persistProject(applied.value);
+        setError(null);
+        const allWarnings = [...built.warnings, ...applied.warnings];
+        if (allWarnings.length > 0) {
+          setWarnings((prev) => [...new Set([...prev, ...allWarnings])]);
+        }
+      } else {
+        // Manual entry without client evidence — explicitly tracked with evidence: []
+        const res = resolveDecision({
+          project: activeProject,
+          decisionId,
+          answer: {
+            optionId,
+            text: value,
+            evidence: [],
+          },
+          now,
+          revisionId,
+        });
+        if (!res.ok) {
+          setError({ message: res.error.message, retryable: false });
+          return { ok: false, message: res.error.message };
+        }
+        persistProject(res.value);
+        setError(null);
+        if (res.warnings.length > 0) {
+          setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+        }
+      }
+
+      if (addAsInternalTask) {
+        addManualChecklistItem(
+          value,
+          evidenceQuote
+            ? `From client clarification: "${evidenceQuote}"`
+            : 'Manually added — awaiting client confirmation'
+        );
+      }
+      return { ok: true };
+    },
+    [activeProject, persistProject, addManualChecklistItem]
+  );
+
+  const addCustomQuestion = useCallback(
+    (text: string, priority: CustomQuestion['priority']) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        customQuestions: [
+          ...cur.customQuestions,
+          {
+            id: `cq-${crypto.randomUUID().slice(0, 8)}`,
+            text: trimmed,
+            priority,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const updateCustomQuestion = useCallback(
+    (questionId: string, text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        customQuestions: cur.customQuestions.map((q) =>
+          q.id === questionId ? { ...q, text: trimmed } : q
+        ),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const updateCustomQuestionPriority = useCallback(
+    (questionId: string, priority: CustomQuestion['priority']) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        customQuestions: cur.customQuestions.map((q) =>
+          q.id === questionId ? { ...q, priority } : q
+        ),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const deleteCustomQuestion = useCallback(
+    (questionId: string) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        customQuestions: cur.customQuestions.filter((q) => q.id !== questionId),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const setQuestionTextOverride = useCallback(
+    (decisionId: string, text: string) => {
+      const trimmed = text.trim();
+      updateActiveMeta((cur) => {
+        const next = { ...cur.questionTextOverrides };
+        if (trimmed) next[decisionId] = trimmed;
+        else delete next[decisionId];
+        return { ...cur, questionTextOverrides: next };
+      });
+    },
+    [updateActiveMeta]
+  );
+
+  const setQuestionPriorityOverride = useCallback(
+    (decisionId: string, priority: QuestionPriority) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        questionPriorityOverrides: {
+          ...(cur.questionPriorityOverrides ?? {}),
+          [decisionId]: priority,
+        },
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const toggleHideDecision = useCallback(
+    (decisionId: string) => {
+      updateActiveMeta((cur) => {
+        const hidden = cur.hiddenDecisionIds.includes(decisionId);
+        return {
+          ...cur,
+          hiddenDecisionIds: hidden
+            ? cur.hiddenDecisionIds.filter((id) => id !== decisionId)
+            : [...cur.hiddenDecisionIds, decisionId],
+        };
+      });
+    },
+    [updateActiveMeta]
+  );
+
+  const setBriefDraft = useCallback(
+    (base: string, text: string) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        briefDraft: { base, text },
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const resetBriefDraft = useCallback(() => {
+    updateActiveMeta((cur) => ({ ...cur, briefDraft: null }));
+  }, [updateActiveMeta]);
+
+  const addBriefSection = useCallback(
+    (heading: string, content: string) => {
+      const trimmed = heading.trim();
+      if (!trimmed) return;
+      updateActiveMeta((cur) => ({
+        ...cur,
+        briefDraft: null,
+        customBriefSections: [
+          ...cur.customBriefSections,
+          {
+            id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+            heading: trimmed,
+            content: content.trim(),
+          },
+        ],
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const updateBriefSection = useCallback(
+    (id: string, heading: string, content: string) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        briefDraft: null,
+        customBriefSections: cur.customBriefSections.map((s) =>
+          s.id === id ? { ...s, heading: heading.trim() || s.heading, content } : s
+        ),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const deleteBriefSection = useCallback(
+    (id: string) => {
+      updateActiveMeta((cur) => ({
+        ...cur,
+        briefDraft: null,
+        customBriefSections: cur.customBriefSections.filter((s) => s.id !== id),
+      }));
+    },
+    [updateActiveMeta]
+  );
+
+  const value: WorkspaceContextValue = {
+    screen,
+    setScreen,
+    section,
+    setSection,
+    clients: meta.clients,
+    selectedClientId,
+    selectClient,
+    createClient,
+    renameClient,
+    deleteClient,
+    projectsMeta: meta.projects,
+    projectsById,
+    activeProjectId,
+    activeMeta,
+    activeProject,
+    activeClient,
+    createProject,
+    renameProject,
+    recolorProject,
+    deleteProject,
+    openProject,
+    openNewAnalysisFromLanding,
+    openSampleFromLanding,
+    busy,
+    busyLabel,
+    error,
+    clearError: () => setError(null),
+    warnings,
+    dismissWarnings: () => setWarnings([]),
+    storageSaved,
+    proposal,
+    discardProposal: () => setProposal(null),
+    setDraftRequestText,
+    analyseRequest,
+    loadSampleIntoActiveProject,
+    cancelRequest,
+    runCommands,
+    readClientReply,
+    applyApprovedProposal,
+    importProjectFile,
+    exportActiveProject,
+    toggleChecklistItem,
+    addManualChecklistItem,
+    updateManualChecklistItem,
+    deleteManualChecklistItem,
+    reorderChecklistItems,
+    resolveUnresolvedField,
+    addCustomQuestion,
+    updateCustomQuestion,
+    updateCustomQuestionPriority,
+    deleteCustomQuestion,
+    setQuestionTextOverride,
+    setQuestionPriorityOverride,
+    toggleHideDecision,
+    setBriefDraft,
+    resetBriefDraft,
+    addBriefSection,
+    updateBriefSection,
+    deleteBriefSection,
+  };
+
+  return (
+    <WorkspaceContext.Provider value={value}>
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspaceContext(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspaceContext must be used inside WorkspaceProvider');
+  }
+  return ctx;
+}

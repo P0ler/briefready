@@ -13,5 +13,6 @@ body:has(.lp) { background: #f0f0ee; }
 /* thin guide lines with small black squares at the corners */
 .lp-dot { position: absolute; width: 5px; height: 5px; background: var(--lp-ink); transform: translate(-50%, -50%); }
 /* the product preview keeps the app's own heading sizes */
-.lp .preview-window h1, .lp .preview-window h2, .lp .preview-window h3 { font-family: var(--font-head), sans-serif; letter-spacing: -.015em; }
-.lp .preview-window h2 { font-size: 1rem !important; line-height: 1.4; }
+
+/* the landing page keeps one family; the tool behind it has its own */
+body:has(.lp) { --font-body: var(--font-lp); --font-head: var(--font-lp); --font-num: var(--font-lp); }

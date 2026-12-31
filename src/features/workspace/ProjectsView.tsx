@@ -19,7 +19,7 @@ export function ProjectsView({ workspace: w }: { workspace: Workspace }) {
         <button type="button" className="btn btn-ink" onClick={w.startNew}>New project</button>
       </div>
       {names.length > 1 && (
-        <div role="group" aria-label="Show projects for" className="segment">
+        <div role="group" aria-label="Show projects for" className="segment filters">
           <button type="button" className="tab" aria-pressed={!filter} onClick={() => setFilter(null)}>All ({w.projects.length})</button>
           {names.map((n) => <button key={n} type="button" className="tab" aria-pressed={filter === n} onClick={() => setFilter(n)}>{n}</button>)}
         </div>

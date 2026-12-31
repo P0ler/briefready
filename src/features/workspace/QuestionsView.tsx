@@ -80,7 +80,7 @@ function Question({ decision, update }: { decision: Decision; update: Workspace[
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer(null, text); }}>
         <label className="sr-only" htmlFor={`a-${decision.id}`}>Another answer for: {decision.question}</label>
         <input id={`a-${decision.id}`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Something else" className="field min-w-0 flex-1 px-3 py-1.5 text-sm" />
-        <button className="btn btn-ink btn-small" disabled={!text.trim()}>Save note</button>
+        <button className="btn btn-line btn-small" disabled={!text.trim()}>Save note</button>
       </form>
     </li>
   );

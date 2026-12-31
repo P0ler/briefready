@@ -1,23 +1,52 @@
-# Round 1 files: some name interview participants. This repository is public.
-*.pdf
-*.pptx
-
-# Secrets
-.env*
-!.env.example
-
-# Build output
+# Dependencies
 node_modules/
+
+# Next.js
 .next/
 out/
-coverage/
-.vercel/
-*.tsbuildinfo
 next-env.d.ts
 
-# Local tool settings
-.claude/settings.local.json
-.impeccable/config.local.json
+# Build and TypeScript artifacts
+dist/
+build/
+*.tsbuildinfo
 
-# Stitch exports
-design-options/
+# Environment variables and secrets
+.env*
+!.env.example
+*.pem
+
+# Testing
+coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# Deployment
+.vercel/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Personal AI agent configurations
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/.claude/
+/.gemini/
+/.cursor/
+/.impeccable/
+
+# Local design exports
+/design-options/
+
+# Private research and presentation materials
+*.pdf
+*.pptx

@@ -97,9 +97,12 @@ export default function Home() {
   }
 
   const header = (
-    <header className="mx-auto flex max-w-[72rem] flex-wrap items-center justify-between gap-4 px-6 py-5">
-      <p className="voice text-lg font-medium">BriefReady</p>
-      <div className="flex flex-wrap items-center gap-5">
+    <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-white/70 px-4">
+      <div className="flex items-center gap-3">
+        <p className="flex items-center gap-2 font-bold"><span className="size-2 rounded-full bg-[var(--accent)]" aria-hidden />BriefReady</p>
+        {project && <span className="soft rounded-md bg-[var(--subtle)] px-2 py-1 text-xs capitalize">{project.type} project</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {project && (
           <>
             <button type="button" className="quiet" onClick={() => download(project)}>Save file</button>
@@ -116,47 +119,60 @@ export default function Home() {
 
   if (!ready) return <main>{header}</main>;
 
+  if (!project && busy) {
+    return (
+      <>
+        {header}
+        <main className="grid items-start gap-4 p-4 lg:grid-cols-[45fr_55fr]">
+          <section className="panel p-4">
+            <h1 className="mb-3 font-bold">Client message</h1>
+            <p className="whitespace-pre-wrap text-lg leading-9">{text}</p>
+          </section>
+          <section className="panel" aria-busy="true">
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2">
+              <p role="status" className="flex items-center gap-2 font-semibold"><span className="size-2 rounded-full bg-[var(--accent)]" aria-hidden />Checking quotes…</p>
+              <button type="button" className="btn btn-line btn-small" onClick={() => abort.current?.abort()}>Cancel</button>
+            </div>
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="border-b border-[var(--line)] px-4 py-3 last:border-b-0" aria-hidden>
+                <div className="flex gap-3"><span className="skeleton h-4 w-16" /><span className="skeleton h-4 flex-1" /><span className="skeleton h-4 w-24" /></div>
+                <span className="skeleton mt-2 block h-3 w-1/2" />
+              </div>
+            ))}
+          </section>
+        </main>
+      </>
+    );
+  }
+
   if (!project) {
     return (
       <>
         {header}
-        <main className="mx-auto max-w-[40rem] px-6 pb-16 pt-12 sm:pt-20">
-          <h1 className="voice text-[1.75rem] leading-snug sm:text-[2.25rem]">What did your client actually agree to?</h1>
-          <form className="mt-10" onSubmit={(e) => { e.preventDefault(); analyse(); }}>
-            <label htmlFor="msg" className="mb-2 block text-sm soft">Paste their message</label>
-            <textarea id="msg" rows={6} value={text} maxLength={MAX_INPUT} readOnly={busy} onChange={(e) => setText(e.target.value)} placeholder="Hi, I need a website for my shop. Make it modern…"
-              className="voice ruled block w-full resize-none bg-transparent text-xl outline-none focus-visible:outline-none" />
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-              <fieldset className="flex gap-5" disabled={busy}>
+        <main className="mx-auto max-w-[44rem] px-4 py-10 sm:py-20">
+          <form className="panel p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); analyse(); }}>
+            <h1 className="display text-3xl">Turn a client message into a clear brief</h1>
+            <p className="soft mt-2">Paste what your client wrote. BriefReady separates what their exact words confirm from what still blocks your price quote.</p>
+            <label htmlFor="msg" className="sr-only">Paste your client’s message</label>
+            <textarea id="msg" rows={8} value={text} maxLength={MAX_INPUT} onChange={(e) => setText(e.target.value)} placeholder="Paste your client’s message" className="field mt-4 w-full resize-y bg-[var(--subtle)] p-3 text-base" />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <fieldset className="flex gap-1 rounded-lg bg-[var(--subtle)] p-1">
                 <legend className="sr-only">Kind of project</legend>
                 {TYPES.map((t) => (
-                  <label key={t.id} className={`tab has-[:focus-visible]:outline-2 ${type === t.id ? '!border-[var(--sumi)] !text-[var(--sumi)]' : ''}`}>
+                  <label key={t.id} className={`quiet flex items-center px-3 has-[:focus-visible]:outline-2 ${type === t.id ? '!bg-white !text-[var(--ink)] shadow-sm' : ''}`}>
                     <input type="radio" name="type" className="sr-only" checked={type === t.id} onChange={() => setType(t.id)} />{t.label}
                   </label>
                 ))}
               </fieldset>
-              <span className="flex items-center gap-4">
-                {busy && <button type="button" className="quiet" onClick={() => abort.current?.abort()}>Cancel</button>}
-                <button className="btn btn-ink px-6" disabled={busy}>{busy ? 'Checking quotes' : 'Analyse'}</button>
-              </span>
+              <span className="num soft text-xs">{text.length} / {MAX_INPUT}</span>
             </div>
-            {error && (
-              <p role="alert" className="mt-6 border-t border-[var(--sumi)] pt-3">
-                {error} <button type="button" className="underline underline-offset-4" onClick={openExample}>Open the saved example instead</button>
-              </p>
-            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button className="btn btn-ink px-6">Analyse →</button>
+              <button type="button" className="btn btn-line" onClick={openExample}>Try an example</button>
+            </div>
+            {error && <p role="alert" className="cat-missing mt-4 rounded-md bg-[var(--bg)] px-3 py-2 font-semibold text-[var(--fg)]">{error} <button type="button" className="underline" onClick={openExample}>Open the saved example instead</button></p>}
+            <p className="soft mt-5 border-t border-[var(--line)] pt-4 text-xs">Your text is sent to Google’s Gemini, which may use free-tier text to improve its products. Remove names and private details first. The example uses no AI.</p>
           </form>
-          <div className="mt-16 border-t border-[var(--rule)] pt-6">
-            <p className="voice text-lg leading-[2.6]">
-              <span className="said">Hi, </span>
-              <span className="phrase cat-confirmed">I need a website</span><span className="said">. </span>
-              <span className="phrase cat-unclear">Make it modern</span><span className="said">. </span>
-              <span className="phrase cat-excluded">No payments for now</span><span className="said">.</span>
-            </p>
-            <p className="mt-1 text-sm soft">Underlined is agreed, dotted is unclear, struck out is excluded</p>
-            <button type="button" className="quiet mt-4 underline underline-offset-4" onClick={openExample} disabled={busy}>See a full example</button>
-          </div>
-          <p className="mt-12 text-xs soft">Your text is sent to Google’s Gemini, which may use free-tier text to improve its products. Remove names and private details first. The example uses no AI.</p>
         </main>
       </>
     );
@@ -165,27 +181,29 @@ export default function Home() {
   return (
     <>
       {header}
-      <main className="mx-auto max-w-[72rem] px-6 pb-24 pt-4">
+      <main className="px-4 pb-10">
         <h1 className="sr-only">Your project</h1>
-        {isExample && <p className="mb-6 text-sm soft">Example with a made-up client. No AI was used.</p>}
-        {!kept && <p role="alert" className="mb-4 text-sm">This browser blocks storage, so your work will not be kept. Use “Save file”.</p>}
-        <div className="grid items-start gap-12 lg:grid-cols-[2fr_3fr] lg:gap-16">
-          <div className="space-y-10 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
+        <div className="border-b border-[var(--line)] py-2"><Spectrum items={project.items} focus={focus} onFocus={(c) => { setFocus(c); setTab('Points'); }} /></div>
+        {isExample && <p className="soft pt-3 text-xs">Example with a made-up client. No AI was used.</p>}
+        {!kept && <p role="alert" className="pt-3 text-xs">This browser blocks storage, so your work will not be kept. Use “Save file”.</p>}
+        <div className="mt-3 grid items-start gap-4 lg:grid-cols-[45fr_55fr]">
+          <div className="min-w-0 space-y-4 lg:sticky lg:top-4">
             {project.sources.map((s) => <SourceSheet key={s.id} source={s} items={project.items} active={active} focus={focus} onPick={setActive} />)}
           </div>
-          <div className="min-w-0">
-            <div role="tablist" aria-label="Project views" className="flex flex-wrap gap-x-6 border-b border-[var(--rule)]">
-              {TABS.map((t) => <button key={t} role="tab" type="button" aria-selected={tab === t} className="tab -mb-px" onClick={() => { setTab(t); setError(null); }}>{t}</button>)}
+          <div className="panel min-w-0 overflow-hidden">
+            <div role="tablist" aria-label="Project views" className="flex flex-wrap gap-x-5 border-b border-[var(--line)] px-4">
+              {TABS.map((t) => (
+                <button key={t} role="tab" type="button" aria-selected={tab === t} className="tab" onClick={() => { setTab(t); setError(null); }}>
+                  {t}
+                  {t === 'Points' && <span className="num soft ml-1 text-xs">{project.items.length}</span>}
+                  {t === 'Questions' && <span className="num ml-1 text-xs text-[var(--accent)]">{project.questions.filter((q) => q.status === 'open').length}</span>}
+                </button>
+              ))}
             </div>
-            <div role="tabpanel" className="pt-5">
-              {error && <p role="alert" className="mb-4 border-y border-[var(--sumi)] py-2">{error}</p>}
-              {tab === 'Points' && (
-                <>
-                  <div className="mb-4"><Spectrum items={project.items} focus={focus} onFocus={setFocus} /></div>
-                  <Points items={project.items} active={active} focus={focus} onPick={setActive}
-                    onAccept={(id) => setProject(acceptItem(project, id))} onEdit={(id, t) => setProject(editItem(project, id, t))} onReject={(id) => setProject(rejectItem(project, id))} />
-                </>
-              )}
+            <div role="tabpanel">
+              {error && <p role="alert" className="cat-missing m-4 rounded-md bg-[var(--bg)] px-3 py-2 font-semibold text-[var(--fg)]">{error}</p>}
+              {tab === 'Points' && <Points items={project.items} active={active} focus={focus} onPick={setActive}
+                onAccept={(id) => setProject(acceptItem(project, id))} onEdit={(id, t) => setProject(editItem(project, id, t))} onReject={(id) => setProject(rejectItem(project, id))} />}
               {tab === 'Questions' && <Questions project={project} onAnswer={(id, a) => setProject(answerQuestion(project, id, a, getChecklist(project.type)))} />}
               {tab === 'Brief' && <BriefView project={project} />}
               {tab === 'Client reply' && <ReplyPanel changes={pending?.changes ?? null} busy={busy} isExample={isExample} exampleReply={exampleReplyText} onRead={readReply}

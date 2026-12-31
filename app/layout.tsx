@@ -1,19 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Shippori_Mincho, Zen_Kaku_Gothic_New } from 'next/font/google';
+import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
-const body = Zen_Kaku_Gothic_New({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-body' });
-const voice = Shippori_Mincho({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-voice' });
+const body = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-body' });
+const display = Newsreader({ subsets: ['latin'], variable: '--font-display' });
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-num' });
 
 export const metadata: Metadata = {
   title: 'BriefReady: proof before promise',
   description: "Turn a vague client message into an editable brief, with the client's exact words as proof.",
 };
-export const viewport: Viewport = { themeColor: '#ffffff' };
+export const viewport: Viewport = { themeColor: '#faf9f6' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${voice.variable}`}>
+    <html lang="en" className={`${body.variable} ${display.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

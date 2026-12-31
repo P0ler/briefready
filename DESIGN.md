@@ -1,71 +1,57 @@
 # Design
 
-## Look: sumi, nothing extra
+Source: the owner's chosen Stitch screens (Start, Workspace, Loading, Phone), matched from a screenshot on 31 December 2026. Tokens live in `app/globals.css`.
 
-The owner asked for Japanese and manga themed, minimal, monochrome, and rejected earlier attempts as generic. Tokens live in `app/globals.css`.
+## Look
 
-- White, black ink `#141414`, two greys, one hairline. No other colour, no shadows, no ornament, no illustrations.
-- Type: Shippori Mincho for the headline and the client's words, Zen Kaku Gothic New elsewhere. Weights 400 and 500.
-- Japanese details that carry meaning only: emphasis dots for unclear words, corner brackets around quotes, ruled writing paper for typing.
-- Marks: confirmed underlined, unclear dotted above, excluded struck through, unproven grey.
-- One primary button per screen. Row actions appear on hover or focus.
+Light, calm and editorial. A warm off-white page with a soft lavender-to-mint wash from the left, white panels, ink-black actions.
 
-## What the screen is for
+| Token | Value |
+|---|---|
+| Page | `#FAF9F6` |
+| Surface | `#FFFFFF` |
+| Subtle surface | `#F5F5F3` |
+| Border | `#E7E5E4` |
+| Ink (text, primary button) | `#18181B` |
+| Muted text | `#57534E` |
+| Accent (brand dot, open-question count) | `#C2410C` |
 
-A freelancer has a vague message and a client waiting. In one screen they see what is agreed, what is not, and what to ask next. The proof is always next to the claim.
+| Category | Background | Text |
+|---|---|---|
+| Confirmed | `#DFF3E7` | `#14532D` |
+| Unclear | `#FEF3C7` | `#92400E` |
+| Missing | `#FDE2E4` | `#991B1B` |
+| Excluded | `#EDEDEF` | `#3F3F46` |
+| Suggested | `#E0F2FE` | `#075985` |
+
+The category name is always written; colour is never the only signal.
+
+## Type
+
+- Newsreader: page and panel headings.
+- Plus Jakarta Sans: everything else.
+- JetBrains Mono: counts and character numbers.
+
+## Shape
+
+Panels 10px corners, controls 6px, hairline borders, a very soft shadow on panels only.
 
 ## Screens
 
-One page with these states.
+**Start.** Header with the brand and "Open file". One centred panel, about 44rem: title, message box, project type, "Analyse", "Try an example", privacy note.
 
-**1. Paste**
-- A large text box, project type (website, design, video), one primary button: "Analyse".
-- "Try an example" fills the box with a made-up message, labelled as an example.
-- A short line: the text is sent to an AI provider; remove names and phone numbers first.
+**Workspace.** Header with brand, project kind, "Save file", "New message". A strip of category counts that filter. Left (45%): the client's message with marked quotes and a one-line hint. Right (55%): tabs for Points, Questions, Brief and Client reply. Points are compact ruled rows with the quote underneath.
 
-**2. Analysing**
-- Say what is happening: reading, checking quotes. Allow cancel. Keep the pasted text visible.
+**Loading.** The message stays visible on the left; placeholder rows on the right with "Checking quotes…" and Cancel.
 
-**3. Review** (the main screen)
-- The client's message across the top, very large. Pointing at a phrase names the point it proves.
-- The spectrum bar with a count for each category.
-- Below: points as tiles, with accept, edit and remove. The dock switches to questions, brief and client reply.
-
-**4. Brief**
-- Brief, deliverables checklist, client questions, exclusions. Editable, with copy buttons.
-- Unagreed things read "To be confirmed".
-
-**5. Reply**
-- A box for the client's reply, then a list of changes: Added, Revised, Removed.
-- Each shows the old value, the new value and the quote, with approve and reject.
-- After approving, say which questions were switched on or off.
-
-On a phone everything stacks, and tapping a phrase names its point.
-
-## Components
-
-| Component | Must show |
-|---|---|
-| Point card | Text, category in words, quote if any, "edited by you", "needs review" |
-| Question card | Question, answer options, blocker / effort / detail, on or off |
-| Change card | Added, Revised or Removed; before, after, quote |
-| Source text | The original message, unchanged, with highlights |
-| Copy button | Confirms with "Copied" |
-
-## States to design
-
-Empty, loading, success, error, no quote found, nothing missing, not a project request, storage blocked. Each error says what happened and what to do next. Messages are listed in [FLOW.md](FLOW.md).
+**Phone.** Counts, message and tabs stack. No sideways scrolling.
 
 ## Words
 
 - Plain, short English. "Price quote" for money; "quote" means the client's words.
-- Buttons say what they do: "Analyse", "Accept", "Copy brief", "Apply 3 changes".
+- Buttons say what they do.
 - Never say the brief is agreed, legally binding or complete.
 
 ## Accessibility
 
-- Everything works with a keyboard, with visible focus.
-- Category is always written in words; there is no colour to rely on.
-- Text contrast at least 4.5:1; highlights stay readable.
-- Announce when analysis finishes or fails.
-- Respect reduced motion.
+Keyboard use with visible focus, text contrast at least 4.5:1, reduced motion respected.

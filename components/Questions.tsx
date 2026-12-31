@@ -4,7 +4,7 @@ import type { Project, Question } from '@/lib/schema';
 import { orderQuestions, blockers } from '@/lib/engine/priority';
 import { CopyButton } from './ui';
 
-const IMPACT = { blocker: ['Blocks your price quote', 'cat-confirmed'], effort: ['Changes the effort', 'cat-suggested'], detail: ['Small detail', 'cat-suggested'] } as const;
+const IMPACT = { blocker: ['Blocks your price quote', 'cat-missing'], effort: ['Changes the effort', 'cat-unclear'], detail: ['Small detail', 'cat-suggested'] } as const;
 
 export function Questions({ project, onAnswer }: { project: Project; onAnswer: (id: string, answer: string) => void }) {
   const ordered = orderQuestions(project.questions);
@@ -14,14 +14,14 @@ export function Questions({ project, onAnswer }: { project: Project; onAnswer: (
   const blocking = blockers(project).length;
   const message = open.map((q, i) => `${i + 1}. ${q.text}${q.options.length ? ` (${q.options.join(' / ')})` : ''}`).join('\n');
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base">
+        <h2 className="display text-xl">
           {blocking ? `${blocking} ${blocking === 1 ? 'thing blocks' : 'things block'} your price quote` : 'Nothing blocks your price quote'}
         </h2>
         {open.length > 0 && <CopyButton text={message} label="Copy all for the client" className="btn btn-ink btn-small" />}
       </div>
-      <ul>
+      <ul className="space-y-2">
         {open.map((q) => <QuestionCard key={q.id} q={q} onAnswer={onAnswer} />)}
       </ul>
       {done.length > 0 && (
@@ -46,10 +46,10 @@ function QuestionCard({ q, onAnswer }: { q: Question; onAnswer: (id: string, ans
   const [text, setText] = useState('');
   const [label, cls] = IMPACT[q.impact];
   return (
-    <li className="paper py-4">
+    <li className="paper pb-4">
       <span className={`tag ${cls}`}>{label}</span>
       {q.aiFound && <span className="ml-2 text-sm soft">AI’s guess at importance</span>}
-      <p className="mt-1">{q.text}</p>
+      <p className="mt-1.5 font-semibold">{q.text}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {q.options.map((o) => <button type="button" key={o} className="btn btn-line btn-small" onClick={() => onAnswer(q.id, o)}>{o}</button>)}
       </div>

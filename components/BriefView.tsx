@@ -11,9 +11,9 @@ export function BriefView({ project }: { project: Project }) {
     { title: 'Not included', lines: out.exclusions },
   ];
   return (
-    <article className="">
+    <article className="p-4">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base">Project brief</h2>
+        <h2 className="display text-2xl">Project brief</h2>
         <CopyButton text={toText(project)} label="Copy brief" className="btn btn-ink btn-small" />
       </div>
       {out.brief.map((part) => (

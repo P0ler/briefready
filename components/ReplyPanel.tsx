@@ -22,18 +22,18 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
   if (changes) {
     const approved = changes.filter((c) => !skip.includes(c.id));
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 p-4">
         <h2 className="text-base">{changes.length ? 'Check each change' : 'No change found with proof'}</h2>
         <ul className="space-y-2.5">
           {changes.map((c) => (
-            <li key={c.id} className="paper py-4">
+            <li key={c.id} className="paper pb-3">
               <label className="flex cursor-pointer gap-3">
-                <input type="checkbox" className="mt-1 size-5 accent-[#141414]" checked={!skip.includes(c.id)} onChange={() => setSkip((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
+                <input type="checkbox" className="mt-1 size-5 accent-[#18181b]" checked={!skip.includes(c.id)} onChange={() => setSkip((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
                 <span className="min-w-0">
                   <span className="mb-1.5 flex flex-wrap items-center gap-2"><strong>{OP[c.op]}</strong><Tag category={c.after.category} /></span>
                   {c.before && c.before.text !== c.after.text && <span className="soft block line-through">{c.before.text}</span>}
                   <span className="block font-semibold">{c.after.text}</span>
-                  <span className="voice soft block italic">「{c.evidence.quote}」</span>
+                  <span className="voice soft block italic">“{c.evidence.quote}”</span>
                 </span>
               </label>
             </li>
@@ -47,11 +47,11 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
     );
   }
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) onRead(reply.trim()); }}>
+    <form className="space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) onRead(reply.trim()); }}>
       <h2 className="text-base">Client replied?</h2>
       <p className="soft">Paste it here. Nothing changes until you approve it.</p>
       <label className="sr-only" htmlFor="reply">Client reply</label>
-      <textarea id="reply" rows={6} maxLength={MAX_INPUT} value={reply} readOnly={isExample} onChange={(e) => setReply(e.target.value)} className="field voice ruled w-full px-3 text-lg" />
+      <textarea id="reply" rows={6} maxLength={MAX_INPUT} value={reply} readOnly={isExample} onChange={(e) => setReply(e.target.value)} className="field w-full p-3 text-base" />
       {isExample && <p className="text-sm soft">Saved example reply. No AI is used for it.</p>}
       <button className="btn btn-go" disabled={busy || !reply.trim()}>{busy ? 'Reading the reply…' : 'Find the changes'}</button>
     </form>

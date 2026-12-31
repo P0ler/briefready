@@ -28,7 +28,7 @@ The submission asks for:
 
 - App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live AI analysis is untested until a Gemini key is added. Pushed to GitHub; not deployed yet.
 - Project documents written: PRODUCT, ARCHITECTURE, FLOW, DESIGN, PLAN, AGENTS.
-- Visual look: "sumi ink" (see DESIGN.md).
+- Visual look: the light Stitch design (see DESIGN.md).
 - Not yet set up: Gemini API key, Vercel project.
 
 ## Decisions

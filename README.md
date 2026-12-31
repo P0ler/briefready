@@ -1,23 +1,74 @@
-# BriefReady
+<div align="center">
 
-*See what your client actually agreed to.*
+# 📋 BriefReady
 
-BriefReady turns a client's pasted message into an editable project brief, so that assumptions do not quietly become commitments. An AI proposes points, and plain code checks that the quote behind each one really appears in the message. **No matching quote, no "Confirmed".**
+### See what your client *actually* agreed to
 
-It is for freelancers, small agencies and student teams who get a short, unclear request for a website, design work or video editing, and need to know what to ask before naming a price. Built for the BuildWithBold hackathon by team Goated.
+Paste a vague client message. Get a brief where every agreed point has the client's own words behind it.
 
-## Contents
+![Next.js](https://img.shields.io/badge/Next.js-16-18181B?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-006B63?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Zod](https://img.shields.io/badge/Zod-4-3E67B1?logo=zod&logoColor=white)
+![Groq](https://img.shields.io/badge/AI-Groq-9B4500)
 
-- [Flow](#flow)
-- [Three ideas](#three-ideas)
-- [Architecture](#architecture)
-- [How the files connect](#how-the-files-connect)
-- [Theme](#theme)
-- [Stack](#stack)
-- [Setup](#setup)
-- [Limits](#limits)
+[🎬 Demo](#-demo) · [⚡ Quick start](#-quick-start) · [🔁 Flow](#-how-it-works) · [💡 Features](#-three-ideas) · [🏗️ Architecture](#️-architecture) · [🗂️ Files](#️-how-the-files-connect) · [🎨 Theme](#-theme) · [⚠️ Limits](#️-limits)
 
-## Flow
+<img src="docs/assets/quote-check.svg" alt="A client message with each proven phrase highlighted" width="800">
+
+</div>
+
+> [!IMPORTANT]
+> **The one rule:** no matching quote, no "Confirmed". The AI only proposes. Plain code checks that the words are really there.
+
+## 🎯 In 30 seconds
+
+| 😵 The problem | ✅ What BriefReady does | 🙋 Who it is for |
+| --- | --- | --- |
+| "I need a modern website, soon" hides a dozen guesses | Sorts what was said, what is unclear and what is missing | Freelancers, small agencies and student teams, before they name a price |
+
+Built for the **BuildWithBold** hackathon by team **Goated**.
+
+## 🎬 Demo
+
+<div align="center"><img src="docs/assets/demo.gif" alt="BriefReady walking through the built-in example: message, brief, questions and client reply" width="900"></div>
+
+This is the built-in example (a made-up client, no AI call) on the current front end, which is a temporary first version.
+
+## ⚡ Quick start
+
+You need Node.js 22.12 or newer and npm.
+
+```bash
+npm install
+cp .env.example .env.local   # PowerShell: Copy-Item .env.example .env.local
+```
+
+Add your key from the Groq console (console.groq.com) to `.env.local`:
+
+```
+GROQ_API_KEY=your-key
+GROQ_MODEL=              # optional, a default is used when empty
+```
+
+```bash
+npm run dev         # http://localhost:3000
+npm test            # engine, storage, contracts and API (AI faked)
+npm run lint
+npm run typecheck
+npm run build       # production build
+npm start           # serve the build
+```
+
+> [!TIP]
+> No key yet? Start the app and press **Try the full example**. It runs the whole flow on a made-up restaurant message.
+
+## 🔁 How it works
+
+<div align="center"><img src="docs/assets/flow.svg" alt="Paste, check, ask, approve" width="800"></div>
+
+<details>
+<summary><b>🔍 See every step, including what happens to a bad quote</b></summary>
 
 ```mermaid
 flowchart TD
@@ -36,31 +87,32 @@ flowchart TD
     L -- Unticked --> M["Nothing changes"]
 ```
 
-Every point is shown in one of five categories:
+</details>
 
-| Category | Meaning |
-|---|---|
-| Confirmed | The client clearly asked for it, and the quote is in the message |
-| Unclear | Vague, hedged ("maybe", "later") or flagged for your check |
-| Missing | Something needed for a price that the message does not say |
-| Excluded | The client said they do not want it |
-| Suggested | An AI idea the client did not ask for |
+### 🚦 The five kinds of point
 
-A point counts as agreed in the brief only after **you** accept it. Wording you edit is marked as yours, not the client's.
+| | Kind | Meaning |
+| :-: | --- | --- |
+| 🟢 | **Confirmed** | The client clearly asked for it, and the quote is in the message |
+| 🟡 | **Unclear** | Vague, hedged ("maybe", "later") or flagged for your check |
+| 🔴 | **Missing** | Needed for a price, but the message does not say |
+| ⚪ | **Excluded** | The client said they do not want it |
+| 🔵 | **Suggested** | An AI idea the client did not ask for |
 
-The **Try the full example** button runs the whole flow on a made-up restaurant message with saved answers, so no AI key is needed.
+A point is **agreed** only after *you* accept it. Wording you edit is marked as yours, not the client's.
 
-## Three ideas
+## 💡 Three ideas
 
-| Name | What it does | Where it lives |
-|---|---|---|
-| **ClarifyLoop** | Reads the client's reply and proposes changes. Nothing is applied until you approve it, and old points are kept in history. | `engine/proposal.ts` |
-| **DecisionGraph** | Typed rules that switch related questions or points on, off or back open after an answer, without another AI call. | `engine/dependencies.ts` |
-| **ScopeGuard** | Finds what the message left out and orders questions: quote-blocking first, then effort-shaping, then detail. | `engine/gaps.ts`, `engine/scopeguard.ts` |
+| | Name | In plain words | Code |
+| :-: | --- | --- | --- |
+| 🔄 | **ClarifyLoop** | Client replies, you see what would change, you tick what to keep. Old points stay in history. | `engine/proposal.ts` |
+| 🕸️ | **DecisionGraph** | One answer can switch other questions on, off or back open, without another AI call. | `engine/dependencies.ts` |
+| 🛡️ | **ScopeGuard** | Finds what was left out and puts price-blocking questions first. | `engine/gaps.ts`, `engine/scopeguard.ts` |
 
-DecisionGraph rules currently come from the AI's draft, so many projects have none.
+> [!NOTE]
+> DecisionGraph rules currently come from the AI's draft, so many projects have none.
 
-## Architecture
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
@@ -86,20 +138,20 @@ flowchart LR
     SRV --> ENG
 ```
 
-Rules the design keeps:
+**Five rules the design keeps**
 
-- **The AI only drafts.** Its output is checked against Zod schemas, then against the message text. It never sets IDs, quote positions or approval.
-- **The engine is pure.** `lib/engine` has no React, network, storage or clock, so the same code runs in the browser and on the server.
-- **One contract.** `lib/contracts` defines the data model and API shapes used by every layer.
-- **Changes are commands.** The project is never edited directly; each change adds a revision and a new version.
-- **The key stays on the server.** The browser never calls the AI provider.
+- 🤖 **The AI only drafts.** Its output is checked against Zod schemas, then against the message text. It never sets IDs, quote positions or approval.
+- 🧱 **The engine is pure.** `lib/engine` has no React, network, storage or clock, so the same code runs in the browser and on the server.
+- 📜 **One contract.** `lib/contracts` defines the data model and API shapes used by every layer.
+- 🧾 **Changes are commands.** The project is never edited directly; each change adds a revision and a new version.
+- 🔐 **The key stays on the server.** The browser never calls the AI provider.
 
 Data model and API shapes: [docs/contracts.md](docs/contracts.md).
 
-## How the files connect
+## 🗂️ How the files connect
 
 ```mermaid
-flowchart TD
+flowchart LR
     PAGE["app/page.tsx"] --> WS["Workspace.tsx"]
     WS --> HOOK["useWorkspace.ts"]
     WS --> LAND["Landing.tsx"]
@@ -120,6 +172,9 @@ flowchart TD
     H1 --> ENGINE
     H2 --> ENGINE
 ```
+
+<details>
+<summary><b>📁 Open the full folder tree</b></summary>
 
 ```text
 src/
@@ -151,7 +206,9 @@ src/
 tests/                     Vitest tests and fixtures
 ```
 
-## Theme
+</details>
+
+## 🎨 Theme
 
 The look is called the **proof workbench**: a light desk where the client's message is the thing being marked up. The controls stay quiet so the highlighted words stand out.
 
@@ -159,11 +216,11 @@ The look is called the **proof workbench**: a light desk where the client's mess
 
 | Category | Class | Fill | Underline |
 |---|---|---|---|
-| Confirmed | `cat-confirmed` | `#DCFCE7` | `#006D30` |
-| Unclear | `cat-unclear` | `#FEF3C7` | `#9B4500` |
-| Missing | `cat-missing` | `#FFE4E6` | `#BC103B` |
-| Excluded | `cat-excluded` | `#E4E4E7` | `#52525B` |
-| Suggested | `cat-suggested` | `#CCFBF1` | `#006B63` |
+| 🟢 Confirmed | `cat-confirmed` | `#DCFCE7` | `#006D30` |
+| 🟡 Unclear | `cat-unclear` | `#FEF3C7` | `#9B4500` |
+| 🔴 Missing | `cat-missing` | `#FFE4E6` | `#BC103B` |
+| ⚪ Excluded | `cat-excluded` | `#E4E4E7` | `#52525B` |
+| 🔵 Suggested | `cat-suggested` | `#CCFBF1` | `#006B63` |
 
 **Surfaces and type**
 
@@ -181,7 +238,7 @@ Fonts: **Archivo** for headings, **Reddit Sans** for body text, **Spline Sans Mo
 
 The current screens are a working first version and may be redesigned.
 
-## Stack
+## 🧰 Stack
 
 | Layer | Choice |
 |---|---|
@@ -193,36 +250,11 @@ The current screens are a working first version and may be redesigned.
 | Storage | Browser localStorage, JSON export and import |
 | Tests and checks | Vitest, ESLint, `tsc` |
 
-## Setup
-
-You need Node.js 22.12 or newer and npm.
-
-```bash
-npm install
-cp .env.example .env.local   # PowerShell: Copy-Item .env.example .env.local
-```
-
-Add your key from the Groq console (console.groq.com) to `.env.local`:
-
-```
-GROQ_API_KEY=your-key
-GROQ_MODEL=              # optional, a default is used when empty
-```
-
-```bash
-npm run dev         # http://localhost:3000
-npm test            # engine, storage, contracts and API (AI faked)
-npm run lint
-npm run typecheck
-npm run build       # production build
-npm start           # serve the build
-```
-
-## Privacy
+## 🔒 Privacy
 
 The message or reply you paste is sent to an external AI provider (Groq). With a reply, the current points and questions are sent too. Remove names and phone numbers first. The app's code does not log request or reply text. localStorage is not encrypted.
 
-## Limits
+## ⚠️ Limits
 
 - Not deployed yet.
 - A matching quote only shows that the words exist, not that they were understood correctly. Check the brief before relying on it.
@@ -235,6 +267,6 @@ The message or reply you paste is sent to an external AI provider (Groq). With a
 
 See also [SUBMISSION.md](SUBMISSION.md), the notes for the hackathon form.
 
-## AI assistance
+## 🤝 AI assistance
 
 AI tools assisted the build of this project.

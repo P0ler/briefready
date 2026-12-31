@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 190" width="800" height="190" role="img" aria-label="Paste the message, check every quote, ask what is missing, approve the reply, then check again">
+<style>text{font:14px system-ui,sans-serif;fill:#18181B}
+.box{fill:#fff;stroke:#D4D4D8;stroke-width:1.5;animation:glow 8s infinite}
+.line{fill:none;stroke:#52525B;stroke-width:1.5}
+.back{fill:none;stroke:#006B63;stroke-width:1.5;stroke-dasharray:6 6;animation:march 1s linear infinite}
+.dot{fill:#006B63;animation:run 8s ease-in-out infinite}
+@keyframes glow{0%,24%{stroke:#006B63;stroke-width:3;fill:#CCFBF1}30%,100%{stroke:#D4D4D8;stroke-width:1.5;fill:#fff}}
+@keyframes march{to{stroke-dashoffset:-12}}
+@keyframes run{0%,20%{transform:translateX(0)}25%,45%{transform:translateX(196px)}50%,70%{transform:translateX(392px)}75%,95%{transform:translateX(588px)}100%{transform:translateX(0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect x="1" y="1" width="798" height="188" rx="12" fill="#F4F6F8" stroke="#D4D4D8"/>
+<rect class="box" style="animation-delay:0s" x="24" y="30" width="164" height="92" rx="10"/><circle cx="50" cy="56" r="13" fill="#18181B"/><text x="50" y="61" text-anchor="middle" style="fill:#fff;font-size:13px">1</text><text x="40" y="90" style="font-weight:600;font-size:18px">Paste</text><text x="40" y="110" style="fill:#52525B">the message</text><path d="M192 76h24" class="line"/><path d="M210 70l7 6-7 6" class="line"/><rect class="box" style="animation-delay:2s" x="220" y="30" width="164" height="92" rx="10"/><circle cx="246" cy="56" r="13" fill="#18181B"/><text x="246" y="61" text-anchor="middle" style="fill:#fff;font-size:13px">2</text><text x="236" y="90" style="font-weight:600;font-size:18px">Check</text><text x="236" y="110" style="fill:#52525B">every quote</text><path d="M388 76h24" class="line"/><path d="M406 70l7 6-7 6" class="line"/><rect class="box" style="animation-delay:4s" x="416" y="30" width="164" height="92" rx="10"/><circle cx="442" cy="56" r="13" fill="#18181B"/><text x="442" y="61" text-anchor="middle" style="fill:#fff;font-size:13px">3</text><text x="432" y="90" style="font-weight:600;font-size:18px">Ask</text><text x="432" y="110" style="fill:#52525B">what is missing</text><path d="M584 76h24" class="line"/><path d="M602 70l7 6-7 6" class="line"/><rect class="box" style="animation-delay:6s" x="612" y="30" width="164" height="92" rx="10"/><circle cx="638" cy="56" r="13" fill="#18181B"/><text x="638" y="61" text-anchor="middle" style="fill:#fff;font-size:13px">4</text><text x="628" y="90" style="font-weight:600;font-size:18px">Approve</text><text x="628" y="110" style="fill:#52525B">the reply</text>
+<path class="back" d="M694 126v24a8 8 0 0 1-8 8H310a8 8 0 0 1-8-8v-22"/><path d="M296 134l6-7 6 7" class="line"/>
+<text x="498" y="176" text-anchor="middle" style="fill:#006B63;font-size:13px">approved changes go back into the brief</text>
+<circle class="dot" cx="106" cy="30" r="7"/>
+</svg>

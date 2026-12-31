@@ -16,6 +16,7 @@ import {
   type StateChange,
   type ValidateProposalInput,
 } from "@/lib/contracts";
+import { hasDependencyCycle } from "./dependencies";
 import { verifyEvidence } from "./evidence";
 import { validateProjectState } from "./integrity";
 import {
@@ -390,9 +391,126 @@ export function buildProposalFromReply({
   return ok(proposal, warnings);
 }
 
+function validateEvidenceArray(
+  sourceMap: ReadonlyMap<string, ProjectState["sources"][number]>,
+  evidence: readonly Evidence[],
+  ownerLabel: string
+): EngineResult<true> {
+  for (const ev of evidence) {
+    const src = sourceMap.get(ev.sourceId);
+    if (!src || !hasExactEvidenceSpan(src, ev)) {
+      return fail(
+        "EVIDENCE_NOT_FOUND",
+        `${ownerLabel} contains invalid or fabricated evidence span.`
+      );
+    }
+  }
+  return ok(true);
+}
+
+function applyProposalChanges(
+  project: ProjectState,
+  prop: ChangeProposal
+): Pick<
+  ProjectState,
+  "sources" | "items" | "decisions" | "dependencies" | "recommendations" | "reviewFlags"
+> {
+  let items: Item[] = project.items.map((i) => ({ ...i }));
+  let decisions: Decision[] = project.decisions.map((d) => ({ ...d }));
+  let dependencies: Dependency[] = project.dependencies.map((d) => ({ ...d }));
+  let recommendations: Recommendation[] = project.recommendations.map((r) => ({ ...r }));
+  let reviewFlags: ReviewFlag[] = [
+    ...project.reviewFlags.map((f) => ({ ...f })),
+    ...prop.reviewFlags.map((f) => ({ ...f })),
+  ];
+
+  for (const change of prop.changes) {
+    switch (change.type) {
+      case "add_item":
+        items.push({ ...change.item });
+        break;
+      case "update_item":
+        items = items.map((item) => {
+          if (item.id !== change.itemId) return item;
+          const provenance =
+            change.next.provenance ??
+            resolveEditedProvenance(item, {
+              title: change.next.title,
+              description: change.next.description,
+            });
+          return { ...item, ...change.next, provenance };
+        });
+        break;
+      case "supersede_item":
+        items = items.map((item) =>
+          item.id === change.itemId
+            ? { ...item, lifecycle: "superseded" as const }
+            : item
+        );
+        break;
+      case "add_decision":
+        decisions.push({ ...change.decision });
+        break;
+      case "update_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId ? { ...d, ...change.next } : d
+        );
+        break;
+      case "resolve_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId
+            ? { ...d, status: "resolved" as const, answer: change.nextAnswer }
+            : d
+        );
+        break;
+      case "reopen_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId
+            ? { ...d, status: "open" as const, answer: null }
+            : d
+        );
+        break;
+      case "add_dependency":
+        dependencies.push({ ...change.dependency });
+        break;
+      case "update_dependency":
+        dependencies = dependencies.map((d) =>
+          d.id === change.dependencyId ? { ...d, ...change.next } : d
+        );
+        break;
+      case "remove_dependency":
+        dependencies = dependencies.filter((d) => d.id !== change.dependencyId);
+        break;
+      case "add_recommendation":
+        recommendations.push({ ...change.recommendation });
+        break;
+      case "update_recommendation":
+        recommendations = recommendations.map((r) =>
+          r.id === change.recommendationId ? { ...r, ...change.next } : r
+        );
+        break;
+      case "resolve_review_flag":
+        reviewFlags = reviewFlags.map((f) =>
+          f.id === change.flagId ? { ...f, status: "resolved" as const } : f
+        );
+        break;
+    }
+  }
+
+  return {
+    sources: [...project.sources, { ...prop.source }],
+    items,
+    decisions,
+    dependencies,
+    recommendations,
+    reviewFlags,
+  };
+}
+
 /**
- * Validates a ChangeProposal against the current authoritative ProjectState.
- * Rejects stale, mismatched, duplicate, malformed, or unsupported proposals.
+ * Validates a ChangeProposal against the current authoritative ProjectState
+ * and the prospective post-proposal state without mutating input.
+ * Rejects stale, mismatched, duplicate, malformed, ungrounded, or cyclic proposals.
  */
 export function validateProposal({
   project,
@@ -439,6 +557,9 @@ export function validateProposal({
   const decisionIds = new Set(state.decisions.map((d) => d.id));
   const recommendationIds = new Set(state.recommendations.map((r) => r.id));
   const dependencyIds = new Set(state.dependencies.map((d) => d.id));
+  const addedItemIds = new Set(
+    prop.changes.flatMap((c) => (c.type === "add_item" ? [c.item.id] : []))
+  );
 
   for (const change of prop.changes) {
     switch (change.type) {
@@ -449,6 +570,12 @@ export function validateProposal({
         if (change.item.lifecycle !== "active") {
           return fail("INVALID_TRANSITION", `New item "${change.item.id}" must start active.`);
         }
+        const evCheck = validateEvidenceArray(
+          sourceMap,
+          change.item.evidence,
+          `New item "${change.item.id}"`
+        );
+        if (!evCheck.ok) return evCheck;
         if (
           change.item.commitment === "confirmed" &&
           !canBeClientConfirmed(change.item, sourceMap)
@@ -457,15 +584,6 @@ export function validateProposal({
             "EVIDENCE_NOT_FOUND",
             `Confirmed item "${change.item.id}" lacks valid verbatim evidence.`
           );
-        }
-        for (const ev of change.item.evidence) {
-          const src = sourceMap.get(ev.sourceId);
-          if (!src || !hasExactEvidenceSpan(src, ev)) {
-            return fail(
-              "EVIDENCE_NOT_FOUND",
-              `New item "${change.item.id}" contains invalid evidence span.`
-            );
-          }
         }
         itemIds.add(change.item.id);
         break;
@@ -494,6 +612,12 @@ export function validateProposal({
           );
         }
         const mergedEvidence = change.next.evidence ?? current.evidence;
+        const evCheck = validateEvidenceArray(
+          sourceMap,
+          mergedEvidence,
+          `Updated item "${change.itemId}"`
+        );
+        if (!evCheck.ok) return evCheck;
         const mergedCommitment = change.next.commitment ?? current.commitment;
         if (
           mergedCommitment === "confirmed" &&
@@ -526,7 +650,8 @@ export function validateProposal({
         }
         if (
           change.supersededByItemId !== null &&
-          !itemIds.has(change.supersededByItemId)
+          !itemIds.has(change.supersededByItemId) &&
+          !addedItemIds.has(change.supersededByItemId)
         ) {
           return fail(
             "INVALID_REFERENCE",
@@ -546,6 +671,12 @@ export function validateProposal({
             `New decision "${change.decision.id}" must be open with null answer.`
           );
         }
+        const evCheck = validateEvidenceArray(
+          sourceMap,
+          change.decision.evidence,
+          `New decision "${change.decision.id}"`
+        );
+        if (!evCheck.ok) return evCheck;
         decisionIds.add(change.decision.id);
         break;
       }
@@ -565,6 +696,21 @@ export function validateProposal({
             "INVALID_TRANSITION",
             `Decision "${change.decisionId}" previous values do not match current state.`
           );
+        }
+        const mergedEvidence = change.next.evidence ?? current.evidence;
+        const evCheck = validateEvidenceArray(
+          sourceMap,
+          mergedEvidence,
+          `Updated decision "${change.decisionId}"`
+        );
+        if (!evCheck.ok) return evCheck;
+        if (change.next.answer) {
+          const answerEvCheck = validateEvidenceArray(
+            sourceMap,
+            change.next.answer.evidence,
+            `Updated decision "${change.decisionId}" answer`
+          );
+          if (!answerEvCheck.ok) return answerEvCheck;
         }
         break;
       }
@@ -592,15 +738,12 @@ export function validateProposal({
             `Answer optionId "${change.nextAnswer.optionId}" does not exist on decision "${change.decisionId}".`
           );
         }
-        for (const ev of change.nextAnswer.evidence) {
-          const src = sourceMap.get(ev.sourceId);
-          if (!src || !hasExactEvidenceSpan(src, ev)) {
-            return fail(
-              "EVIDENCE_NOT_FOUND",
-              `Decision "${change.decisionId}" answer contains invalid evidence span.`
-            );
-          }
-        }
+        const answerEvCheck = validateEvidenceArray(
+          sourceMap,
+          change.nextAnswer.evidence,
+          `Decision "${change.decisionId}" answer`
+        );
+        if (!answerEvCheck.ok) return answerEvCheck;
         break;
       }
 
@@ -708,7 +851,25 @@ export function validateProposal({
     }
   }
 
-  return ok(prop);
+  // Validate the coherent prospective post-proposal state without mutating `project`.
+  const prospective: ProjectState = {
+    ...state,
+    ...applyProposalChanges(state, prop),
+  };
+
+  const prospectiveCheck = validateProjectState(prospective);
+  if (!prospectiveCheck.ok) {
+    return prospectiveCheck;
+  }
+
+  if (hasDependencyCycle(prospectiveCheck.value.dependencies)) {
+    return fail(
+      "DEPENDENCY_CYCLE",
+      "Proposal introduces a cycle in the dependency graph."
+    );
+  }
+
+  return ok(prop, prospectiveCheck.warnings);
 }
 
 /**
@@ -725,98 +886,9 @@ export function applyProposal({
   if (!checked.ok) return checked;
 
   const prop = checked.value;
-  let items: Item[] = project.items.map((i) => ({ ...i }));
-  let decisions: Decision[] = project.decisions.map((d) => ({ ...d }));
-  let dependencies: Dependency[] = project.dependencies.map((d) => ({ ...d }));
-  let recommendations: Recommendation[] = project.recommendations.map((r) => ({ ...r }));
-  let reviewFlags: ReviewFlag[] = [
-    ...project.reviewFlags.map((f) => ({ ...f })),
-    ...prop.reviewFlags.map((f) => ({ ...f })),
-  ];
-
-  for (const change of prop.changes) {
-    switch (change.type) {
-      case "add_item":
-        items.push({ ...change.item });
-        break;
-      case "update_item":
-        items = items.map((item) => {
-          if (item.id !== change.itemId) return item;
-          const provenance =
-            change.next.provenance ??
-            resolveEditedProvenance(item, {
-              title: change.next.title,
-              description: change.next.description,
-            });
-          return { ...item, ...change.next, provenance };
-        });
-        break;
-      case "supersede_item":
-        items = items.map((item) =>
-          item.id === change.itemId
-            ? { ...item, lifecycle: "superseded" as const }
-            : item
-        );
-        break;
-      case "add_decision":
-        decisions.push({ ...change.decision });
-        break;
-      case "update_decision":
-        decisions = decisions.map((d) =>
-          d.id === change.decisionId ? { ...d, ...change.next } : d
-        );
-        break;
-      case "resolve_decision":
-        decisions = decisions.map((d) =>
-          d.id === change.decisionId
-            ? { ...d, status: "resolved" as const, answer: change.nextAnswer }
-            : d
-        );
-        break;
-      case "reopen_decision":
-        decisions = decisions.map((d) =>
-          d.id === change.decisionId
-            ? { ...d, status: "open" as const, answer: null }
-            : d
-        );
-        break;
-      case "add_dependency":
-        dependencies.push({ ...change.dependency });
-        break;
-      case "update_dependency":
-        dependencies = dependencies.map((d) =>
-          d.id === change.dependencyId ? { ...d, ...change.next } : d
-        );
-        break;
-      case "remove_dependency":
-        dependencies = dependencies.filter((d) => d.id !== change.dependencyId);
-        break;
-      case "add_recommendation":
-        recommendations.push({ ...change.recommendation });
-        break;
-      case "update_recommendation":
-        recommendations = recommendations.map((r) =>
-          r.id === change.recommendationId ? { ...r, ...change.next } : r
-        );
-        break;
-      case "resolve_review_flag":
-        reviewFlags = reviewFlags.map((f) =>
-          f.id === change.flagId ? { ...f, status: "resolved" as const } : f
-        );
-        break;
-    }
-  }
-
   return commitTransaction(
     project,
-    {
-      sources: [...project.sources, { ...prop.source }],
-      items,
-      decisions,
-      dependencies,
-      recommendations,
-      reviewFlags,
-    },
+    applyProposalChanges(project, prop),
     {
       changes: prop.changes,
       summary: `Applied proposal ${prop.id} from source ${prop.source.id}.`,

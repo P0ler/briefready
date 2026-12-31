@@ -181,16 +181,45 @@ export function propagateDependenciesInternal(
       let moved = false;
       decisions = decisions.map((decision) => {
         if (!governedTargets.has(decision.id)) return decision;
-        const nextStatus: Decision["status"] = offTargets.has(decision.id)
+        // Never reactivate a manually deactivated decision.
+        if (
+          decision.status === "deactivated" &&
+          decision.deactivationOrigin === "manual"
+        ) {
+          return decision;
+        }
+        const shouldBeOff = offTargets.has(decision.id);
+        const nextStatus: Decision["status"] = shouldBeOff
           ? "deactivated"
           : decision.status === "deactivated"
-            ? decision.answer !== null
-              ? "resolved"
-              : "open"
+            ? decision.deactivationOrigin === "dependency" ||
+              !state.dependencies.some(
+                (d) =>
+                  !isConditionSatisfied(d, decisions) &&
+                  d.effects.some((e) => e.targetId === decision.id && e.action === "activate")
+              )
+              ? decision.answer !== null
+                ? "resolved"
+                : "open"
+              : decision.status
             : decision.status;
-        if (nextStatus === decision.status) return decision;
+        const nextOrigin =
+          nextStatus === "deactivated"
+            ? decision.deactivationOrigin ?? "dependency"
+            : undefined;
+        if (
+          nextStatus === decision.status &&
+          nextOrigin === decision.deactivationOrigin
+        ) {
+          return decision;
+        }
         moved = true;
-        return { ...decision, status: nextStatus };
+        if (nextOrigin === undefined) {
+          const rest = { ...decision, status: nextStatus };
+          delete rest.deactivationOrigin;
+          return rest;
+        }
+        return { ...decision, status: nextStatus, deactivationOrigin: nextOrigin };
       });
 
       if (!moved) break;
@@ -227,11 +256,28 @@ export function propagateDependenciesInternal(
   const items: Item[] = state.items.map((item) => {
     if (item.lifecycle === "superseded") return item;
     if (!governedTargets.has(item.id)) return item;
-    const nextLifecycle: Item["lifecycle"] = offTargets.has(item.id)
-      ? "inactive"
-      : "active";
-    if (nextLifecycle === item.lifecycle) return item;
-    return { ...item, lifecycle: nextLifecycle };
+    // Never reactivate a manually deactivated item even when governed by a rule.
+    if (item.lifecycle === "inactive" && item.deactivationOrigin === "manual") {
+      return item;
+    }
+    const shouldBeOff = offTargets.has(item.id);
+    const nextLifecycle: Item["lifecycle"] = shouldBeOff ? "inactive" : "active";
+    const nextOrigin =
+      nextLifecycle === "inactive"
+        ? item.deactivationOrigin ?? "dependency"
+        : undefined;
+    if (
+      nextLifecycle === item.lifecycle &&
+      nextOrigin === item.deactivationOrigin
+    ) {
+      return item;
+    }
+    if (nextOrigin === undefined) {
+      const rest = { ...item, lifecycle: nextLifecycle };
+      delete rest.deactivationOrigin;
+      return rest;
+    }
+    return { ...item, lifecycle: nextLifecycle, deactivationOrigin: nextOrigin };
   });
 
   // Collect traceable dependency-driven StateChange records.
@@ -239,12 +285,25 @@ export function propagateDependenciesInternal(
   for (let i = 0; i < state.items.length; i++) {
     const before = state.items[i]!;
     const after = items[i]!;
-    if (before.lifecycle !== after.lifecycle) {
+    if (
+      before.lifecycle !== after.lifecycle ||
+      before.deactivationOrigin !== after.deactivationOrigin
+    ) {
       changes.push({
         type: "update_item",
         itemId: before.id,
-        previous: { lifecycle: before.lifecycle },
-        next: { lifecycle: after.lifecycle },
+        previous: {
+          lifecycle: before.lifecycle,
+          ...(before.deactivationOrigin !== undefined
+            ? { deactivationOrigin: before.deactivationOrigin }
+            : {}),
+        },
+        next: {
+          lifecycle: after.lifecycle,
+          ...(after.deactivationOrigin !== undefined
+            ? { deactivationOrigin: after.deactivationOrigin }
+            : {}),
+        },
       });
     }
   }
@@ -252,7 +311,11 @@ export function propagateDependenciesInternal(
   for (let i = 0; i < state.decisions.length; i++) {
     const before = state.decisions[i]!;
     const after = decisions[i]!;
-    if (before.status !== after.status || before.answer !== after.answer) {
+    if (
+      before.status !== after.status ||
+      before.answer !== after.answer ||
+      before.deactivationOrigin !== after.deactivationOrigin
+    ) {
       if (after.status === "open" && before.status === "resolved") {
         changes.push({
           type: "reopen_decision",
@@ -265,8 +328,18 @@ export function propagateDependenciesInternal(
         changes.push({
           type: "update_decision",
           decisionId: before.id,
-          previous: { status: before.status },
-          next: { status: after.status },
+          previous: {
+            status: before.status,
+            ...(before.deactivationOrigin !== undefined
+              ? { deactivationOrigin: before.deactivationOrigin }
+              : {}),
+          },
+          next: {
+            status: after.status,
+            ...(after.deactivationOrigin !== undefined
+              ? { deactivationOrigin: after.deactivationOrigin }
+              : {}),
+          },
         });
       }
     }

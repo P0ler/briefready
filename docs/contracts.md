@@ -61,6 +61,14 @@ Contracts are environment-independent: no React, Next.js, browser APIs, environm
 
 Synthetic fixtures live in `tests/fixtures/restaurant.ts` (exported via `tests/fixtures/index.ts`) and provide consistent, schema-valid samples for independent AI, engine, and frontend development. They are synthetic only and not connected to production behavior.
 
-## 7. Contract Change Procedure
+## 7. Approved Additive Extensions (`schemaVersion: 1`)
+
+- **`Decision.pendingChange?: PendingChange`**: Non-recursive, optional deferred item change (`revise` or `supersede`) created when an uncertain or conditional client reply targets an existing item. Tracks `id`, `targetItemId`, `acceptOptionId`, `operation` (with `previous` precondition snapshot), `proposalEvidence`, optional `confirmationEvidence`, and `status` (`pending | applied | rejected | invalidated`).
+  - **Engine semantics**: Selecting `acceptOptionId` without valid `answer.evidence` is rejected (`EVIDENCE_NOT_FOUND`). When confirmed with valid evidence and matching `previous` snapshot, `resolveDecision` applies the change atomically in the same revision. Intervening edits mark `pendingChange.status = "invalidated"` and raise an open `ReviewFlag`. Reopening a resolved decision never reverses an already-applied change.
+- **`Item.deactivationOrigin?: "manual" | "dependency"` & `Decision.deactivationOrigin?: "manual" | "dependency"`**: Optional ownership marker distinguishing manual pauses from dependency-driven deactivation.
+  - **Engine semantics**: `propagateDependencies` records `"dependency"` when deactivating, clears the field when reactivating, and **never** reactivates a record marked `"manual"` even when referenced by an `activate` rule. Legacy inactive/deactivated records without the field are handled conservatively.
+- **Compatibility**: Both fields are optional and backward-compatible with `schemaVersion: 1`. Existing fixtures, stored JSON, AI schemas, and API routes continue to parse unchanged. Frontend developers should attach verified client evidence before confirming a `pendingChange` acceptance option.
+
+## 8. Contract Change Procedure
 
 Shared contract changes require agreement from affected developers in the team's WhatsApp group before implementation.

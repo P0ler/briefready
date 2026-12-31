@@ -79,10 +79,10 @@ function Words() {
   );
 }
 
-export function Outro({ demo, onPaste, onExample }: SectionProps) {
+export function Outro({ onPaste, onExample }: SectionProps) {
   return (
     <>
-      <div className="o-demo"><BriefPreview demo={demo} onOpen={onExample} /></div>
+      <div className="o-demo"><BriefPreview onOpen={onExample} /></div>
 
       <section className="o-faq" aria-labelledby="o-faq-title">
         <div className="o-faq-head">

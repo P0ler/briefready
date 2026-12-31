@@ -1,0 +1,323 @@
+/* Feature-scoped BriefReady design system (Khyati frontend boundary).
+ * Keeps Sukrit's src/styles/globals.css untouched while faithfully applying
+ * the approved original BriefReady colour scheme and visual layout tokens.
+ */
+
+body:has(.br-app) {
+  background: #faf9fe;
+  color: #1a1b1f;
+  font-family: var(--font-body), system-ui, -apple-system, sans-serif;
+}
+
+.br-app {
+  --br-bg: #faf9fe;
+  --br-border: #ddd9ce;
+  --br-hero: #f7f5f0;
+  --br-card: #ffffff;
+  --br-text: #1a1b1f;
+  --br-muted: #43474f;
+  --br-navy: #002555;
+  --br-navy-hover: #1b3b6f;
+  --br-navy-fg: #ffffff;
+  --br-pill-bg: #d8e2fe;
+  --br-pill-fg: #002555;
+  --br-alert: #ba1a1a;
+
+  /* Folder & geometric accent colours */
+  --br-cobalt: #2454d8;
+  --br-vermilion: #e24a2b;
+  --br-amber: #e5a114;
+  --br-jade: #128770;
+  --br-violet: #6d5ce7;
+  --br-coral: #f28b73;
+
+  /* Requirement status backgrounds */
+  --br-confirmed: #e3ecdf;
+  --br-unclear: #f4ead5;
+  --br-missing: #f0dedb;
+
+  min-height: 100dvh;
+  background: var(--br-bg);
+  color: var(--br-text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.br-app h1,
+.br-app h2,
+.br-app h3,
+.br-app .br-heading {
+  font-family: var(--font-head), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  color: var(--br-text);
+}
+
+.br-app .br-section-title {
+  font-family: var(--font-head), system-ui, sans-serif;
+  color: var(--br-navy);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.br-app .br-mono {
+  font-family: var(--font-num), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons */
+.br-btn-navy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0 1.15rem;
+  border-radius: 10px;
+  background: var(--br-navy);
+  color: var(--br-navy-fg);
+  font-weight: 600;
+  font-size: 14px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.14s ease, transform 0.12s ease;
+}
+.br-btn-navy:hover:not(:disabled) {
+  background: var(--br-navy-hover);
+}
+.br-btn-navy:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.br-btn-navy:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.br-btn-pill-navy {
+  border-radius: 999px;
+}
+
+.br-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  background: var(--br-card);
+  color: var(--br-text);
+  font-weight: 600;
+  font-size: 14px;
+  border: 1px solid var(--br-border);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.br-btn-outline:hover:not(:disabled) {
+  background: var(--br-hero);
+  border-color: #c5bfb2;
+}
+.br-btn-outline:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.br-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 8px;
+  color: var(--br-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.br-icon-btn:hover {
+  background: var(--br-hero);
+  color: var(--br-text);
+}
+
+/* Cards & surfaces */
+.br-card {
+  background: var(--br-card);
+  border: 1px solid var(--br-border);
+  border-radius: 14px;
+}
+
+.br-input {
+  width: 100%;
+  background: var(--br-card);
+  border: 1px solid var(--br-border);
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+  color: var(--br-text);
+  font-size: 14px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.br-input:focus {
+  outline: none;
+  border-color: var(--br-navy);
+  box-shadow: 0 0 0 3px rgba(0, 37, 85, 0.12);
+}
+.br-input-search {
+  padding-left: 2.35rem;
+}
+
+/* Recognisable tab-shaped file folder silhouette matching approved screenshot */
+.br-folder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1), filter 0.18s ease;
+}
+.br-folder:hover {
+  transform: translateY(-3px);
+}
+.br-folder:active {
+  transform: translateY(-1px) scale(0.992);
+}
+.br-folder-tab {
+  width: 44%;
+  height: 18px;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  margin-bottom: -1px;
+}
+.br-folder-body {
+  border-top-right-radius: 14px;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  padding: 1.25rem 1.35rem 1.3rem;
+  min-height: 148px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 1px 2px rgba(26, 27, 31, 0.05);
+}
+
+/* Natural inline rectangular highlighter — NO pill shapes, NO floating tags, NO badges inside text */
+.br-hl {
+  border-radius: 2px;
+  padding: 0.08em 0.14em;
+  color: #1a1b1f;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: box-shadow 0.14s ease, filter 0.14s ease;
+}
+.br-hl-confirmed {
+  background-color: #e3ecdf;
+}
+.br-hl-unclear {
+  background-color: #f4ead5;
+}
+.br-hl:hover,
+.br-hl[data-active="true"] {
+  box-shadow: 0 0 0 2px #002555;
+}
+.br-hl:focus-visible {
+  outline: 2px solid #002555;
+  outline-offset: 1px;
+}
+
+/* Kanban columns */
+.br-col-shell {
+  background: #f3f1eb;
+  border-radius: 16px;
+  padding: 0.55rem;
+}
+.br-col-header {
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  font-weight: 600;
+  font-size: 14px;
+  color: #1a1b1f;
+}
+
+/* Compact horizontal carousel category selector */
+.br-carousel-pill {
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease,
+    opacity 0.22s ease;
+}
+.br-carousel-pill[data-selected="true"] {
+  transform: scale(1.03);
+  box-shadow: 0 4px 14px rgba(26, 27, 31, 0.08);
+  z-index: 2;
+}
+.br-carousel-pill[data-selected="false"] {
+  opacity: 0.86;
+}
+.br-carousel-pill[data-selected="false"]:hover {
+  opacity: 1;
+}
+
+/* Deliverables circular checkbox animation */
+.br-check-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.75px solid #c5bfb2;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+}
+.br-check-circle:hover {
+  border-color: #128770;
+}
+.br-check-circle[data-checked="true"] {
+  background: #128770;
+  border-color: #128770;
+  color: #ffffff;
+  animation: br-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes br-pop {
+  0% { transform: scale(0.82); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.br-fade-in {
+  animation: br-fade 0.22s cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+@keyframes br-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.br-skeleton {
+  background: linear-gradient(90deg, #efede7 25%, #f7f5f0 50%, #efede7 75%);
+  background-size: 200% 100%;
+  border-radius: 8px;
+  animation: br-shimmer 1.3s ease-in-out infinite;
+}
+@keyframes br-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-app *,
+  .br-app *::before,
+  .br-app *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

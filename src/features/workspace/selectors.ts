@@ -1,40 +1,1073 @@
-import type { Decision, Item, ProjectState, Source } from '@/lib/contracts';
+import type {
+  ChangeProposal,
+  Decision,
+  Evidence,
+  Item,
+  ProjectState,
+  Recommendation,
+  ReviewFlag,
+  Source,
+  StateChange,
+} from '@/lib/contracts';
+import { compileArtifacts, prioritizeDecisions } from '@/lib/engine';
 import type { Category, Highlight } from '@/components/ui';
-
-export const hasOpenFlag = (state: ProjectState, itemId: string) => state.reviewFlags.some((f) => f.itemId === itemId && f.status === 'open');
+import type { ProjectFolderMeta, QuestionPriority } from './types';
 
 export function categoryOf(state: ProjectState, item: Item): Category {
   if (item.commitment === 'excluded') return 'excluded';
-  // a flag on a point already reviewed (a change waiting for the client) does not undo the agreement
-  return item.commitment === 'tentative' || (item.reviewStatus === 'pending' && hasOpenFlag(state, item.id)) ? 'unclear' : 'confirmed';
+  // A flag on an already-reviewed item (e.g. a waiting pendingChange) does not undo prior confirmation.
+  return item.commitment === 'tentative' ||
+    (item.reviewStatus === 'pending' && hasOpenFlag(state, item.id))
+    ? 'unclear'
+    : 'confirmed';
 }
 
 export const waitingChange = (state: ProjectState, itemId: string) =>
-  state.decisions.find((d) => d.status === 'open' && d.pendingChange?.status === 'pending' && d.pendingChange.targetItemId === itemId);
-
-export const activeItems = (state: ProjectState) => state.items.filter((i) => i.lifecycle === 'active');
-export const missingDecisions = (state: ProjectState): Decision[] =>
-  state.decisions.filter((d) => d.status === 'open' && d.origin === 'missing' && !d.linkedItemIds.length);
-export const suggestions = (state: ProjectState) => state.recommendations.filter((r) => r.status === 'pending');
-export const addedSuggestions = (state: ProjectState) => state.recommendations.filter((r) => r.status === 'accepted');
-
+  state.decisions.find(
+    (d) =>
+      d.status === 'open' &&
+      d.pendingChange?.status === 'pending' &&
+      d.pendingChange.targetItemId === itemId
+  );
 export function highlightsFor(state: ProjectState, source: Source): Highlight[] {
   return activeItems(state).flatMap((item) =>
     item.evidence
       .filter((e) => e.sourceId === source.id)
-      .map((e) => ({ key: item.id, start: e.start, end: e.end, category: categoryOf(state, item), label: item.title })),
+      .map((e) => ({
+        key: item.id,
+        start: e.start,
+        end: e.end,
+        category: categoryOf(state, item),
+        label: item.title,
+      }))
   );
 }
 
-/** The copied brief goes to people, so dismissed ideas and the app's own labels are taken out. */
-export function tidyBrief(brief: string): string {
-  return brief
-    .split('\n')
-    .filter((line) => !line.endsWith('(dismissed)'))
-    .join('\n')
-    .replace(/^- \[(?:quote-blocking|effort-shaping|detail)\] /gm, '- ')
-    .replace(/ \((?:pending|accepted)\)$/gm, '')
-    .replace(/ \[(?:pending review|builder-edited)\]$/gm, '')
-    // a heading with everything under it removed
-    .replace(/\n*Recommendations \(separate from client scope\):?\s*$/, '');
+export type HighlightKind = 'confirmed' | 'unclear';
+
+export interface SourceHighlightSpan {
+  itemId: string;
+  start: number;
+  end: number;
+  kind: HighlightKind;
+  title: string;
 }
+
+export interface TextSegment {
+  start: number;
+  end: number;
+  text: string;
+  highlight: SourceHighlightSpan | null;
+}
+
+export function hasOpenFlag(state: ProjectState, itemId: string): boolean {
+  return state.reviewFlags.some(
+    (f) => f.itemId === itemId && f.status === 'open'
+  );
+}
+
+export function itemColumnKind(
+  state: ProjectState,
+  item: Item
+): 'confirmed' | 'unclear' | 'excluded' {
+  if (item.commitment === 'excluded') return 'excluded';
+  if (
+    item.commitment === 'tentative' ||
+    (item.reviewStatus === 'pending' && hasOpenFlag(state, item.id))
+  ) {
+    return 'unclear';
+  }
+  return 'confirmed';
+}
+
+export function activeItems(state: ProjectState): Item[] {
+  return state.items.filter((i) => i.lifecycle === 'active');
+}
+
+export function inactiveItems(state: ProjectState): Item[] {
+  return state.items.filter((i) => i.lifecycle === 'inactive');
+}
+
+export function supersededItems(state: ProjectState): Item[] {
+  return state.items.filter((i) => i.lifecycle === 'superseded');
+}
+
+export function confirmedItems(state: ProjectState): Item[] {
+  return activeItems(state).filter(
+    (item) => itemColumnKind(state, item) === 'confirmed'
+  );
+}
+
+export function unclearItems(state: ProjectState): Item[] {
+  return activeItems(state).filter(
+    (item) => itemColumnKind(state, item) === 'unclear'
+  );
+}
+
+export function excludedItems(state: ProjectState): Item[] {
+  return activeItems(state).filter(
+    (item) => itemColumnKind(state, item) === 'excluded'
+  );
+}
+
+export function missingDecisions(state: ProjectState): Decision[] {
+  return prioritizeDecisions(
+    state.decisions.filter(
+      (d) =>
+        d.status === 'open' &&
+        d.origin === 'missing' &&
+        !d.pendingChange
+    )
+  );
+}
+
+export function pendingChangeDecisions(state: ProjectState): Decision[] {
+  return state.decisions.filter((d) => Boolean(d.pendingChange));
+}
+
+export function openPendingChangeForItem(
+  state: ProjectState,
+  itemId: string
+): Decision | undefined {
+  return state.decisions.find(
+    (d) =>
+      d.pendingChange?.targetItemId === itemId &&
+      d.pendingChange.status === 'pending'
+  );
+}
+
+export function suggestions(state: ProjectState): Recommendation[] {
+  return state.recommendations.filter((r) => r.status === 'pending');
+}
+
+export function addedSuggestions(state: ProjectState): Recommendation[] {
+  return state.recommendations.filter((r) => r.status === 'accepted');
+}
+
+export function openReviewFlags(state: ProjectState): ReviewFlag[] {
+  return state.reviewFlags.filter((f) => f.status === 'open');
+}
+
+/**
+ * Generates concise, context-specific clarification guidance for Missing cards
+ * without ever emitting "Original phrase", "Not specified", or "To be confirmed".
+ */
+export function suggestionGuidanceForMissing(decision: Decision): string {
+  const combined = `${decision.title} ${decision.question}`.toLowerCase();
+  if (/content|copy|text|image|photo|asset/.test(combined)) {
+    return 'Clarify who will provide text and images.';
+  }
+  if (/page|section|sitemap/.test(combined)) {
+    return 'Ask the client which pages are needed.';
+  }
+  if (/completion|criteria|accept|sign[- ]?off|done|finished/.test(combined)) {
+    return 'Agree on what defines a finished website.';
+  }
+  if (/deadline|launch|date|timeline|turnaround/.test(combined)) {
+    return 'Ask for a specific target delivery date.';
+  }
+  if (/budget|price|cost|cap/.test(combined)) {
+    return 'Confirm an approximate budget range before quoting.';
+  }
+  if (/domain|hosting|deployment|dns|server/.test(combined)) {
+    return 'Confirm who owns the domain and hosting setup.';
+  }
+  if (/order|checkout|payment|whatsapp/.test(combined)) {
+    return 'Clarify how customers will place and pay for orders.';
+  }
+  if (/login|sign[- ]?in|user\s+role|auth/.test(combined)) {
+    return 'Confirm which user roles need account access.';
+  }
+  if (/cms|admin|update/.test(combined)) {
+    return 'Clarify whether the client will edit content themselves.';
+  }
+  // Fall back to turning the question into direct guidance.
+  return decision.question.endsWith('?')
+    ? `Ask the client: ${decision.question}`
+    : decision.question;
+}
+
+/**
+ * Builds exact UTF-16 source highlight spans for a given source message.
+ * Only Confirmed (#E3ECDF) and Unclear (#F4EAD5) items are highlighted;
+ * Missing decisions are never given invented highlights.
+ */
+export function highlightsForSource(
+  state: ProjectState,
+  source: Source
+): SourceHighlightSpan[] {
+  const spans: SourceHighlightSpan[] = [];
+  for (const item of activeItems(state)) {
+    const kind = itemColumnKind(state, item);
+    if (kind === 'excluded') continue;
+    for (const ev of item.evidence) {
+      if (ev.sourceId !== source.id) continue;
+      if (
+        ev.start < 0 ||
+        ev.end > source.text.length ||
+        ev.end <= ev.start ||
+        source.text.slice(ev.start, ev.end) !== ev.quote
+      ) {
+        continue;
+      }
+      spans.push({
+        itemId: item.id,
+        start: ev.start,
+        end: ev.end,
+        kind,
+        title: item.title,
+      });
+    }
+  }
+  return spans;
+}
+
+/**
+ * Splits verbatim text into non-overlapping segments using exact UTF-16 offsets,
+ * preserving every character, space, and punctuation mark verbatim.
+ */
+export function buildHighlightSegments(
+  text: string,
+  spans: readonly SourceHighlightSpan[]
+): TextSegment[] {
+  if (!text) return [];
+  const boundaries = new Set<number>([0, text.length]);
+  for (const span of spans) {
+    boundaries.add(Math.max(0, Math.min(text.length, span.start)));
+    boundaries.add(Math.max(0, Math.min(text.length, span.end)));
+  }
+  const sorted = [...boundaries].sort((a, b) => a - b);
+  const segments: TextSegment[] = [];
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i]!;
+    const end = sorted[i + 1]!;
+    if (end <= start) continue;
+    // Pick the tightest span covering [start, end)
+    const covering = spans
+      .filter((s) => s.start <= start && s.end >= end)
+      .sort((a, b) => a.end - a.start - (b.end - b.start));
+    segments.push({
+      start,
+      end,
+      text: text.slice(start, end),
+      highlight: covering[0] ?? null,
+    });
+  }
+  return segments;
+}
+
+export interface ProposalReviewRow {
+  key: string;
+  changes: StateChange[];
+  label: string;
+  tone: 'confirmed' | 'unclear' | 'missing' | 'neutral';
+  before?: string;
+  title: string;
+  detail?: string;
+  evidence: Evidence[];
+  pendingChangeStatus?: 'pending' | 'applied' | 'rejected' | 'invalidated';
+}
+
+/**
+ * Groups ClarifyLoop `ChangeProposal.changes` into atomic selectable rows.
+ * Crucially keeps `resolve_decision` + `update_decision` (pendingChange) +
+ * linked `update_item` / `supersede_item` together so partial approval never
+ * splits a deferred pending-change transaction.
+ */
+export function groupProposalChanges(
+  project: ProjectState,
+  proposal: ChangeProposal
+): ProposalReviewRow[] {
+  const all = proposal.changes;
+  const itemById = (id: string) => project.items.find((i) => i.id === id);
+  const decisionById = (id: string) =>
+    project.decisions.find((d) => d.id === id);
+  const consumed = new Set<number>();
+  const rows: ProposalReviewRow[] = [];
+
+  // Pass 1: Group resolve_decision + companion pendingChange updates atomically
+  all.forEach((change, idx) => {
+    if (change.type !== 'resolve_decision' || consumed.has(idx)) return;
+    const group: StateChange[] = [change];
+    consumed.add(idx);
+
+    const decision = decisionById(change.decisionId);
+    const companionIdx = all.findIndex(
+      (c, j) =>
+        !consumed.has(j) &&
+        c.type === 'update_decision' &&
+        c.decisionId === change.decisionId &&
+        Boolean(c.next.pendingChange)
+    );
+
+    let pcStatus: ProposalReviewRow['pendingChangeStatus'];
+    let targetItemId: string | null = null;
+    if (companionIdx >= 0) {
+      const comp = all[companionIdx]!;
+      consumed.add(companionIdx);
+      group.push(comp);
+      if (comp.type === 'update_decision' && comp.next.pendingChange) {
+        pcStatus = comp.next.pendingChange.status;
+        targetItemId = comp.next.pendingChange.targetItemId;
+      }
+    }
+
+    let detail: string | undefined;
+    if (targetItemId && pcStatus === 'applied') {
+      const targetIdx = all.findIndex(
+        (c, j) =>
+          !consumed.has(j) &&
+          ((c.type === 'update_item' && c.itemId === targetItemId) ||
+            (c.type === 'supersede_item' && c.itemId === targetItemId))
+      );
+      if (targetIdx >= 0) {
+        const targetChange = all[targetIdx]!;
+        consumed.add(targetIdx);
+        group.push(targetChange);
+        if (targetChange.type === 'supersede_item') {
+          detail = `Applies deferred removal of "${itemById(targetItemId)?.title ?? targetItemId}"`;
+        } else if (targetChange.type === 'update_item') {
+          detail = `Applies deferred revision to "${targetChange.next.title ?? itemById(targetItemId)?.title ?? targetItemId}"`;
+        }
+      }
+    } else if (pcStatus === 'rejected') {
+      detail = 'Deferred change explicitly rejected; original scope stays unchanged.';
+    } else if (pcStatus === 'invalidated') {
+      detail = 'Deferred change invalidated because the target requirement changed earlier.';
+    }
+
+    rows.push({
+      key: `resolve-${change.decisionId}-${idx}`,
+      changes: group,
+      label:
+        pcStatus === 'applied'
+          ? 'Confirmed deferred change'
+          : pcStatus === 'rejected'
+            ? 'Rejected deferred change'
+            : pcStatus === 'invalidated'
+              ? 'Invalidated deferred change'
+              : 'Answered question',
+      tone:
+        pcStatus === 'invalidated'
+          ? 'missing'
+          : pcStatus === 'applied'
+            ? 'confirmed'
+            : 'neutral',
+      title: `${decision?.question ?? 'Clarification'} → ${change.nextAnswer.text}`,
+      detail,
+      evidence: change.nextAnswer.evidence,
+      pendingChangeStatus: pcStatus,
+    });
+  });
+
+  // Pass 2: Remaining changes (add_item + paired supersede_item, update_item, add_decision, etc.)
+  const addedItemIds = new Set(
+    all.flatMap((c) => (c.type === 'add_item' ? [c.item.id] : []))
+  );
+
+  all.forEach((change, idx) => {
+    if (consumed.has(idx)) return;
+    switch (change.type) {
+      case 'add_item': {
+        consumed.add(idx);
+        const paired: StateChange[] = [change];
+        const replacedTitles: string[] = [];
+        all.forEach((other, j) => {
+          if (
+            !consumed.has(j) &&
+            other.type === 'supersede_item' &&
+            other.supersededByItemId === change.item.id
+          ) {
+            consumed.add(j);
+            paired.push(other);
+            const oldTitle = itemById(other.itemId)?.title;
+            if (oldTitle) replacedTitles.push(oldTitle);
+          }
+        });
+        const label = !replacedTitles.length
+          ? change.item.commitment === 'excluded'
+            ? 'Excluded'
+            : 'Added requirement'
+          : change.item.commitment === 'excluded'
+            ? 'Withdrawn'
+            : 'Revised requirement';
+        rows.push({
+          key: `add-item-${change.item.id}`,
+          changes: paired,
+          label,
+          tone:
+            change.item.commitment === 'confirmed'
+              ? 'confirmed'
+              : change.item.commitment === 'tentative'
+                ? 'unclear'
+                : 'neutral',
+          before: replacedTitles.join(', ') || undefined,
+          title: change.item.title,
+          evidence: change.item.evidence,
+        });
+        break;
+      }
+      case 'supersede_item': {
+        if (change.supersededByItemId && addedItemIds.has(change.supersededByItemId)) {
+          return;
+        }
+        consumed.add(idx);
+        rows.push({
+          key: `supersede-${change.itemId}-${idx}`,
+          changes: [change],
+          label: 'Removed requirement',
+          tone: 'missing',
+          title: itemById(change.itemId)?.title ?? change.itemId,
+          evidence: [],
+        });
+        break;
+      }
+      case 'update_item': {
+        consumed.add(idx);
+        const old = itemById(change.itemId);
+        const nextTitle = change.next.title ?? old?.title ?? change.itemId;
+        const excluded = change.next.commitment === 'excluded';
+        rows.push({
+          key: `update-item-${change.itemId}-${idx}`,
+          changes: [change],
+          label: excluded ? 'Withdrawn' : 'Revised requirement',
+          tone: excluded ? 'neutral' : 'confirmed',
+          before: old && old.title !== nextTitle ? old.title : undefined,
+          title: nextTitle,
+          evidence: change.next.evidence?.slice(-1) ?? [],
+        });
+        break;
+      }
+      case 'add_decision': {
+        consumed.add(idx);
+        const pc = change.decision.pendingChange;
+        rows.push({
+          key: `add-dec-${change.decision.id}`,
+          changes: [change],
+          label: pc
+            ? 'Uncertain change — needs confirmation'
+            : 'New clarification question',
+          tone: pc ? 'unclear' : 'missing',
+          title: change.decision.question,
+          detail: pc
+            ? pc.operation.kind === 'supersede'
+              ? 'Original requirement stays active until the client definitively confirms removal.'
+              : `Proposed revision ("${pc.operation.next.title ?? 'updated wording'}") held pending until definitive client reply.`
+            : undefined,
+          evidence: pc ? pc.proposalEvidence : change.decision.evidence,
+          pendingChangeStatus: pc?.status,
+        });
+        break;
+      }
+      case 'add_recommendation': {
+        consumed.add(idx);
+        rows.push({
+          key: `add-rec-${change.recommendation.id}`,
+          changes: [change],
+          label: 'AI suggestion (separate from client scope)',
+          tone: 'neutral',
+          title: change.recommendation.title,
+          detail: change.recommendation.description,
+          evidence: [],
+        });
+        break;
+      }
+      default: {
+        consumed.add(idx);
+        rows.push({
+          key: `other-${change.type}-${idx}`,
+          changes: [change],
+          label: 'State update',
+          tone: 'neutral',
+          title: change.type.replaceAll('_', ' '),
+          evidence: [],
+        });
+      }
+    }
+  });
+
+  return rows;
+}
+
+/**
+ * Builds an approved subset of a ChangeProposal from selected review rows,
+ * pruning any dangling linkedItemIds/reviewFlags referencing unticked new items.
+ */
+export function buildFilteredProposal(
+  project: ProjectState,
+  proposal: ChangeProposal,
+  selectedRows: readonly ProposalReviewRow[]
+): ChangeProposal {
+  const keptSet = new Set(selectedRows.flatMap((r) => r.changes));
+  const keptChanges = proposal.changes.filter((c) => keptSet.has(c));
+  const validItemIds = new Set([
+    ...project.items.map((i) => i.id),
+    ...keptChanges.flatMap((c) => (c.type === 'add_item' ? [c.item.id] : [])),
+  ]);
+
+  return {
+    ...proposal,
+    changes: keptChanges.map((c) =>
+      c.type === 'add_decision'
+        ? {
+            ...c,
+            decision: {
+              ...c.decision,
+              linkedItemIds: c.decision.linkedItemIds.filter((id) =>
+                validItemIds.has(id)
+              ),
+            },
+          }
+        : c
+    ),
+    reviewFlags: proposal.reviewFlags.filter(
+      (f) => f.itemId === null || validItemIds.has(f.itemId)
+    ),
+  };
+}
+
+export interface ReadinessSummary {
+  confirmedReviewedCount: number;
+  confirmedPendingReviewCount: number;
+  unclearCount: number;
+  quoteBlockersCount: number;
+  effortShapingCount: number;
+  detailQuestionsCount: number;
+  openReviewFlagsCount: number;
+  pendingDeferredChangesCount: number;
+  invalidatedChangesCount: number;
+  builderEditedCount: number;
+  statusLabel: 'Ready to quote' | 'Review required' | 'Blocked before quoting';
+  explanation: string;
+}
+
+/**
+ * ScopeGuard explainable readiness summary — strictly zero arbitrary percentage scores.
+ */
+export function computeReadiness(project: ProjectState): ReadinessSummary {
+  const confirmed = confirmedItems(project);
+  const confirmedReviewedCount = confirmed.filter(
+    (i) => i.reviewStatus === 'reviewed' && i.provenance === 'client-quoted'
+  ).length;
+  const confirmedPendingReviewCount = confirmed.filter(
+    (i) => i.reviewStatus === 'pending'
+  ).length;
+  const builderEditedCount = activeItems(project).filter(
+    (i) => i.provenance === 'builder-edited' && i.commitment !== 'excluded'
+  ).length;
+  const unclearCount = unclearItems(project).length;
+  const openDecisions = project.decisions.filter((d) => d.status === 'open');
+  const quoteBlockersCount = openDecisions.filter(
+    (d) => d.impact === 'quote-blocking'
+  ).length;
+  const effortShapingCount = openDecisions.filter(
+    (d) => d.impact === 'effort-shaping'
+  ).length;
+  const detailQuestionsCount = openDecisions.filter(
+    (d) => d.impact === 'detail'
+  ).length;
+  const openReviewFlagsCount = openReviewFlags(project).length;
+  const pendingDeferredChangesCount = project.decisions.filter(
+    (d) => d.pendingChange?.status === 'pending'
+  ).length;
+  const invalidatedChangesCount = project.decisions.filter(
+    (d) => d.pendingChange?.status === 'invalidated'
+  ).length;
+
+  let statusLabel: ReadinessSummary['statusLabel'] = 'Ready to quote';
+  let explanation =
+    'No quote-blocking questions or open verification flags remain. Verify wording before sharing.';
+
+  if (quoteBlockersCount > 0 || invalidatedChangesCount > 0) {
+    statusLabel = 'Blocked before quoting';
+    explanation =
+      quoteBlockersCount > 0
+        ? `${quoteBlockersCount} quote-blocking ${quoteBlockersCount === 1 ? 'decision' : 'decisions'} must be clarified by the client before naming a fixed price.`
+        : `${invalidatedChangesCount} deferred scope ${invalidatedChangesCount === 1 ? 'change was' : 'changes were'} invalidated and need manual review.`;
+  } else if (
+    confirmedPendingReviewCount > 0 ||
+    openReviewFlagsCount > 0 ||
+    pendingDeferredChangesCount > 0 ||
+    unclearCount > 0
+  ) {
+    statusLabel = 'Review required';
+    explanation =
+      'All quote blockers are resolved, but pending reviews, unclear wording, or deferred client changes still require attention.';
+  }
+
+  return {
+    confirmedReviewedCount,
+    confirmedPendingReviewCount,
+    unclearCount,
+    quoteBlockersCount,
+    effortShapingCount,
+    detailQuestionsCount,
+    openReviewFlagsCount,
+    pendingDeferredChangesCount,
+    invalidatedChangesCount,
+    builderEditedCount,
+    statusLabel,
+    explanation,
+  };
+}
+
+/**
+ * Generates the structured editable project brief derived from `compileArtifacts`
+ * and `ProjectState`. Uses confirmed client commitments only, marks all
+ * unresolved fields explicitly as "To be confirmed", and preserves exclusions
+ * and builder-added/edited proposals separately.
+ */
+export function buildStructuredBrief(
+  project: ProjectState,
+  clientName: string,
+  projectName: string,
+  meta?: ProjectFolderMeta
+): string {
+  const compiled = compileArtifacts(project);
+  const checklist = compiled.ok ? compiled.value.checklist : [];
+  const exclusions = compiled.ok ? compiled.value.exclusions : [];
+  const openQuestions = compiled.ok ? compiled.value.questions : [];
+
+  const findResolvedAnswer = (pattern: RegExp): string | null => {
+    const dec = project.decisions.find(
+      (d) =>
+        d.status === 'resolved' &&
+        d.answer &&
+        pattern.test(`${d.title} ${d.question}`)
+    );
+    if (!dec?.answer) return null;
+    const isVerified = dec.answer.evidence.length > 0;
+    return isVerified
+      ? dec.answer.text
+      : `${dec.answer.text} (manually added — awaiting client confirmation)`;
+  };
+
+  const findConfirmedMatch = (pattern: RegExp): string[] =>
+    checklist.filter((c) => pattern.test(c.text)).map((c) => c.text);
+
+  const primaryObjective =
+    checklist[0]?.text
+      ? `Deliver ${checklist[0].text.toLowerCase()} aligned with verified client requirements.`
+      : 'To be confirmed';
+
+  const pagesValue = findResolvedAnswer(/page|sitemap/i) ?? 'To be confirmed';
+  const deadlineValue =
+    findResolvedAnswer(/deadline|delivery date|launch|timeline/i) ??
+    findConfirmedMatch(/deadline|october|november|december|january|weeks|days/i)[0] ??
+    'To be confirmed';
+  const contentValue =
+    findResolvedAnswer(/content|copy|text|image|photo/i) ?? 'To be confirmed';
+  const criteriaValue =
+    findResolvedAnswer(/completion|criteria|sign[- ]?off|accept/i) ??
+    'To be confirmed';
+  const styleValue =
+    findResolvedAnswer(/style|design/i) ?? 'To be confirmed';
+  const budgetValue =
+    findResolvedAnswer(/budget|price|cost/i) ??
+    findConfirmedMatch(/budget|inr|usd|\$|₹/i)[0] ??
+    'To be confirmed';
+
+  const builderEdited = activeItems(project).filter(
+    (i) => i.provenance === 'builder-edited' && i.commitment !== 'excluded'
+  );
+  const pendingReview = activeItems(project).filter(
+    (i) =>
+      i.provenance === 'client-quoted' &&
+      i.reviewStatus === 'pending' &&
+      i.commitment !== 'excluded'
+  );
+
+  const lines: string[] = [
+    'PROJECT BRIEF',
+    '',
+    `Client: ${clientName}`,
+    `Project: ${projectName}`,
+    '',
+    'Objective:',
+    primaryObjective,
+    '',
+    'Confirmed deliverables:',
+    ...(checklist.length > 0
+      ? checklist.map((c) => `• ${c.text}`)
+      : ['• To be confirmed (review and approve quoted requirements first)']),
+    '',
+    'Functional requirements:',
+    ...(checklist.length > 0
+      ? checklist.map((c) => `• ${c.text}`)
+      : ['• To be confirmed']),
+    '',
+    `Design preferences: ${styleValue}`,
+    `Required pages: ${pagesValue}`,
+    `Constraints & budget: ${budgetValue}`,
+    `Dates and deadlines: ${deadlineValue}`,
+    `Responsibilities & content ownership: ${contentValue}`,
+    `Acceptance criteria: ${criteriaValue}`,
+  ];
+
+  if (builderEdited.length > 0) {
+    lines.push(
+      '',
+      'Builder-edited proposals (not client-confirmed):',
+      ...builderEdited.map((i) => `• ${i.title}`)
+    );
+  }
+
+  if (pendingReview.length > 0) {
+    lines.push(
+      '',
+      'Pending builder review (not yet agreed):',
+      ...pendingReview.map((i) => `• ${i.title}`)
+    );
+  }
+
+  lines.push(
+    '',
+    'Excluded or deferred scope:',
+    ...(exclusions.length > 0
+      ? exclusions.map((e) => `• ${e.text}`)
+      : ['• None specified'])
+  );
+
+  lines.push(
+    '',
+    'Unresolved decisions:',
+    ...(openQuestions.length > 0
+      ? openQuestions.map((q) => `• ${q.text} — To be confirmed`)
+      : ['• None remaining'])
+  );
+
+  if (meta?.customBriefSections?.length) {
+    for (const sec of meta.customBriefSections) {
+      lines.push('', `${sec.heading}:`, sec.content || 'To be confirmed');
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export interface UnifiedChecklistRow {
+  id: string;
+  text: string;
+  kind: 'confirmed' | 'manual';
+  quote?: string;
+  note?: string;
+  itemId?: string;
+}
+
+export interface ResolvedSpecificationRow {
+  decisionId: string;
+  title: string;
+  question: string;
+  value: string;
+  clientConfirmed: boolean;
+  quote?: string;
+}
+
+/**
+ * Returns resolved project specifications (answered decisions) cleanly
+ * distinguished between client-confirmed (with verified evidence) and
+ * manually added (awaiting client confirmation).
+ */
+export function resolvedSpecifications(
+  project: ProjectState
+): ResolvedSpecificationRow[] {
+  return project.decisions
+    .filter((d) => d.status === 'resolved' && d.answer !== null)
+    .map((d) => ({
+      decisionId: d.id,
+      title: d.title,
+      question: d.question,
+      value: d.answer!.text,
+      clientConfirmed: d.answer!.evidence.length > 0,
+      quote: d.answer!.evidence.at(-1)?.quote,
+    }));
+}
+
+/**
+ * Builds the ordered unified checklist rows (confirmed engine deliverables +
+ * manually added internal tasks), preserving user reordering without mixing
+ * provenance.
+ */
+export function orderedChecklistRows(
+  project: ProjectState,
+  meta?: ProjectFolderMeta
+): UnifiedChecklistRow[] {
+  const compiled = compileArtifacts(project);
+  const checklistEntries = compiled.ok ? compiled.value.checklist : [];
+  const itemMap = new Map(project.items.map((i) => [i.id, i]));
+
+  const confirmedRows: UnifiedChecklistRow[] = checklistEntries.map((entry) => ({
+    id: entry.itemId,
+    itemId: entry.itemId,
+    text: entry.text,
+    kind: 'confirmed',
+    quote: itemMap.get(entry.itemId)?.evidence.at(-1)?.quote,
+  }));
+
+  const manualRows: UnifiedChecklistRow[] = (
+    meta?.manualChecklistItems ?? []
+  ).map((m) => ({
+    id: m.id,
+    text: m.text,
+    note: m.note,
+    kind: 'manual',
+  }));
+
+  const allRows = [...confirmedRows, ...manualRows];
+  const order = meta?.checklistOrder;
+  if (!order || order.length === 0) return allRows;
+
+  const indexMap = new Map(order.map((id, idx) => [id, idx]));
+  return [...allRows].sort((a, b) => {
+    const ai = indexMap.get(a.id);
+    const bi = indexMap.get(b.id);
+    if (ai === undefined && bi === undefined) return 0;
+    if (ai === undefined) return 1;
+    if (bi === undefined) return -1;
+    return ai - bi;
+  });
+}
+
+/**
+ * Formats a clean, client-ready plain-text Deliverables Checklist matching
+ * confirmed deliverables, internal tasks (clearly separated), resolved
+ * project specifications, and pending clarifications.
+ */
+export function buildChecklistCopyText(
+  project: ProjectState,
+  meta?: ProjectFolderMeta
+): string {
+  const rows = orderedChecklistRows(project, meta);
+  const completed = new Set(meta?.completedItemIds ?? []);
+  const confirmed = rows.filter((r) => r.kind === 'confirmed');
+  const manual = rows.filter((r) => r.kind === 'manual');
+  const resolvedSpecs = resolvedSpecifications(project);
+  const unresolved = prioritizeDecisions(
+    project.decisions.filter((d) => d.status === 'open')
+  );
+
+  const lines: string[] = ['PROJECT CHECKLIST', ''];
+
+  lines.push('Confirmed deliverables:');
+  if (confirmed.length > 0) {
+    for (const row of confirmed) {
+      lines.push(`${completed.has(row.id) ? '☑' : '☐'} ${row.text}`);
+    }
+  } else {
+    lines.push('• None confirmed yet');
+  }
+
+  if (manual.length > 0) {
+    lines.push('', 'Internal tasks (manually added):');
+    for (const row of manual) {
+      lines.push(`${completed.has(row.id) ? '☑' : '☐'} ${row.text}`);
+    }
+  }
+
+  if (resolvedSpecs.length > 0) {
+    lines.push('', 'Resolved project specifications:');
+    for (const spec of resolvedSpecs) {
+      lines.push(
+        spec.clientConfirmed
+          ? `• ${spec.title}: ${spec.value}`
+          : `• ${spec.title}: ${spec.value} (awaiting client confirmation)`
+      );
+    }
+  }
+
+  lines.push('', 'Pending clarifications:');
+  if (unresolved.length > 0) {
+    for (const dec of unresolved) {
+      lines.push(`• ${dec.title} — To be confirmed`);
+    }
+  } else {
+    lines.push('• None remaining');
+  }
+
+  return lines.join('\n');
+}
+
+export type RequirementType =
+  | 'Deliverable'
+  | 'Feature'
+  | 'Constraint'
+  | 'Date'
+  | 'Responsibility';
+
+/**
+ * Dynamically classifies an extracted requirement into one of the five official
+ * problem-statement categories using actual title, description, and verbatim
+ * client evidence (never fabricating items to fill categories).
+ */
+export function classifyRequirementType(item: Item): RequirementType {
+  const quote = item.evidence.map((e) => e.quote).join(' ');
+  const combined = `${item.title} ${item.description} ${quote}`.toLowerCase();
+
+  // 1. Responsibility — explicit client or builder ownership/provision
+  if (
+    /\b(?:client\s+(?:will\s+)?(?:provide|supply|send|handle|own|write|manage)|i\s+will\s+(?:provide|send|supply|handle|write)|we\s+will\s+(?:provide|send|supply|handle)|builder\s+(?:will\s+)?(?:provide|handle)|content\s+ownership|responsibilit|images\s+and\s+content|text\s+and\s+images)\b/i.test(
+      combined
+    )
+  ) {
+    return 'Responsibility';
+  }
+
+  // 2. Date — explicit deadlines, milestones, delivery dates, or timeline words
+  const dateContext = `${item.title} ${quote}`.toLowerCase();
+  if (
+    /\b(?:deadline|delivery\s+(?:date|timeline)|launch\s+(?:date|by)|due\s+(?:date|by)|deliver\s+by|asap|by\s+\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|\d{4}-\d{2}-\d{2}|within\s+\d+\s+(?:days?|weeks?|months?)|timeline|before\s+(?:diwali|christmas|easter|friday|monday|tuesday|wednesday|thursday|saturday|sunday|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|\d))\b/i.test(
+      dateContext
+    )
+  ) {
+    return 'Date';
+  }
+
+  // 3. Constraint — budgets, price caps, technical limits, restrictions
+  if (
+    /(?:budget|under\s*[₹$£€]|max(?:imum)?\s*(?:cost|budget|price)|price\s+cap|limit(?:ed)?\s+to|must\s+(?:not|only)|no\s+more\s+than|constraint|restriction|affordable|cheap|cost|inr\s*\d|[₹$£€]\s*\d)/i.test(
+      combined
+    )
+  ) {
+    return 'Constraint';
+  }
+
+  // 4. Deliverable — core artifact or tangible output expected by the client
+  if (
+    /\b(?:website|web\s*app|mobile\s*app|landing\s+page|microsite|portfolio|storefront|e-?commerce\s+site|redesign|brand\s+(?:identity|guidelines)|logo|brochure|flyer|poster|video|document|prototype|five-page|\d+-page)\b/i.test(
+      item.title.toLowerCase()
+    )
+  ) {
+    return 'Deliverable';
+  }
+
+  // 5. Feature — specific functionality or capability
+  return 'Feature';
+}
+
+/**
+ * Classifies a Missing decision into its relevant requirement type where applicable.
+ */
+export function classifyDecisionType(decision: Decision): RequirementType {
+  const combined = `${decision.title} ${decision.question}`.toLowerCase();
+  if (/content|copy|photo|image|asset|ownership|responsibilit|provide/.test(combined)) {
+    return 'Responsibility';
+  }
+  if (/deadline|date|timeline|launch|when|turnaround/.test(combined)) {
+    return 'Date';
+  }
+  if (/budget|price|cost|cap|limit|hosting|domain|constraint|criteria|completion/.test(combined)) {
+    return 'Constraint';
+  }
+  if (/page|sitemap|deliverable|format|website|design|style|brand/.test(combined)) {
+    return 'Deliverable';
+  }
+  return 'Feature';
+}
+
+/**
+ * Returns a concise ambiguity explanation for an Unclear requirement card.
+ */
+export function explainAmbiguity(item: Item): string {
+  if (item.description.trim()) return item.description.trim();
+  const quote = (item.evidence.at(-1)?.quote ?? item.title).toLowerCase();
+  if (/\bmodern\b/.test(quote)) {
+    return '“modern” is subjective and can mean minimalist, editorial, bold colour, or interactive motion.';
+  }
+  if (/\bsimple\b/.test(quote)) {
+    return '“simple” does not specify which pages, features, or interactions can be omitted.';
+  }
+  if (/\basap\b|\bsoon\b|\bquickly\b|\burgent\b/.test(quote)) {
+    return 'No concrete target date or milestone schedule is defined yet.';
+  }
+  if (/\buser-?friendly\b|\bclean\b|\bnice\b|\bgood\b/.test(quote)) {
+    return 'Subjective quality phrasing requires concrete examples or acceptance criteria.';
+  }
+  if (/\baffordable\b|\bcheap\b|\breasonable\b/.test(quote)) {
+    return 'Cost expectations are subjective until a concrete budget range is confirmed.';
+  }
+  return 'This wording leaves room for interpretation and should be clarified before quoting.';
+}
+
+/**
+ * Maps ScopeGuard impact, DecisionGraph prerequisite status, and ClarifyLoop
+ * PendingChange state into dynamic Clarification Priority (High / Medium / Low),
+ * respecting manual user overrides when present.
+ */
+export function resolveDecisionPriority(
+  project: ProjectState,
+  decision: Decision,
+  overrides?: Record<string, QuestionPriority>
+): QuestionPriority {
+  const override = overrides?.[decision.id];
+  if (override) return override;
+
+  const isDependencyTrigger = project.dependencies.some(
+    (dep) => dep.triggerDecisionId === decision.id
+  );
+  const hasActivePendingChange = decision.pendingChange?.status === 'pending';
+
+  if (
+    decision.impact === 'quote-blocking' ||
+    isDependencyTrigger ||
+    hasActivePendingChange
+  ) {
+    return 'high';
+  }
+  if (decision.impact === 'effort-shaping') {
+    return 'medium';
+  }
+  return 'low';
+}
+
+export function customQuestionPriorityLevel(
+  priority: 'quote-blocking' | 'effort-shaping' | 'detail'
+): QuestionPriority {
+  if (priority === 'quote-blocking') return 'high';
+  if (priority === 'effort-shaping') return 'medium';
+  return 'low';
+}
+
+export function priorityToCustomImpact(
+  level: QuestionPriority
+): 'quote-blocking' | 'effort-shaping' | 'detail' {
+  if (level === 'high') return 'quote-blocking';
+  if (level === 'medium') return 'effort-shaping';
+  return 'detail';
+}
+
+/**
+ * Returns a concise explanation of why a question is classified as High Priority.
+ */
+export function highPriorityReason(
+  project: ProjectState,
+  decision: Decision,
+  isManualOverride = false
+): string | null {
+  if (decision.pendingChange?.status === 'pending') {
+    return 'Resolves a client-suggested scope change before updating confirmed requirements.';
+  }
+  const triggered = project.dependencies.filter(
+    (dep) => dep.triggerDecisionId === decision.id
+  );
+  if (triggered.length > 0) {
+    const affectedCount = triggered.reduce(
+      (sum, dep) => sum + dep.effects.length,
+      0
+    );
+    return `Prerequisite decision controlling ${affectedCount} dependent ${affectedCount === 1 ? 'item/question' : 'items/questions'}.`;
+  }
+  if (decision.impact === 'quote-blocking') {
+    return 'Required before reliable scope planning, quotation, or scheduling can proceed.';
+  }
+  if (isManualOverride) {
+    return 'Prioritised as high priority by you before planning or quotation.';
+  }
+  return null;
+}
+
+export const PRIORITY_WEIGHT: Record<QuestionPriority, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};

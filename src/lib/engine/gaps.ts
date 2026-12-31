@@ -85,6 +85,7 @@ function hasExplicitDeadlineInItems(project: ProjectState): boolean {
 
 type BudgetAssessment =
   | { status: "explicit" }
+  | { status: "explicit-needs-details" }
   | { status: "conflict" }
   | { status: "approximate-or-flexible" }
   | { status: "missing" };
@@ -99,6 +100,7 @@ function assessBudgetInItems(project: ProjectState): BudgetAssessment {
   );
 
   const explicitAmounts = new Set<string>();
+  let sawUnderSpecifiedExplicit = false;
   let sawApproxOrFlex = false;
   let sawHistoricalWithAmount = false;
 
@@ -120,6 +122,9 @@ function assessBudgetInItems(project: ProjectState): BudgetAssessment {
     }
     if (isEstablishedConfirmedItem(item)) {
       for (const amount of amounts) explicitAmounts.add(amount);
+    } else if (item.commitment === "confirmed") {
+      for (const amount of amounts) explicitAmounts.add(amount);
+      sawUnderSpecifiedExplicit = true;
     } else {
       sawApproxOrFlex = true;
     }
@@ -129,7 +134,9 @@ function assessBudgetInItems(project: ProjectState): BudgetAssessment {
     return { status: "conflict" };
   }
   if (explicitAmounts.size === 1 && !sawApproxOrFlex && !sawHistoricalWithAmount) {
-    return { status: "explicit" };
+    return sawUnderSpecifiedExplicit
+      ? { status: "explicit-needs-details" }
+      : { status: "explicit" };
   }
   if (sawApproxOrFlex || sawHistoricalWithAmount || explicitAmounts.size > 0) {
     return { status: "approximate-or-flexible" };
@@ -180,6 +187,14 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
             title: "Resolve conflicting budget amounts",
             question:
               "Conflicting budget amounts were mentioned; confirm which budget cap applies and whether it includes taxes or third-party costs.",
+          };
+        }
+        if (budget.status === "explicit-needs-details") {
+          return {
+            ...template,
+            title: "Confirm budget inclusions and scope boundaries",
+            question:
+              "The budget amount is stated; confirm whether it includes taxes, hosting, and third-party costs.",
           };
         }
         if (budget.status === "approximate-or-flexible") {

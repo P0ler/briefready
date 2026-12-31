@@ -47,7 +47,7 @@ export const WEBSITE_TEMPLATES: readonly DecisionTemplate[] = [
     ],
     coveredBy: /\b(?:order(?:ing)?|checkout|whatsapp|payment\s+method)\b/i,
     contextRequired:
-      /\b(?:food\s+order(?:ing)?|online\s+order(?:ing)?|takeaway|delivery\s+order|shopping\s+cart|checkout)\b/i,
+      /\b(?:food\s+order(?:ing)?|order(?:ing)?\s+food|online\s+order(?:ing)?|takeaway|place\s+(?:an?\s+)?orders?|delivery\s+order|shopping\s+cart|checkout)\b/i,
   },
   {
     key: "website.auth_roles",

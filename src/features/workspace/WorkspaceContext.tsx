@@ -803,12 +803,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const mine = projectsById[imported.id];
       if (mine && JSON.stringify(mine) !== JSON.stringify(imported)) {
-        if (!window.confirm('This project is already saved here and differs from the file. Replace the saved copy with the file? Changes made since the file was saved will be lost.')) return;
-        deleteProjectState(imported.id);
+        if (
+          !window.confirm(
+            'This project is already saved here and differs from the file. Replace the saved copy with the file? Changes made since the file was saved will be lost.'
+          )
+        ) {
+          return;
+        }
       }
+      // Atomic overwrite via saveProject({ allowOverwrite: true }) — never delete
+      // the existing persisted project before the replacement succeeds.
       if (!persistProject(imported)) {
-        if (mine) persistProject(mine);
-        setError({ message: 'The file could not be saved in this browser. Your projects were left unchanged.', retryable: false });
+        setError({
+          message:
+            'The file could not be saved in this browser. Your projects were left unchanged.',
+          retryable: false,
+        });
         return;
       }
       commitMeta((prev) => {
@@ -1018,12 +1028,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return { ok: false, message: applied.error.message };
         }
 
-        persistProject(applied.value);
-        setError(null);
         const allWarnings = [...built.warnings, ...applied.warnings];
         if (allWarnings.length > 0) {
           setWarnings((prev) => [...new Set([...prev, ...allWarnings])]);
         }
+
+        const updatedDecision = applied.value.decisions.find(
+          (d) => d.id === decisionId
+        );
+        if (!updatedDecision || updatedDecision.status !== 'resolved') {
+          if (built.value.changes.length > 0) {
+            persistProject(applied.value);
+          }
+          const reason =
+            allWarnings[0] ??
+            'The clarification was held open and not applied as a confirmed resolution.';
+          setError({ message: reason, retryable: false });
+          return { ok: false, message: reason };
+        }
+
+        persistProject(applied.value);
+        setError(null);
       } else {
         // Manual entry without client evidence — explicitly tracked with evidence: []
         const res = resolveDecision({

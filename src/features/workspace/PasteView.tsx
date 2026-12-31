@@ -18,8 +18,7 @@ export function PasteView({ busy, onAnalyse, onCancel, onExample }: Props) {
           <span className="num soft">{text.length} / {MAX_INPUT}</span>
         </div>
         <textarea id="msg" rows={10} value={text} maxLength={MAX_INPUT} readOnly={busy} onChange={(e) => setText(e.target.value)} placeholder="Paste the client’s email, DM or project enquiry here…" className="field w-full resize-y p-4 text-base" />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-          <p className="soft max-w-md text-[13px]">Your text is sent to Groq, an external AI provider, to be analysed. Remove names and private details first.</p>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] pt-3">
           <span className="flex gap-2">
             <button type="button" className="btn btn-line" onClick={onExample} disabled={busy}>Load sample</button>
             {busy && <button type="button" className="btn btn-line" onClick={onCancel}>Cancel</button>}

@@ -78,4 +78,33 @@ h1, h2, h3, .display { font-family: var(--font-head), sans-serif; font-weight: 6
 .btn:active:not(:disabled) { transform: scale(.98); }
 .tab { transition: background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out; }
 .panel { transition: border-color .1s ease-out; }
+
+/* Editorial scale: very wide display type, the client's words as the centrepiece */
+.topbar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 639px) { .topbar { position: static; } .topbar > div { padding: .5rem 1rem; gap: .25rem; } .topbar .tab, .topbar .quiet { min-height: 2.75rem; padding-inline: .6rem; font-size: 13px; } }
+main h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); line-height: 1.05; }
+.mega { font-stretch: 122%; font-weight: 600; font-size: clamp(2.5rem, 5.4vw, 4.5rem); line-height: .94; letter-spacing: -.035em; }
+.mega > span { display: block; }
+.mega-end { font-size: clamp(2.6rem, 8vw, 6rem); }
+.huge { font-stretch: 116%; font-size: clamp(2.2rem, 4.6vw, 4.25rem); line-height: 1; letter-spacing: -.03em; }
+.numeral { font-family: var(--font-head), sans-serif; font-stretch: 125%; font-size: clamp(3.5rem, 7vw, 6.5rem); font-weight: 600; line-height: .85; color: var(--teal); }
+.swipe { font-style: normal; background: linear-gradient(transparent 62%, #bbf7d0 62%, #bbf7d0 92%, transparent 92%) left / 100% 100% no-repeat; animation: swipe .8s .7s var(--ease) backwards; }
+@keyframes swipe { from { background-size: 0 100%; } }
+.rise { animation: rise .7s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(40px); } }
+
+.btn-xl { min-height: 3.5rem; padding: 0 1.75rem; border-radius: 6px; font-size: 16px; }
+.btn-paper { background: #fff; color: var(--ink); }
+.btn-paper:hover { background: #ccfbf1; }
+.btn-ghost { border-color: rgb(255 255 255 / .4); color: #fff; }
+.btn-ghost:hover { background: rgb(255 255 255 / .12); }
+
+.hero-sheet > section { background: var(--surface); border-radius: 8px; padding: clamp(1.25rem, 3vw, 2.5rem); }
+.hero-sheet > section > h2 { font-size: 13px; border-bottom: 0; margin-bottom: 1.5rem; color: var(--muted); }
+.hero-sheet > section > p { border: 0; padding: 0; font-family: var(--font-head), sans-serif; font-size: clamp(1.35rem, 2.6vw, 2.25rem); line-height: 1.75; letter-spacing: -.015em; }
+.hero-proof { display: flex; align-items: center; gap: .75rem; min-height: 3rem; margin: 1rem .5rem 0; font-size: 16px; color: var(--muted); }
+
+.band { background: var(--ink); color: #fff; }
+.said-list { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; font-family: var(--font-head), sans-serif; font-stretch: 120%; font-size: clamp(1.25rem, 2.4vw, 2rem); }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }

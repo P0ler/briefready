@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import {
   DownloadIcon,
-  PencilIcon,
   PlusIcon,
   RotateCcwIcon,
   TrashIcon,
@@ -55,14 +54,8 @@ export function EditableBriefSection() {
 
   return (
     <section className="br-fade-in mx-auto max-w-4xl space-y-5">
-      {/* Header matching approved screenshot */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="br-section-title text-[26px]">Your project brief</h1>
-          <p className="mt-1 text-[15px] text-[#43474F]">
-            Review and edit before sharing.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="br-section-title">Project brief</h1>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -111,23 +104,19 @@ export function EditableBriefSection() {
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#43474F]">
-        <span className="inline-flex items-center gap-1.5">
-          <PencilIcon size={13} />
-          Editable document · Cosmetic edits here do not alter verified client
-          quotes
-        </span>
-        {hasCosmeticEdits && (
+      {hasCosmeticEdits && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#43474F]">
+          <span>Custom wording edits are active on this draft.</span>
           <button
             type="button"
             onClick={resetBriefDraft}
-            className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#002555] hover:underline"
+            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 font-semibold text-[#002555] hover:underline"
           >
             <RotateCcwIcon size={13} />
             Reset to compiled brief
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Custom added sections manager */}
       {activeMeta.customBriefSections.length > 0 && (

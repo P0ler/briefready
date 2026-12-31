@@ -520,7 +520,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       window.scrollTo(0, 0);
       return;
     }
-    const client = meta.clients[0] ?? createClient('Example client');
+    const client = meta.clients[0] ?? createClient('Olive & Co.');
     const now = new Date().toISOString();
     const sample = briefSampleState(SAMPLE_PROJECT_ID);
     persistProject(sample);

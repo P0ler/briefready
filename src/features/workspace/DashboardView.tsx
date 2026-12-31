@@ -13,6 +13,7 @@ import {
   UploadIcon,
 } from './icons';
 import { ColorPicker, DropdownMenu, MenuItem, ModalDialog } from './primitives';
+import { WarningBanner } from './WarningBanner';
 import {
   FOLDER_COLORS,
   FOLDER_COLOR_ORDER,
@@ -78,11 +79,6 @@ export function DashboardView() {
     [clients, selectedClientId]
   );
 
-  const selectedClientIndex = useMemo(() => {
-    if (!selectedClient) return 0;
-    return clients.findIndex((c) => c.id === selectedClient.id) + 1;
-  }, [clients, selectedClient]);
-
   const visibleProjects = useMemo(() => {
     if (!selectedClient) return [];
     return projectsMeta.filter((p) => p.clientId === selectedClient.id);
@@ -107,8 +103,8 @@ export function DashboardView() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setScreen('dashboard')}
-              className="br-heading cursor-pointer text-[24px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
+              onClick={() => setScreen('landing')}
+              className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
             >
               briefready.
             </button>
@@ -116,7 +112,7 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
             >
               <HomeIcon size={15} />
               <span>Home</span>
@@ -172,19 +168,7 @@ export function DashboardView() {
             </div>
           )}
           {warnings.length > 0 && (
-            <div
-              role="status"
-              className="flex items-center justify-between gap-3 rounded-xl border border-[#DDD9CE] bg-[#F4EAD5] px-4 py-2.5 text-sm text-[#1A1B1F]"
-            >
-              <span>{warnings[0]}</span>
-              <button
-                type="button"
-                onClick={dismissWarnings}
-                className="text-xs font-semibold text-[#002555] underline"
-              >
-                Dismiss
-              </button>
-            </div>
+            <WarningBanner warnings={warnings} onDismiss={dismissWarnings} />
           )}
         </div>
       )}
@@ -197,7 +181,7 @@ export function DashboardView() {
           className="border-b border-[#DDD9CE] bg-[#F7F5F0]/75 p-5 md:border-b-0 md:border-r"
         >
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#43474F]">
-            YOUR CLIENTS
+            Clients
           </p>
 
           {/* Search Clients */}
@@ -319,16 +303,14 @@ export function DashboardView() {
             </div>
           ) : (
             <div className="mx-auto max-w-4xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#43474F]">
-                WORKSPACE / CLIENT {selectedClientIndex}
-              </p>
-
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h1 className="text-[30px] font-bold leading-tight text-[#1A1B1F]">
+                  <h1 className="text-[26px] font-semibold leading-tight text-[#1A1B1F] sm:text-[28px]">
                     {selectedClient.name}
                   </h1>
-                  <p className="mt-2 text-[15px] text-[#43474F]">All projects</p>
+                  <p className="mt-1.5 text-[14px] font-medium text-[#43474F]">
+                    Projects
+                  </p>
                 </div>
 
                 <button
@@ -337,7 +319,7 @@ export function DashboardView() {
                   className="br-btn-outline"
                 >
                   <PlusIcon size={15} />
-                  Project
+                  New project
                 </button>
               </div>
 
@@ -361,9 +343,10 @@ export function DashboardView() {
                 </div>
               ) : (
                 <div className="mt-6 grid gap-6 sm:grid-cols-2">
-                  {visibleProjects.map((folder) => {
+                  {visibleProjects.map((folder, folderIdx) => {
                     const palette = FOLDER_COLORS[folder.color];
                     const analysed = Boolean(projectsById[folder.id]);
+                    const projectNumber = `Project ${String(folderIdx + 1).padStart(2, '0')}`;
                     return (
                       <div
                         key={folder.id}
@@ -393,7 +376,13 @@ export function DashboardView() {
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <FolderIcon size={22} />
+                              <FolderIcon size={20} />
+                              <span
+                                className="br-mono text-xs font-medium"
+                                style={{ color: palette.muted }}
+                              >
+                                {projectNumber}
+                              </span>
                               {folder.isSample && (
                                 <span
                                   className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -411,7 +400,7 @@ export function DashboardView() {
 
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="flex items-center gap-0.5"
+                              className="-mr-2 -mt-2 flex items-center"
                             >
                               <button
                                 type="button"
@@ -422,7 +411,7 @@ export function DashboardView() {
                                   setEditProjectColor(folder.color);
                                 }}
                                 style={{ color: palette.text }}
-                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-black/10"
+                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-black/10"
                               >
                                 <PencilIcon size={16} />
                               </button>

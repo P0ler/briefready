@@ -577,14 +577,28 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
 
   let statusLabel: ReadinessSummary['statusLabel'] = 'Ready to quote';
   let explanation =
-    'No quote-blocking questions or open verification flags remain. Verify wording before sharing.';
+    'No open decisions block quotation. Review the brief before sharing.';
 
-  if (quoteBlockersCount > 0 || invalidatedChangesCount > 0) {
+  if (quoteBlockersCount > 0) {
     statusLabel = 'Blocked before quoting';
+    const blockerText = `${quoteBlockersCount} ${
+      quoteBlockersCount === 1
+        ? 'decision needs clarification'
+        : 'decisions need clarification'
+    } before committing to a fixed price.`;
     explanation =
-      quoteBlockersCount > 0
-        ? `${quoteBlockersCount} quote-blocking ${quoteBlockersCount === 1 ? 'decision' : 'decisions'} must be clarified by the client before naming a fixed price.`
-        : `${invalidatedChangesCount} deferred scope ${invalidatedChangesCount === 1 ? 'change was' : 'changes were'} invalidated and need manual review.`;
+      invalidatedChangesCount > 0
+        ? `${blockerText} ${invalidatedChangesCount} deferred ${
+            invalidatedChangesCount === 1 ? 'change was' : 'changes were'
+          } invalidated and ${invalidatedChangesCount === 1 ? 'needs' : 'need'} review.`
+        : blockerText;
+  } else if (invalidatedChangesCount > 0) {
+    statusLabel = 'Review required';
+    explanation = `${invalidatedChangesCount} deferred scope ${
+      invalidatedChangesCount === 1
+        ? 'change was invalidated and needs'
+        : 'changes were invalidated and need'
+    } review.`;
   } else if (
     confirmedPendingReviewCount > 0 ||
     openReviewFlagsCount > 0 ||
@@ -592,8 +606,42 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
     unclearCount > 0
   ) {
     statusLabel = 'Review required';
-    explanation =
-      'All quote blockers are resolved, but pending reviews, unclear wording, or deferred client changes still require attention.';
+    const parts: string[] = [];
+    if (confirmedPendingReviewCount > 0) {
+      parts.push(
+        `${confirmedPendingReviewCount} ${
+          confirmedPendingReviewCount === 1 ? 'requirement' : 'requirements'
+        } awaiting review`
+      );
+    }
+    if (unclearCount > 0) {
+      parts.push(
+        `${unclearCount} unclear ${unclearCount === 1 ? 'phrase' : 'phrases'}`
+      );
+    }
+    if (pendingDeferredChangesCount > 0) {
+      parts.push(
+        `${pendingDeferredChangesCount} deferred ${
+          pendingDeferredChangesCount === 1 ? 'change' : 'changes'
+        }`
+      );
+    }
+    if (openReviewFlagsCount > 0) {
+      parts.push(
+        `${openReviewFlagsCount} open review ${
+          openReviewFlagsCount === 1 ? 'flag' : 'flags'
+        }`
+      );
+    }
+    explanation = `No quote blockers remain; ${parts.join(', ')} still ${
+      parts.length === 1 &&
+      (confirmedPendingReviewCount === 1 ||
+        unclearCount === 1 ||
+        pendingDeferredChangesCount === 1 ||
+        openReviewFlagsCount === 1)
+        ? 'needs'
+        : 'need'
+    } attention.`;
   }
 
   return {
@@ -646,9 +694,15 @@ export function buildStructuredBrief(
   const findConfirmedMatch = (pattern: RegExp): string[] =>
     checklist.filter((c) => pattern.test(c.text)).map((c) => c.text);
 
-  const primaryObjective =
-    checklist[0]?.text
-      ? `Deliver ${checklist[0].text.toLowerCase()} aligned with verified client requirements.`
+  const confirmedItemMap = new Map(project.items.map((i) => [i.id, i]));
+  const deliverableEntry = checklist.find((c) => {
+    const it = confirmedItemMap.get(c.itemId);
+    return it ? classifyRequirementType(it) === 'Deliverable' : false;
+  });
+  const primaryObjective = deliverableEntry?.text
+    ? `Deliver ${deliverableEntry.text.toLowerCase()} aligned with confirmed client requirements.`
+    : checklist[0]?.text
+      ? checklist[0].text
       : 'To be confirmed';
 
   const pagesValue = findResolvedAnswer(/page|sitemap/i) ?? 'To be confirmed';
@@ -1045,7 +1099,7 @@ export function highPriorityReason(
   isManualOverride = false
 ): string | null {
   if (decision.pendingChange?.status === 'pending') {
-    return 'Resolves a client-suggested scope change before updating confirmed requirements.';
+    return 'Awaits client confirmation before updating a confirmed requirement.';
   }
   const triggered = project.dependencies.filter(
     (dep) => dep.triggerDecisionId === decision.id
@@ -1055,13 +1109,13 @@ export function highPriorityReason(
       (sum, dep) => sum + dep.effects.length,
       0
     );
-    return `Prerequisite decision controlling ${affectedCount} dependent ${affectedCount === 1 ? 'item/question' : 'items/questions'}.`;
+    return `Affects ${affectedCount} dependent ${affectedCount === 1 ? 'requirement or question' : 'requirements or questions'}.`;
   }
   if (decision.impact === 'quote-blocking') {
-    return 'Required before reliable scope planning, quotation, or scheduling can proceed.';
+    return 'Needed before committing to a fixed price or timeline.';
   }
   if (isManualOverride) {
-    return 'Prioritised as high priority by you before planning or quotation.';
+    return 'Marked high priority manually.';
   }
   return null;
 }
@@ -1071,3 +1125,146 @@ export const PRIORITY_WEIGHT: Record<QuestionPriority, number> = {
   medium: 1,
   low: 2,
 };
+
+/**
+ * Returns true strictly when the item carries at least one verified verbatim
+ * evidence span matching `source.text.slice(start, end) === quote`.
+ */
+export function hasVerifiedSourceLink(
+  project: ProjectState,
+  item: Item
+): boolean {
+  if (item.evidence.length === 0) return false;
+  const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
+  return item.evidence.some((ev) => {
+    const source = sourceMap.get(ev.sourceId);
+    if (!source) return false;
+    return (
+      ev.start >= 0 &&
+      ev.end <= source.text.length &&
+      ev.end > ev.start &&
+      source.text.slice(ev.start, ev.end) === ev.quote
+    );
+  });
+}
+
+/**
+ * Maps engine `StateChange` records into semantically accurate human-readable
+ * revision labels. Crucially does NOT label a pure review action as a
+ * requirement modification.
+ */
+export function formatStateChangeLabel(change: StateChange): string {
+  switch (change.type) {
+    case 'add_item':
+      return 'Requirement added';
+    case 'update_item': {
+      const nextKeys = Object.keys(change.next).filter(
+        (k) => change.next[k as keyof typeof change.next] !== undefined
+      );
+      if (nextKeys.length === 1 && nextKeys[0] === 'reviewStatus') {
+        return change.next.reviewStatus === 'reviewed'
+          ? 'Requirement reviewed'
+          : 'Review status updated';
+      }
+      if (change.next.commitment === 'excluded') {
+        return 'Requirement excluded';
+      }
+      return 'Requirement updated';
+    }
+    case 'supersede_item':
+      return change.supersededByItemId
+        ? 'Requirement superseded'
+        : 'Requirement removed';
+    case 'add_decision':
+      return change.decision.pendingChange
+        ? 'Deferred change raised'
+        : 'Question added';
+    case 'update_decision': {
+      const pcStatus = change.next.pendingChange?.status;
+      if (pcStatus === 'applied') return 'Deferred change applied';
+      if (pcStatus === 'rejected') return 'Deferred change rejected';
+      if (pcStatus === 'invalidated') return 'Deferred change invalidated';
+      return 'Question updated';
+    }
+    case 'resolve_decision':
+      return 'Question answered';
+    case 'reopen_decision':
+      return 'Question reopened';
+    case 'resolve_review_flag':
+      return 'Review flag resolved';
+    case 'add_recommendation':
+      return 'Suggestion added';
+    case 'update_recommendation':
+      return 'Suggestion updated';
+    case 'add_dependency':
+      return 'Dependency added';
+    case 'update_dependency':
+      return 'Dependency updated';
+    case 'remove_dependency':
+      return 'Dependency removed';
+    default:
+      return 'Project updated';
+  }
+}
+
+export interface CompactWarningSummary {
+  headline: string;
+  subtext: string;
+  tone: 'alert' | 'caution';
+  details: string[];
+  linkToQuestions: boolean;
+}
+
+/**
+ * Formats raw engine/storage warnings into a compact, human-readable summary
+ * without inventing quotation warnings when the underlying notices are unrelated.
+ */
+export function summarizeWarnings(
+  warnings: readonly string[]
+): CompactWarningSummary | null {
+  if (warnings.length === 0) return null;
+  const count = warnings.length;
+  const hasQuoteOrClarification = warnings.some((w) =>
+    /clarif|decision|pending|deferred|invalidated/i.test(w)
+  );
+  const hasStorageIssue = warnings.some((w) =>
+    /corrupt|storage|quota|save|load/i.test(w)
+  );
+
+  if (hasStorageIssue && !hasQuoteOrClarification) {
+    return {
+      headline:
+        count === 1
+          ? '1 saved project notice.'
+          : `${count} saved project notices.`,
+      subtext: 'Some browser storage data was skipped or could not be loaded.',
+      tone: 'caution',
+      details: [...warnings],
+      linkToQuestions: false,
+    };
+  }
+
+  if (hasQuoteOrClarification) {
+    return {
+      headline:
+        count === 1
+          ? '1 scope clarification notice needs review.'
+          : `${count} scope clarification notices need review.`,
+      subtext: 'Inspect open questions or deferred changes before finalising.',
+      tone: 'alert',
+      details: [...warnings],
+      linkToQuestions: true,
+    };
+  }
+
+  return {
+    headline:
+      count === 1
+        ? '1 verification notice.'
+        : `${count} verification notices.`,
+    subtext: 'Review the details below before sharing the brief.',
+    tone: 'caution',
+    details: [...warnings],
+    linkToQuestions: false,
+  };
+}

@@ -11,6 +11,7 @@ import {
 import { RequestInputSection } from './RequestInputSection';
 import { RequirementAnalysisSection } from './RequirementAnalysisSection';
 import { FOLDER_COLORS, type WorkspaceSection } from './types';
+import { WarningBanner } from './WarningBanner';
 import { useWorkspaceContext } from './WorkspaceContext';
 
 const WORKSPACE_TABS: {
@@ -18,11 +19,11 @@ const WORKSPACE_TABS: {
   label: string;
   requiresProject: boolean;
 }[] = [
-  { id: 'input', label: 'Client Request', requiresProject: false },
-  { id: 'analysis', label: 'Requirement Analysis', requiresProject: true },
-  { id: 'questions', label: 'Client Questions', requiresProject: true },
+  { id: 'input', label: 'Request', requiresProject: false },
+  { id: 'analysis', label: 'Analysis', requiresProject: true },
+  { id: 'questions', label: 'Questions', requiresProject: true },
   { id: 'checklist', label: 'Checklist', requiresProject: true },
-  { id: 'brief', label: 'Project Brief', requiresProject: true },
+  { id: 'brief', label: 'Brief', requiresProject: true },
   { id: 'readiness', label: 'Readiness', requiresProject: true },
   { id: 'history', label: 'History', requiresProject: true },
 ];
@@ -56,7 +57,7 @@ export function ProjectWorkspace() {
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="br-heading cursor-pointer text-[20px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
+              className="br-heading min-h-[44px] cursor-pointer text-[20px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
             >
               briefready.
             </button>
@@ -66,16 +67,16 @@ export function ProjectWorkspace() {
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
             >
-              <HomeIcon size={14} />
+              <HomeIcon size={15} />
               <span>Home</span>
             </button>
 
             <button
               type="button"
               onClick={() => setScreen('dashboard')}
-              className="br-btn-outline min-h-[36px] px-3.5 text-xs"
+              className="br-btn-outline min-h-[44px] px-3.5 text-[13px]"
             >
               <ArrowLeftIcon size={14} />
               <span>Client Workspace</span>
@@ -133,7 +134,7 @@ export function ProjectWorkspace() {
                 disabled={disabled}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setSection(tab.id)}
-                className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
                     ? 'bg-[#D8E2FE] text-[#002555]'
                     : 'text-[#43474F] hover:bg-[#F7F5F0] hover:text-[#1A1B1F]'
@@ -159,23 +160,13 @@ export function ProjectWorkspace() {
             </p>
           )}
           {warnings.length > 0 && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD9CE] bg-[#F4EAD5] px-4 py-2.5 text-xs text-[#1A1B1F]"
-            >
-              <ul className="space-y-0.5">
-                {warnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={dismissWarnings}
-                className="cursor-pointer font-semibold text-[#002555] underline"
-              >
-                Dismiss
-              </button>
-            </div>
+            <WarningBanner
+              warnings={warnings}
+              onDismiss={dismissWarnings}
+              onOpenQuestions={
+                activeProject ? () => setSection('questions') : undefined
+              }
+            />
           )}
         </div>
       )}

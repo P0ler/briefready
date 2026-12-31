@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-delegated: Next.js (App Router, server routes), React, TypeScript, Tailwind CSS, Zod, plain TypeScript rules, the Gemini API behind a swappable adapter, browser localStorage with JSON export and import, Vitest, GitHub and Vercel. Chosen because it matches the Round 1 proposal and needs no database or accounts.
+delegated: Next.js (App Router, server routes), React, TypeScript, Tailwind CSS, Zod, plain TypeScript rules, the Groq API behind a swappable adapter (changed from the Gemini API named in Round 1), browser localStorage with JSON export and import, Vitest, GitHub and Vercel. Chosen because it matches the Round 1 proposal and needs no database or accounts.
 
 ## Users
 
@@ -61,7 +61,7 @@ Out of scope: required accounts, a database, live collaboration, payments, proje
 
 Terms: request, brief, Confirmed, Unclear, Missing, Excluded, Suggested, quote (the client's words). "Price quote" is written in full where the two could be mixed up.
 
-Undecided: the exact Gemini model, rate limiting method, and the public URL.
+Undecided: the final Groq model, rate limiting method, and the public URL.
 
 ## Brand Commitments
 

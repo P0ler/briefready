@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { gemini } from '@/lib/ai/gemini';
+import { groq } from '@/lib/ai/groq';
 import { getChecklist } from '@/lib/checklists';
 import { checkChanges } from '@/lib/engine/diff';
 import { Project, type Source } from '@/lib/schema';
@@ -25,7 +25,7 @@ export async function POST(request: Request): Promise<Response> {
   if (project.items.length > MAX_ITEMS) return fail('bad-input', 'This project has too many points.', 400);
 
   try {
-    const proposed = await gemini.changes({ project, reply, checklist: getChecklist(project.type) });
+    const proposed = await groq.changes({ project, reply, checklist: getChecklist(project.type) });
     const source: Source = { id: crypto.randomUUID(), kind: 'reply', text: reply, addedAt: new Date().toISOString() };
     return Response.json({ reply: source, changes: checkChanges(project, source, proposed) });
   } catch (error) {

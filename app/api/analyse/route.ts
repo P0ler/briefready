@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { gemini } from '@/lib/ai/gemini';
+import { groq } from '@/lib/ai/groq';
 import { getChecklist } from '@/lib/checklists';
 import { buildProject } from '@/lib/engine/state';
 import { ProjectType, type Source } from '@/lib/schema';
@@ -23,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const checklist = getChecklist(type);
-    const proposal = await gemini.analyse({ text, type, checklist });
+    const proposal = await groq.analyse({ text, type, checklist });
     if (!proposal.isProjectRequest) return fail('not-a-project', "We couldn't find a project request in this.", 422);
     const source: Source = { id: crypto.randomUUID(), kind: 'request', text, addedAt: new Date().toISOString() };
     return Response.json({ project: buildProject({ type, source, proposal, checklist }) });

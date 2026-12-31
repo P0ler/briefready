@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as analyse } from '@/app/api/analyse/route';
 import { POST as reply } from '@/app/api/reply/route';
 import { resetRateLimit } from '@/app/api/shared';
-import { DEFAULT_MODEL } from '@/lib/ai/gemini';
+import { DEFAULT_MODEL } from '@/lib/ai/groq';
 import { getChecklist } from '@/lib/checklists';
 import { MAX_INPUT, Project, ProjectType } from '@/lib/schema';
 
@@ -15,7 +15,7 @@ const proposal = {
 };
 
 const model = (output: unknown) =>
-  Response.json({ candidates: [{ content: { parts: [{ text: typeof output === 'string' ? output : JSON.stringify(output) }] } }] });
+  Response.json({ choices: [{ message: { content: typeof output === 'string' ? output : JSON.stringify(output) } }] });
 
 const post = (body: unknown, ip = '1.1.1.1') =>
   new Request('http://localhost/api', {
@@ -30,8 +30,8 @@ beforeEach(() => {
   resetRateLimit();
   fakeFetch.mockReset();
   vi.stubGlobal('fetch', fakeFetch);
-  vi.stubEnv('GEMINI_API_KEY', KEY);
-  vi.stubEnv('GEMINI_MODEL', '');
+  vi.stubEnv('GROQ_API_KEY', KEY);
+  vi.stubEnv('GROQ_MODEL', '');
 });
 
 afterEach(() => {
@@ -77,9 +77,10 @@ describe('POST /api/analyse', () => {
     expect(project.sources).toHaveLength(1);
     expect(project.sources[0]).toMatchObject({ kind: 'request', text });
     const [url, init] = fakeFetch.mock.calls[0];
-    expect(String(url)).toContain(`/models/${DEFAULT_MODEL}:generateContent`);
-    expect(String(url)).not.toContain(KEY);
-    expect(new Headers(init?.headers).get('x-goog-api-key')).toBe(KEY);
+    expect(String(url)).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(JSON.parse(String(init?.body))).toMatchObject({ model: DEFAULT_MODEL, response_format: { type: 'json_schema', json_schema: { strict: true } } });
+    expect(String(init?.body)).not.toContain(KEY);
+    expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${KEY}`);
   });
 
   it('keeps client text out of the system instruction', async () => {
@@ -87,8 +88,8 @@ describe('POST /api/analyse', () => {
     fakeFetch.mockResolvedValueOnce(model(proposal));
     await analyse(post({ text: hostile, type: 'website' }));
     const sent = JSON.parse(String(fakeFetch.mock.calls[0][1]?.body));
-    expect(sent.systemInstruction.parts[0].text).not.toContain(hostile);
-    expect(sent.contents[0].parts[0].text).toMatch(/^BEGIN (CLIENT_TEXT_\S+)\n[\s\S]*\nEND \1$/);
+    expect(sent.messages[0].content).not.toContain(hostile);
+    expect(sent.messages[1].content).toMatch(/^BEGIN (CLIENT_TEXT_\S+)\n[\s\S]*\nEND \1$/);
   });
 
   it.each([
@@ -106,7 +107,7 @@ describe('POST /api/analyse', () => {
   });
 
   it('says when there is no key', async () => {
-    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GROQ_API_KEY', '');
     await expectError(await analyse(post({ text, type: 'website' })), 503, 'no-key');
     expect(fakeFetch).not.toHaveBeenCalled();
   });

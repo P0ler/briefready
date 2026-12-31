@@ -207,7 +207,7 @@ export default function Home() {
                 </select>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-                <p className="soft max-w-md text-[13px]">Your text is sent to Google’s Gemini, which may use free-tier text to improve its products. Remove names and private details first.</p>
+                <p className="soft max-w-md text-[13px]">Your text is sent to Groq, an external AI provider, to be analysed. Remove names and private details first.</p>
                 <span className="flex gap-2">
                   <button type="button" className="btn btn-line" onClick={openExample} disabled={busy}>Load sample</button>
                   {busy && <button type="button" className="btn btn-line" onClick={() => abort.current?.abort()}>Cancel</button>}

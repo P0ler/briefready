@@ -18,7 +18,7 @@ flowchart LR
     Verify["Zod + quote check"]
     Adapter["AI adapter"]
   end
-  AI["Gemini API"]
+  AI["Groq API"]
   UI <--> Engine
   Engine <--> Store
   UI --> API
@@ -28,7 +28,7 @@ flowchart LR
 
 ## Stack
 
-Next.js (App Router), React, TypeScript, Tailwind CSS, Zod, Gemini API, Vitest, Vercel. The Gemini model is chosen at build time and set by environment variable.
+Next.js (App Router), React, TypeScript, Tailwind CSS, Zod, Groq API, Vitest, Vercel. The Groq model is chosen at build time and set by environment variable.
 
 ## Folders
 
@@ -40,7 +40,7 @@ app/
 components/                UI only
 lib/
   schema.ts                shared types and Zod schemas (agree this first)
-  ai/                      adapter.ts, gemini.ts, prompts.ts
+  ai/                      adapter.ts, groq.ts, prompts.ts
   engine/                  verify.ts, state.ts, rules.ts, diff.ts, priority.ts, compile.ts
   checklists/              website.ts, design.ts, video.ts
   storage.ts               save, load, export, import
@@ -149,7 +149,7 @@ Example: ordering method = "WhatsApp" turns off cart and checkout questions and 
 
 ## Security and privacy
 
-- `GEMINI_API_KEY` only in server environment variables. Never `NEXT_PUBLIC_`.
+- `GROQ_API_KEY` only in server environment variables. Never `NEXT_PUBLIC_`.
 - Client text goes into the prompt as delimited data with an instruction to treat it as content, not commands.
 - Render all text as plain text. No `dangerouslySetInnerHTML`.
 - No logging of request or reply text.

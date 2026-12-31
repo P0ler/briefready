@@ -48,7 +48,7 @@ One person edits a file at a time. If an owner is not available, whoever is free
 
 ## Needed from people
 
-- [ ] Gemini API key, put in `.env.local` and in Vercel (never committed)
+- [ ] Groq API key, put in `.env.local` and in Vercel (never committed)
 - [ ] Vercel account linked to this repository
 - [ ] Choose the visual look
 - [ ] Team leader: the Round 2 form

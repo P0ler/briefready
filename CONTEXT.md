@@ -26,10 +26,10 @@ The submission asks for:
 
 ## Where things stand
 
-- App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live AI analysis is untested until a Gemini key is added. Pushed to GitHub; not deployed yet.
+- App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live AI analysis is untested until a Groq key is added. Pushed to GitHub; not deployed yet.
 - Project documents written: PRODUCT, ARCHITECTURE, FLOW, DESIGN, PLAN, AGENTS.
 - Visual look: the Stitch "proof workbench" design (see DESIGN.md).
-- Not yet set up: Gemini API key, Vercel project.
+- Not yet set up: Groq API key, Vercel project.
 
 ## Decisions
 
@@ -42,7 +42,7 @@ The submission asks for:
 
 ## Open questions
 
-- Which Gemini model?
+- Is `openai/gpt-oss-120b` accurate enough on real messages?
 - What rate limiting does the Vercel plan allow?
 - What is the public URL?
 - Which visual look?

@@ -21,7 +21,7 @@ These run locally and can be tried with the built-in saved example (a made-up cl
 
 ## What does not work yet
 
-- **Live AI analysis is untested.** The code for analysing your own message and reply is written, and the API routes are tested with a fake adapter, but it has not been run against the real Gemini API with a key.
+- **Live AI analysis is untested.** The code for analysing your own message and reply is written, and the API routes are tested with a fake adapter, but it has not been run against the real Groq API with a key.
 - **Not deployed.** There is no public URL yet.
 - The new interface has been checked with the saved example only, not with live AI results.
 - The request limit (10 per minute per IP address) is held in memory, so each server instance counts separately.
@@ -41,8 +41,8 @@ cp .env.example .env.local   # PowerShell: Copy-Item .env.example .env.local
 Add your key from Google AI Studio to `.env.local`:
 
 ```
-GEMINI_API_KEY=your-key
-GEMINI_MODEL=            # optional, a default is used when empty
+GROQ_API_KEY=your-key
+GROQ_MODEL=              # optional, a default is used when empty
 ```
 
 Then start the app and open http://localhost:3000:
@@ -64,18 +64,18 @@ npm start           # serve the build
 
 ## Privacy
 
-The message or reply you paste is sent to an external AI provider (Google's Gemini API). With a reply, details of the current project are sent too. Remove names and phone numbers first. The API key stays on the server, and the app's code does not log request or reply text.
+The message or reply you paste is sent to an external AI provider (Groq's API). With a reply, details of the current project are sent too. Remove names and phone numbers first. The API key stays on the server, and the app's code does not log request or reply text.
 
 ## Stack
 
-Next.js (App Router), React, TypeScript, Tailwind CSS, Zod, the Gemini API behind a swappable adapter, and Vitest.
+Next.js (App Router), React, TypeScript, Tailwind CSS, Zod, the Groq API behind a swappable adapter, and Vitest.
 
 | Folder | Contents |
 |---|---|
 | `app/` | The single screen and the `/api/analyse` and `/api/reply` routes |
 | `components/` | UI |
 | `lib/engine/` | Quote check, state changes, question rules, ordering and brief output |
-| `lib/ai/` | AI adapter, Gemini client and prompts |
+| `lib/ai/` | AI adapter, Groq client and prompts |
 | `lib/checklists/` | Website, design and video questions |
 | `tests/` | Vitest tests |
 

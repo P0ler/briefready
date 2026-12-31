@@ -231,6 +231,150 @@ export function updateItemManually({
   );
 }
 
+export interface RemoveItemInput {
+  project: ProjectState;
+  itemId: string;
+  now: string;
+  revisionId: string;
+}
+
+export interface ReopenDecisionInput {
+  project: ProjectState;
+  decisionId: string;
+  now: string;
+  revisionId: string;
+}
+
+/**
+ * Controlled requirement removal. Transitions the target item to `superseded`
+ * while preserving the record, its original evidence, and historical references.
+ * Does not convert a freelancer removal into a client-confirmed exclusion.
+ */
+export function removeItem({
+  project,
+  itemId,
+  now,
+  revisionId,
+}: RemoveItemInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  const state = validProject.value;
+  const before = state.items.find((i) => i.id === itemId);
+  if (!before) {
+    return fail("NOT_FOUND", `Item "${itemId}" not found.`);
+  }
+  if (before.lifecycle === "superseded") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Item "${itemId}" is already superseded.`
+    );
+  }
+
+  const items = state.items.map((item) =>
+    item.id === itemId ? { ...item, lifecycle: "superseded" as const } : item
+  );
+
+  const changes: StateChange[] = [
+    {
+      type: "supersede_item",
+      itemId,
+      supersededByItemId: null,
+      previousLifecycle: before.lifecycle,
+      nextLifecycle: "superseded",
+    },
+  ];
+
+  let reviewFlags = state.reviewFlags;
+  const openFlags = state.reviewFlags.filter(
+    (f) => f.itemId === itemId && f.status === "open"
+  );
+  if (openFlags.length > 0) {
+    const openIds = new Set(openFlags.map((f) => f.id));
+    reviewFlags = state.reviewFlags.map((f) =>
+      openIds.has(f.id) ? { ...f, status: "resolved" as const } : f
+    );
+    for (const flag of openFlags) {
+      changes.push({
+        type: "resolve_review_flag",
+        flagId: flag.id,
+        previousStatus: "open",
+        nextStatus: "resolved",
+      });
+    }
+  }
+
+  return commitTransaction(
+    state,
+    { items, reviewFlags },
+    {
+      changes,
+      summary: `Removed (superseded) item "${before.title}".`,
+      now,
+      revisionId,
+    }
+  );
+}
+
+/**
+ * Controlled decision reopening. Returns a resolved decision to `open` status,
+ * clears its active answer while recording `previousAnswer` in revision history,
+ * and reevaluates dependent decisions and items.
+ *
+ * Refuses to override `deactivated` decisions governed by dependency rules or
+ * already-open decisions.
+ */
+export function reopenDecision({
+  project,
+  decisionId,
+  now,
+  revisionId,
+}: ReopenDecisionInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  const state = validProject.value;
+  const before = state.decisions.find((d) => d.id === decisionId);
+  if (!before) {
+    return fail("NOT_FOUND", `Decision "${decisionId}" not found.`);
+  }
+  if (before.status === "deactivated") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Deactivated decision "${decisionId}" cannot be reopened directly because it is inactive or governed by a dependency rule.`
+    );
+  }
+  if (before.status === "open") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Decision "${decisionId}" is already open.`
+    );
+  }
+
+  const decisions: Decision[] = state.decisions.map((d) =>
+    d.id === decisionId ? { ...d, status: "open" as const, answer: null } : d
+  );
+
+  const change: StateChange = {
+    type: "reopen_decision",
+    decisionId,
+    previousStatus: before.status,
+    previousAnswer: before.answer,
+    nextStatus: "open",
+  };
+
+  return commitTransaction(
+    state,
+    { decisions },
+    {
+      changes: [change],
+      summary: `Reopened decision "${before.title}".`,
+      now,
+      revisionId,
+    }
+  );
+}
+
 /**
  * Updates a recommendation's status (`pending | accepted | dismissed`).
  * Accepting a recommendation never promotes it into confirmed client scope.

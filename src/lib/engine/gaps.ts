@@ -30,27 +30,122 @@ function decisionCoveredByExisting(
   });
 }
 
+const CONCRETE_DATE_OR_DURATION =
+  /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+\s+(?:business\s+)?(?:days?|weeks?|months?))\b/i;
+const DEADLINE_CUE =
+  /\b(?:deadline|launch(?:\s+date)?|due(?:\s+date)?|deliver(?:y|able)?\s+(?:date|by)|turnaround|complete(?:d|ion)?\s+by)\b/i;
+const VAGUE_DEADLINE = /\b(?:asap|as\s+soon\s+as\s+possible|soon|tbd|flexible)\b/i;
+
+const BUDGET_CUE = /\b(?:budget|cost|price\s+cap|fixed\s+price|quote\s+cap)\b/i;
+const MONEY_AMOUNT =
+  /(?:[\$£€₹]\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|eur|gbp|inr|rs\.?|dollars?|rupees?)\b)/i;
+const APPROX_MARKER =
+  /\b(?:around|approx(?:imately)?|roughly|about|maybe|est(?:imated)?\.?)\b|~/i;
+
+function itemText(item: ProjectState["items"][number]): string {
+  return `${item.title} ${item.description}`;
+}
+
+function isEstablishedConfirmedItem(
+  item: ProjectState["items"][number]
+): boolean {
+  return (
+    item.lifecycle === "active" &&
+    item.commitment === "confirmed" &&
+    item.specStatus === "actionable" &&
+    item.evidence.length > 0
+  );
+}
+
+function hasExplicitDeadlineInItems(project: ProjectState): boolean {
+  return project.items.some((item) => {
+    if (!isEstablishedConfirmedItem(item)) return false;
+    const text = itemText(item);
+    return (
+      DEADLINE_CUE.test(text) &&
+      CONCRETE_DATE_OR_DURATION.test(text) &&
+      !VAGUE_DEADLINE.test(text)
+    );
+  });
+}
+
+function hasExplicitBudgetInItems(project: ProjectState): boolean {
+  return project.items.some((item) => {
+    if (!isEstablishedConfirmedItem(item)) return false;
+    const text = itemText(item);
+    return (
+      BUDGET_CUE.test(text) &&
+      MONEY_AMOUNT.test(text) &&
+      !APPROX_MARKER.test(text)
+    );
+  });
+}
+
+function hasApproximateBudgetInItems(project: ProjectState): boolean {
+  return project.items.some((item) => {
+    if (
+      item.lifecycle !== "active" ||
+      item.commitment === "excluded" ||
+      item.evidence.length === 0
+    ) {
+      return false;
+    }
+    const text = itemText(item);
+    return (
+      BUDGET_CUE.test(text) &&
+      MONEY_AMOUNT.test(text) &&
+      APPROX_MARKER.test(text)
+    );
+  });
+}
+
 /**
  * Evaluates which domain-aware decision templates are applicable and not yet
- * covered by any existing decision (open, resolved, or deactivated).
+ * covered by any existing decision (open, resolved, or deactivated) or
+ * established confirmed requirement.
  */
 export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
   const context = projectContextText(project);
   const domain = inferProjectDomain(context);
   const templates = getTemplatesForDomain(domain);
+  const explicitDeadline = hasExplicitDeadlineInItems(project);
+  const explicitBudget = hasExplicitBudgetInItems(project);
+  const approxBudget = !explicitBudget && hasApproximateBudgetInItems(project);
 
-  return templates.filter((template) => {
-    if (template.contextRequired && !template.contextRequired.test(context)) {
-      return false;
-    }
-    if (template.excludedBy && template.excludedBy.test(context)) {
-      return false;
-    }
-    if (decisionCoveredByExisting(template, project.decisions)) {
-      return false;
-    }
-    return true;
-  });
+  return templates
+    .filter((template) => {
+      if (template.contextRequired && !template.contextRequired.test(context)) {
+        return false;
+      }
+      if (template.excludedBy && template.excludedBy.test(context)) {
+        return false;
+      }
+      if (decisionCoveredByExisting(template, project.decisions)) {
+        return false;
+      }
+      if (
+        (template.key === "general.deadline" ||
+          template.key === "video.turnaround") &&
+        explicitDeadline
+      ) {
+        return false;
+      }
+      if (template.key === "general.budget" && explicitBudget) {
+        return false;
+      }
+      return true;
+    })
+    .map((template) => {
+      if (template.key === "general.budget" && approxBudget) {
+        return {
+          ...template,
+          title: "Confirm approximate budget boundary",
+          question:
+            "An approximate budget was mentioned; confirm the exact budget cap and whether it includes taxes or third-party costs.",
+        };
+      }
+      return template;
+    });
 }
 
 /**

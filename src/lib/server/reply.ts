@@ -1,6 +1,7 @@
 import { groq } from '@/lib/ai/groq';
+import { proposeReply } from '@/lib/ai/propose';
 import { ReplyRequestSchema, ReplySuccessResponseSchema, type Source } from '@/lib/contracts';
-import { buildProposalFromReply, validateProjectState } from '@/lib/engine';
+import { validateProjectState } from '@/lib/engine';
 import { aiFailure, badOutput, fail, rateLimit, readJson, textProblem } from './guards';
 
 export async function handleReply(request: Request): Promise<Response> {
@@ -20,7 +21,7 @@ export async function handleReply(request: Request): Promise<Response> {
     if (!validateProjectState(project).ok) return fail('INVALID_INPUT', 'This project has broken data, so the reply was not read.');
     const replyDraft = await groq.reply({ project, reply });
     const source: Source = { id: crypto.randomUUID(), kind: 'reply', text: reply, createdAt: new Date().toISOString() };
-    const result = buildProposalFromReply({ project, source, replyDraft, proposalId: crypto.randomUUID() });
+    const result = proposeReply({ project, source, replyDraft, proposalId: crypto.randomUUID() });
     if (!result.ok) return badOutput();
     return Response.json(ReplySuccessResponseSchema.parse({ success: true, data: { proposal: result.value, warnings: result.warnings } }));
   } catch (error) {

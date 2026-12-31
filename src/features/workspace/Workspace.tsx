@@ -28,7 +28,7 @@ function Screens({ ready }: { ready: boolean }) {
   const { project, view } = w;
   return (
     <>
-      <header className="border-b border-[var(--line)] bg-[var(--surface)]">
+      <header className="topbar">
         <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-6 py-4">
           <button type="button" onClick={() => w.go('home')} className="flex min-h-11 cursor-pointer items-center gap-2 text-left">
             <Image src={mark} alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
@@ -73,7 +73,7 @@ function Screens({ ready }: { ready: boolean }) {
         </>
       )}
 
-      <footer className="mt-12 border-t border-[var(--line)] bg-[var(--surface)]">
+      <footer className="border-t border-[var(--line)] bg-[var(--surface)]">
         <p className="soft mx-auto max-w-[80rem] px-6 py-5 text-[13px]"><span className="display mr-2 text-base text-[var(--ink)]">BriefReady</span>A brief is a working draft, not proof that your client agrees</p>
       </footer>
     </>

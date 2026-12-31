@@ -3,7 +3,7 @@ import { Archivo, Reddit_Sans, Spline_Sans_Mono } from 'next/font/google';
 import '@/styles/globals.css';
 
 const body = Reddit_Sans({ subsets: ['latin'], variable: '--font-body' });
-const head = Archivo({ subsets: ['latin'], variable: '--font-head' });
+const head = Archivo({ subsets: ['latin'], variable: '--font-head', axes: ['wdth'] });
 const mono = Spline_Sans_Mono({ subsets: ['latin'], variable: '--font-num' });
 
 export const metadata: Metadata = {

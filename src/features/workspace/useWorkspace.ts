@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { AnalyseResponseSchema, ReplyResponseSchema, type ApiErrorResponse, type ChangeProposal, type EngineResult, type ProjectState } from '@/lib/contracts';
 import { applyProposal, buildProposalFromReply } from '@/lib/engine';
-import { download, load, parseProject, save } from '@/lib/storage';
+import { download, load, parseProject, save } from './persistence';
 import { EXAMPLE_ID, exampleReplyDraft, exampleReplySource, exampleState } from './example';
 
 export type View = 'home' | 'paste' | 'brief' | 'ask';

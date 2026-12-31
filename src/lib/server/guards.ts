@@ -1,6 +1,6 @@
 import { AiError } from '@/lib/ai/adapter';
 import type { ApiErrorCode, ApiErrorResponse } from '@/lib/contracts';
-import { MAX_INPUT } from '@/lib/engine';
+import { MAX_INPUT } from '@/lib/limits';
 
 const STATUS: Record<ApiErrorCode, number> = {
   INVALID_INPUT: 400,

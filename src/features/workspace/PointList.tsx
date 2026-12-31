@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Item, ProjectState } from '@/lib/contracts';
-import { confirmItem, removeItem, updateItemManually, updateRecommendationStatus } from '@/lib/engine';
+import { updateItemManually, updateRecommendationStatus } from '@/lib/engine';
 import { Tag, type Category } from '@/components/ui';
 import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, missingDecisions, suggestions } from './selectors';
 import type { Workspace } from './useWorkspace';
@@ -82,9 +82,8 @@ function Point({ project, item, category, delay, active, onPick, update }: {
           <Tag category={category} />
           <span className="ml-auto flex flex-wrap gap-1">
             {item.reviewStatus === 'pending' && <button type="button" className="btn btn-ink btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { reviewStatus: 'reviewed' } })); }}>{category === 'unclear' ? 'Keep as unclear' : 'Accept'}</button>}
-            {category === 'unclear' && item.evidence.length > 0 && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => confirmItem({ ...at, itemId: item.id })); }}>Mark confirmed</button>}
+            {category === 'unclear' && item.evidence.length > 0 && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { commitment: 'confirmed', reviewStatus: 'reviewed' } })); }}>Mark confirmed</button>}
             <button type="button" className="quiet" onClick={() => { setDraft(item.title); setEditing(!editing); }}>{editing ? 'Cancel' : 'Edit'}</button>
-            <button type="button" className="quiet" onClick={() => { if (window.confirm(`Remove “${item.title}” from the brief?`)) update((at) => removeItem({ ...at, itemId: item.id })); }}>Remove</button>
           </span>
         </div>
         {editing ? (

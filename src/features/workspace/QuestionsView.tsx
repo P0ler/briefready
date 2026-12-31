@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import type { Decision, ProjectState } from '@/lib/contracts';
-import { compileArtifacts, prioritizeDecisions, reopenDecision, resolveDecision } from '@/lib/engine';
+import { compileArtifacts, prioritizeDecisions, resolveDecision } from '@/lib/engine';
 import { CopyButton } from '@/components/ui';
 import { ReplyPanel } from './ReplyPanel';
 import type { Workspace } from './useWorkspace';
@@ -44,7 +44,6 @@ export function QuestionsView({ project, workspace }: { project: ProjectState; w
                     <p className="font-semibold">{d.answer?.text}</p>
                     <div className="flex items-center justify-between gap-2">
                       <span className="soft text-[13px]">{d.answer?.evidence.length ? 'From the client' : 'Your note, not confirmed'}</span>
-                      <button type="button" className="quiet" onClick={() => update((at) => reopenDecision({ ...at, decisionId: d.id }))}>Reopen</button>
                     </div>
                   </li>
                 ))}

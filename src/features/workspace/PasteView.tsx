@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { MAX_INPUT } from '@/lib/engine';
+import { MAX_INPUT } from '@/lib/limits';
 
 type Props = { busy: boolean; onAnalyse: (text: string) => void; onCancel: () => void; onExample: () => void };
 

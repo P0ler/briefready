@@ -18,14 +18,24 @@ export const exampleDraft: ExtractionDraft = {
   projectTitle: 'Restaurant website',
   items: [
     point('site', 'A website for the restaurant', 'confirmed', 'website for my restaurant'),
-    point('order', 'Customers can order food', 'confirmed', 'Customers should be able to order food'),
-    point('budget', 'Budget is INR 20,000', 'confirmed', 'Budget is INR 20,000', 'website.budget'),
+    point('order', 'Customers can order food', 'confirmed', 'Customers should be able to order food', 'dec_order'),
+    point('budget', 'Budget is INR 20,000', 'confirmed', 'Budget is INR 20,000'),
     point('modern', 'What "modern" should look like', 'tentative', 'modern'),
-    point('payments', 'No online payments for now', 'excluded', "We don't need online payments for now", 'website.checkout'),
+    point('payments', 'No online payments for now', 'excluded', "We don't need online payments for now"),
     point('booking', 'Table booking', 'confirmed', "Maybe we'll add table booking later"),
-    point('diwali', 'Launch before Diwali, exact date open', 'tentative', 'before Diwali', 'website.deadline'),
+    point('diwali', 'Launch before Diwali, exact date open', 'tentative', 'before Diwali', 'dec_date'),
   ],
-  decisions: [],
+  decisions: [
+    {
+      tempId: 'dec_order', title: 'Ordering method', question: 'How will customers place their orders?', linkedItemTempIds: ['order'],
+      evidenceQuotes: ['Customers should be able to order food'], origin: 'missing', impact: 'quote-blocking',
+      options: [{ tempId: 'wa', label: 'WhatsApp' }, { tempId: 'cart', label: 'Online cart' }, { tempId: 'phone', label: 'Phone call' }],
+    },
+    {
+      tempId: 'dec_date', title: 'Launch date', question: 'Which date do you need the website by?', linkedItemTempIds: ['diwali'],
+      evidenceQuotes: ['before Diwali'], origin: 'ambiguity', impact: 'effort-shaping', options: [],
+    },
+  ],
   dependencies: [],
   recommendations: [{ title: 'Make the site work well on phones', description: 'Many visitors will open it on a phone.', category: 'best-practice' }],
 };
@@ -47,16 +57,16 @@ export const exampleReplySource = (now: string): Source => ({ id: 'example-reply
 export function exampleReplyDraft(state: ProjectState): ReplyDraft {
   const budget = state.items.find((i) => i.lifecycle === 'active' && i.title.startsWith('Budget'));
   const order = state.decisions.find((d) => d.title === 'Ordering method');
-  const newBudget = { title: 'Budget can stretch to INR 25,000', commitment: 'confirmed' as const, evidenceQuotes: ['stretch the budget to INR 25,000'] };
+  const whatsapp = order?.options.find((o) => o.label === 'WhatsApp');
   return {
     summary: 'Orders on WhatsApp, a higher budget and a photo gallery',
-    newItems: [
-      point('whatsapp', 'Orders are taken on WhatsApp', 'confirmed', 'WhatsApp is enough for orders', order?.id),
-      point('gallery', 'A photo gallery', 'confirmed', 'add a photo gallery'),
-      ...(budget ? [] : [{ ...point('budget', '', 'confirmed', '', 'website.budget'), ...newBudget }]),
-    ],
-    itemUpdates: budget ? [{ targetItemId: budget.id, supersede: true, ...newBudget }] : [],
-    decisionResolutions: [],
+    newItems: [point('gallery', 'A photo gallery', 'confirmed', 'add a photo gallery')],
+    itemUpdates: budget
+      ? [{ targetItemId: budget.id, title: 'Budget can stretch to INR 25,000', evidenceQuotes: ['stretch the budget to INR 25,000'] }]
+      : [],
+    decisionResolutions: order
+      ? [{ targetDecisionId: order.id, selectedOptionId: whatsapp?.id ?? null, customAnswerText: null, evidenceQuotes: ['WhatsApp is enough for orders'] }]
+      : [],
     newDecisions: [],
     newRecommendations: [],
   };

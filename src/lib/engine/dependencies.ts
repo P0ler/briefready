@@ -1,0 +1,300 @@
+import type {
+  Decision,
+  Dependency,
+  EngineResult,
+  Item,
+  ProjectState,
+  StateChange,
+} from "@/lib/contracts";
+import { validateProjectState } from "./integrity";
+import { fail, ok } from "./shared";
+
+/**
+ * Detects cycles in the dependency graph using bounded 3-color DFS.
+ */
+export function hasDependencyCycle(
+  dependencies: readonly Dependency[]
+): boolean {
+  const adjacency = new Map<string, string[]>();
+  for (const dep of dependencies) {
+    const targets = dep.effects.map((effect) => effect.targetId);
+    const existing = adjacency.get(dep.triggerDecisionId);
+    if (existing) {
+      existing.push(...targets);
+    } else {
+      adjacency.set(dep.triggerDecisionId, targets);
+    }
+  }
+
+  const visited = new Set<string>();
+  const onStack = new Set<string>();
+
+  const dfs = (nodeId: string): boolean => {
+    if (onStack.has(nodeId)) return true;
+    if (visited.has(nodeId)) return false;
+    onStack.add(nodeId);
+    for (const next of adjacency.get(nodeId) ?? []) {
+      if (dfs(next)) return true;
+    }
+    onStack.delete(nodeId);
+    visited.add(nodeId);
+    return false;
+  };
+
+  for (const nodeId of adjacency.keys()) {
+    if (dfs(nodeId)) return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluates a dependency condition against canonical option IDs.
+ * Unanswered or unresolved trigger decisions never satisfy `equals` OR
+ * `not-equals` conditions.
+ */
+export function isConditionSatisfied(
+  dependency: Dependency,
+  decisions: readonly Decision[]
+): boolean {
+  const trigger = decisions.find((d) => d.id === dependency.triggerDecisionId);
+  if (!trigger || trigger.status !== "resolved" || trigger.answer === null) {
+    return false;
+  }
+  if (trigger.answer.optionId === null) {
+    return false;
+  }
+  const matches = trigger.answer.optionId === dependency.condition.optionId;
+  return dependency.condition.operator === "equals" ? matches : !matches;
+}
+
+function validateDependencyGraph(
+  state: ProjectState
+): EngineResult<true> {
+  const decisionMap = new Map(state.decisions.map((d) => [d.id, d]));
+  const itemIds = new Set(state.items.map((i) => i.id));
+
+  for (const dep of state.dependencies) {
+    const trigger = decisionMap.get(dep.triggerDecisionId);
+    if (!trigger) {
+      return fail(
+        "INVALID_REFERENCE",
+        `Dependency "${dep.id}" references unknown trigger decision "${dep.triggerDecisionId}".`
+      );
+    }
+    if (!trigger.options.some((opt) => opt.id === dep.condition.optionId)) {
+      return fail(
+        "INVALID_REFERENCE",
+        `Dependency "${dep.id}" references unknown option "${dep.condition.optionId}".`
+      );
+    }
+    for (const effect of dep.effects) {
+      const exists =
+        effect.targetType === "item"
+          ? itemIds.has(effect.targetId)
+          : decisionMap.has(effect.targetId);
+      if (!exists) {
+        return fail(
+          "INVALID_REFERENCE",
+          `Dependency "${dep.id}" effect references unknown ${effect.targetType} "${effect.targetId}".`
+        );
+      }
+    }
+  }
+
+  if (hasDependencyCycle(state.dependencies)) {
+    return fail(
+      "DEPENDENCY_CYCLE",
+      "Dependency graph contains a cycle and cannot be evaluated safely."
+    );
+  }
+
+  return ok(true);
+}
+
+/**
+ * Propagates conditional dependency rules deterministically with bounded
+ * fixed-point iteration.
+ *
+ * Rules:
+ * - Any target referenced by an `activate` effect starts off until activated.
+ * - Conflicting effects resolve conservatively: `deactivate` wins over `activate`.
+ * - Superseded items are never reactivated.
+ * - Activating an item never promotes its `commitment` to `confirmed`.
+ * - When `previousState` is supplied, newly satisfied `reopen` rules reset
+ *   targeted resolved decisions to `open` (`answer: null`) and re-settle.
+ * - Returns traceable `StateChange` records for every dependency-driven change.
+ */
+export function propagateDependenciesInternal(
+  state: ProjectState,
+  previousState?: ProjectState
+): EngineResult<{ state: ProjectState; changes: StateChange[]; warnings: string[] }> {
+  const graphCheck = validateDependencyGraph(state);
+  if (!graphCheck.ok) return graphCheck;
+
+  const warnings: string[] = [];
+  const allEffects = state.dependencies.flatMap((d) => d.effects);
+  const governedTargets = new Set(
+    allEffects
+      .filter((e) => e.action === "activate" || e.action === "deactivate")
+      .map((e) => e.targetId)
+  );
+  const startsOff = new Set(
+    allEffects.filter((e) => e.action === "activate").map((e) => e.targetId)
+  );
+
+  let decisions: Decision[] = state.decisions.map((d) => ({ ...d }));
+  let offTargets = new Set<string>();
+  const maxPasses = state.decisions.length + 2;
+
+  const settle = () => {
+    for (let pass = 0; pass < maxPasses; pass++) {
+      const firedEffects = state.dependencies
+        .filter((d) => isConditionSatisfied(d, decisions))
+        .flatMap((d) => d.effects);
+
+      const activated = new Set(
+        firedEffects.filter((e) => e.action === "activate").map((e) => e.targetId)
+      );
+      const deactivated = new Set(
+        firedEffects.filter((e) => e.action === "deactivate").map((e) => e.targetId)
+      );
+
+      for (const targetId of activated) {
+        if (deactivated.has(targetId)) {
+          warnings.push(
+            `Conflicting dependency effects on "${targetId}": deactivate took precedence over activate.`
+          );
+        }
+      }
+
+      const nextOff = new Set<string>();
+      for (const targetId of startsOff) {
+        if (!activated.has(targetId)) {
+          nextOff.add(targetId);
+        }
+      }
+      for (const targetId of deactivated) {
+        nextOff.add(targetId);
+      }
+      offTargets = nextOff;
+
+      let moved = false;
+      decisions = decisions.map((decision) => {
+        if (!governedTargets.has(decision.id)) return decision;
+        const nextStatus: Decision["status"] = offTargets.has(decision.id)
+          ? "deactivated"
+          : decision.status === "deactivated"
+            ? decision.answer !== null
+              ? "resolved"
+              : "open"
+            : decision.status;
+        if (nextStatus === decision.status) return decision;
+        moved = true;
+        return { ...decision, status: nextStatus };
+      });
+
+      if (!moved) break;
+    }
+  };
+
+  settle();
+
+  if (previousState) {
+    const newlySatisfied = state.dependencies.filter(
+      (dep) =>
+        isConditionSatisfied(dep, decisions) &&
+        !isConditionSatisfied(dep, previousState.decisions)
+    );
+    const toReopen = new Set(
+      newlySatisfied
+        .flatMap((d) => d.effects)
+        .filter((e) => e.action === "reopen")
+        .map((e) => e.targetId)
+    );
+
+    if (toReopen.size > 0) {
+      decisions = decisions.map((decision) => {
+        if (toReopen.has(decision.id) && decision.status === "resolved") {
+          return { ...decision, status: "open" as const, answer: null };
+        }
+        return decision;
+      });
+      // Re-settle because reopened decisions stop triggering downstream rules.
+      settle();
+    }
+  }
+
+  const items: Item[] = state.items.map((item) => {
+    if (item.lifecycle === "superseded") return item;
+    if (!governedTargets.has(item.id)) return item;
+    const nextLifecycle: Item["lifecycle"] = offTargets.has(item.id)
+      ? "inactive"
+      : "active";
+    if (nextLifecycle === item.lifecycle) return item;
+    return { ...item, lifecycle: nextLifecycle };
+  });
+
+  // Collect traceable dependency-driven StateChange records.
+  const changes: StateChange[] = [];
+  for (let i = 0; i < state.items.length; i++) {
+    const before = state.items[i]!;
+    const after = items[i]!;
+    if (before.lifecycle !== after.lifecycle) {
+      changes.push({
+        type: "update_item",
+        itemId: before.id,
+        previous: { lifecycle: before.lifecycle },
+        next: { lifecycle: after.lifecycle },
+      });
+    }
+  }
+
+  for (let i = 0; i < state.decisions.length; i++) {
+    const before = state.decisions[i]!;
+    const after = decisions[i]!;
+    if (before.status !== after.status || before.answer !== after.answer) {
+      if (after.status === "open" && before.status === "resolved") {
+        changes.push({
+          type: "reopen_decision",
+          decisionId: before.id,
+          previousStatus: before.status,
+          previousAnswer: before.answer,
+          nextStatus: "open",
+        });
+      } else {
+        changes.push({
+          type: "update_decision",
+          decisionId: before.id,
+          previous: { status: before.status },
+          next: { status: after.status },
+        });
+      }
+    }
+  }
+
+  return ok({
+    state: { ...state, items, decisions },
+    changes,
+    warnings: [...new Set(warnings)],
+  });
+}
+
+/**
+ * Public DecisionGraph propagation API.
+ * Validates the input state, evaluates dependencies non-mutatingly, and
+ * returns the updated validated state.
+ */
+export function propagateDependencies(
+  project: ProjectState
+): EngineResult<ProjectState> {
+  const validated = validateProjectState(project);
+  if (!validated.ok) return validated;
+
+  const propagated = propagateDependenciesInternal(validated.value);
+  if (!propagated.ok) return propagated;
+
+  return ok(propagated.value.state, [
+    ...validated.warnings,
+    ...propagated.value.warnings,
+  ]);
+}

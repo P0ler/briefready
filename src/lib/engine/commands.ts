@@ -1,130 +1,279 @@
-import type { Decision, EngineResult, Item, ManualItemUpdateInput, ProjectState, ResolveDecisionInput, StateChange, UpdateRecommendationStatusInput } from '@/lib/contracts';
-import { commit } from './propagate';
-import { answerFrom, clip, decisionChanges, fail, hedged, isValidEvidence, mergeEvidence, ok, release, syncLinks } from './shared';
+import {
+  DecisionAnswerSchema,
+  type Decision,
+  type EngineResult,
+  type Item,
+  type ManualItemUpdateInput,
+  type ProjectState,
+  type ResolveDecisionInput,
+  type StateChange,
+  type UpdateRecommendationStatusInput,
+} from "@/lib/contracts";
+import { validateProjectState } from "./integrity";
+import {
+  canBeClientConfirmed,
+  fail,
+  hasExactEvidenceSpan,
+  ok,
+  resolveEditedProvenance,
+} from "./shared";
+import { commitTransaction } from "./transaction";
 
-// Every manual change goes through one of these. Each makes one revision, or returns the same project if nothing changes.
+/**
+ * Resolves or updates a decision answer (predefined option or custom text),
+ * runs DecisionGraph reevaluation, and commits a traceable revision.
+ */
+export function resolveDecision({
+  project,
+  decisionId,
+  answer,
+  now,
+  revisionId,
+}: ResolveDecisionInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
 
-export type ItemCommandInput = { project: ProjectState; itemId: string; now: string; revisionId: string };
-export type DecisionCommandInput = { project: ProjectState; decisionId: string; now: string; revisionId: string };
-
-function findLive(project: ProjectState, id: string): EngineResult<Item> {
-  const item = project.items.find((i) => i.id === id);
-  if (!item) return fail('NOT_FOUND', 'This point does not exist.');
-  return item.lifecycle === 'superseded' ? fail('INVALID_TRANSITION', 'This point was already removed or replaced.') : ok(item);
-}
-
-/** Resolves the open flags on a point, with the history entries for it. */
-function resolveFlags(project: ProjectState, itemId: string) {
-  const open = project.reviewFlags.filter((f) => f.itemId === itemId && f.status === 'open');
-  return {
-    reviewFlags: open.length ? project.reviewFlags.map((f) => (open.includes(f) ? { ...f, status: 'resolved' as const } : f)) : project.reviewFlags,
-    changes: open.map((f): StateChange => ({ type: 'resolve_review_flag', flagId: f.id, previousStatus: 'open', nextStatus: 'resolved' })),
-  };
-}
-
-export function updateItemManually({ project, itemId, patch, now, revisionId }: ManualItemUpdateInput): EngineResult<ProjectState> {
-  const found = findLive(project, itemId);
-  if (!found.ok) return found;
-  const before = found.value;
-  const title = patch.title === undefined ? before.title : clip(patch.title);
-  if (!title) return fail('INVALID_SCHEMA', 'A point needs a title.');
-  const commitment = patch.commitment ?? before.commitment;
-  const recommitted = commitment !== before.commitment;
-  const firm = commitment !== 'tentative';
-  // No matching quote, no Confirmed.
-  if (recommitted && firm && !(before.evidence.length && before.evidence.every((e) => isValidEvidence(e, project.sources)))) {
-    return fail('EVIDENCE_NOT_FOUND', 'Only a point with a client quote can be confirmed.');
+  const parsedAnswer = DecisionAnswerSchema.safeParse(answer);
+  if (!parsedAnswer.success) {
+    return fail("INVALID_SCHEMA", "Decision answer failed schema validation.", {
+      issues: parsedAnswer.error.issues,
+    });
   }
+
+  const state = validProject.value;
+  const decision = state.decisions.find((d) => d.id === decisionId);
+  if (!decision) {
+    return fail("NOT_FOUND", `Decision "${decisionId}" not found.`);
+  }
+  if (decision.status === "deactivated") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Deactivated decision "${decisionId}" cannot be resolved directly.`
+    );
+  }
+
+  const nextAnswer = parsedAnswer.data;
+  if (
+    nextAnswer.optionId !== null &&
+    !decision.options.some((opt) => opt.id === nextAnswer.optionId)
+  ) {
+    return fail(
+      "INVALID_REFERENCE",
+      `Option "${nextAnswer.optionId}" does not exist on decision "${decisionId}".`
+    );
+  }
+
+  const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
+  for (const ev of nextAnswer.evidence) {
+    const source = sourceMap.get(ev.sourceId);
+    if (!source || !hasExactEvidenceSpan(source, ev)) {
+      return fail(
+        "EVIDENCE_NOT_FOUND",
+        `Decision "${decisionId}" answer contains invalid evidence span.`
+      );
+    }
+  }
+
+  const decisions: Decision[] = state.decisions.map((d) =>
+    d.id === decisionId
+      ? { ...d, status: "resolved" as const, answer: nextAnswer }
+      : d
+  );
+
+  const change: StateChange = {
+    type: "resolve_decision",
+    decisionId,
+    previousStatus: decision.status,
+    previousAnswer: decision.answer,
+    nextStatus: "resolved",
+    nextAnswer,
+  };
+
+  return commitTransaction(
+    state,
+    { decisions },
+    {
+      changes: [change],
+      summary: `Resolved decision "${decision.title}".`,
+      now,
+      revisionId,
+    }
+  );
+}
+
+/**
+ * Controlled manual review and editing for items.
+ *
+ * - Editing `title` or `description` flips provenance to `"builder-edited"`.
+ * - Human review (`reviewStatus: "reviewed"`) alone never establishes client
+ *   agreement; confirming scope still requires valid supporting evidence.
+ * - Reviewing an item resolves open ReviewFlags referencing that item.
+ */
+export function updateItemManually({
+  project,
+  itemId,
+  patch,
+  now,
+  revisionId,
+}: ManualItemUpdateInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  const state = validProject.value;
+  const before = state.items.find((i) => i.id === itemId);
+  if (!before) {
+    return fail("NOT_FOUND", `Item "${itemId}" not found.`);
+  }
+  if (before.lifecycle === "superseded") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Superseded item "${itemId}" cannot be edited.`
+    );
+  }
+
+  if (patch.title !== undefined && patch.title.trim().length === 0) {
+    return fail("INVALID_SCHEMA", "Item title must not be empty.");
+  }
+
+  const provenance = resolveEditedProvenance(before, {
+    title: patch.title,
+    description: patch.description,
+  });
+
+  const nextCommitment = patch.commitment ?? before.commitment;
+  const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
+
+  if (
+    nextCommitment === "confirmed" &&
+    !canBeClientConfirmed(before, sourceMap)
+  ) {
+    return fail(
+      "EVIDENCE_NOT_FOUND",
+      `Item "${itemId}" cannot be marked confirmed without valid client evidence.`
+    );
+  }
+
   const after: Item = {
     ...before,
-    title,
-    provenance: title === before.title ? before.provenance : 'builder-edited',
+    title: patch.title ?? before.title,
     description: patch.description ?? before.description,
-    commitment,
+    provenance,
+    commitment: nextCommitment,
     specStatus: patch.specStatus ?? before.specStatus,
-    // Choosing "confirmed" on purpose is a review.
-    reviewStatus: recommitted && firm ? 'reviewed' : (patch.reviewStatus ?? before.reviewStatus),
+    reviewStatus: patch.reviewStatus ?? before.reviewStatus,
   };
-  const items = project.items.map((i) => (i.id === itemId ? after : i));
-  let { decisions } = project;
-  if (recommitted && before.commitment !== 'tentative') decisions = release(decisions, before, project.items, false);
-  if (recommitted && firm) {
-    decisions = decisions.map((d): Decision => (d.status === 'open' && d.linkedItemIds.includes(itemId) ? { ...d, status: 'resolved', answer: answerFrom(d, after) } : d));
+
+  const trackedKeys = [
+    "title",
+    "description",
+    "provenance",
+    "commitment",
+    "specStatus",
+    "reviewStatus",
+  ] as const;
+
+  const changedKeys = trackedKeys.filter((k) => before[k] !== after[k]);
+
+  const changes: StateChange[] = [];
+  if (changedKeys.length > 0) {
+    const previousPatch: Record<string, unknown> = {};
+    const nextPatch: Record<string, unknown> = {};
+    for (const key of changedKeys) {
+      previousPatch[key] = before[key];
+      nextPatch[key] = after[key];
+    }
+    changes.push({
+      type: "update_item",
+      itemId,
+      previous: previousPatch,
+      next: nextPatch,
+    });
   }
-  const flags = after.reviewStatus === 'reviewed' ? resolveFlags(project, itemId) : { reviewFlags: project.reviewFlags, changes: [] };
-  const keys = (['title', 'provenance', 'description', 'commitment', 'specStatus', 'reviewStatus'] as const).filter((k) => before[k] !== after[k]);
-  if (!keys.length && !flags.changes.length) return ok(project);
-  const pick = (item: Item) => Object.fromEntries(keys.map((k) => [k, item[k]]));
-  return commit(project, { items, decisions, reviewFlags: flags.reviewFlags }, {
-    changes: [...(keys.length ? [{ type: 'update_item' as const, itemId, previous: pick(before), next: pick(after) }] : []), ...flags.changes, ...decisionChanges(project.decisions, decisions)],
-    summary: recommitted ? `Marked a point ${commitment}` : title !== before.title ? 'Edited wording' : keys.includes('reviewStatus') ? 'Reviewed a point' : 'Updated a point',
-    now, revisionId,
-  });
-}
 
-/** A tentative point can be marked confirmed only when the client's own words are behind it. */
-export function confirmItem({ project, itemId, now, revisionId }: ItemCommandInput): EngineResult<ProjectState> {
-  const found = findLive(project, itemId);
-  if (!found.ok) return found;
-  if (found.value.commitment !== 'tentative') return fail('INVALID_TRANSITION', 'Only a tentative point can be confirmed.');
-  return updateItemManually({ project, itemId, patch: { commitment: 'confirmed' }, now, revisionId });
-}
+  let reviewFlags = state.reviewFlags;
+  if (after.reviewStatus === "reviewed") {
+    const openFlags = state.reviewFlags.filter(
+      (f) => f.itemId === itemId && f.status === "open"
+    );
+    if (openFlags.length > 0) {
+      const openIds = new Set(openFlags.map((f) => f.id));
+      reviewFlags = state.reviewFlags.map((f) =>
+        openIds.has(f.id) ? { ...f, status: "resolved" as const } : f
+      );
+      for (const flag of openFlags) {
+        changes.push({
+          type: "resolve_review_flag",
+          flagId: flag.id,
+          previousStatus: "open",
+          nextStatus: "resolved",
+        });
+      }
+    }
+  }
 
-/** The point is kept as superseded. Questions that rested on it open again. */
-export function removeItem({ project, itemId, now, revisionId }: ItemCommandInput): EngineResult<ProjectState> {
-  const found = findLive(project, itemId);
-  if (!found.ok) return found;
-  const item = found.value;
-  const released = release(project.decisions, item, project.items, true);
-  const ruled = new Set(project.dependencies.flatMap((d) => [d.triggerDecisionId, ...d.effects.map((e) => e.targetId)]));
-  // A question raised only to confirm this point goes with it.
-  const kept = released.filter((d) => !(item.linkedDecisionIds.includes(d.id) && d.id.startsWith('confirm_') && !d.linkedItemIds.length && !ruled.has(d.id)));
-  const { items, decisions } = syncLinks(
-    project.items.map((i): Item => (i.id === itemId ? { ...i, lifecycle: 'superseded', reviewStatus: 'reviewed', linkedDecisionIds: [] } : i)),
-    kept,
+  if (changes.length === 0) {
+    return ok(state);
+  }
+
+  const items = state.items.map((i) => (i.id === itemId ? after : i));
+  return commitTransaction(
+    state,
+    { items, reviewFlags },
+    {
+      changes,
+      summary:
+        changedKeys.includes("reviewStatus") && after.reviewStatus === "reviewed"
+          ? `Reviewed item "${after.title}".`
+          : `Updated item "${after.title}".`,
+      now,
+      revisionId,
+    }
   );
-  const flags = resolveFlags(project, itemId);
-  return commit(project, { items, decisions, reviewFlags: flags.reviewFlags }, {
-    changes: [
-      { type: 'supersede_item', itemId, supersededByItemId: null, previousLifecycle: item.lifecycle, nextLifecycle: 'superseded' },
-      ...flags.changes,
-      ...decisionChanges(project.decisions, decisions),
-    ],
-    summary: 'Removed a point', now, revisionId,
-  });
 }
 
-function changeDecision(project: ProjectState, after: Decision, summary: string, now: string, revisionId: string) {
-  const decisions = project.decisions.map((d) => (d.id === after.id ? after : d));
-  return commit(project, { decisions }, { changes: decisionChanges(project.decisions, decisions), summary, now, revisionId });
-}
+/**
+ * Updates a recommendation's status (`pending | accepted | dismissed`).
+ * Accepting a recommendation never promotes it into confirmed client scope.
+ */
+export function updateRecommendationStatus({
+  project,
+  recommendationId,
+  status,
+  now,
+  revisionId,
+}: UpdateRecommendationStatusInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
 
-/** With no evidence the answer is the builder's own note. It is never treated as the client's confirmation. */
-export function resolveDecision({ project, decisionId, answer, now, revisionId }: ResolveDecisionInput): EngineResult<ProjectState> {
-  const before = project.decisions.find((d) => d.id === decisionId);
-  if (!before) return fail('NOT_FOUND', 'This question does not exist.');
-  if (before.status === 'deactivated') return fail('INVALID_TRANSITION', 'This question does not apply right now.');
-  if (answer.optionId && !before.options.some((o) => o.id === answer.optionId)) return fail('INVALID_REFERENCE', 'This is not one of the options.');
-  const text = clip(answer.text);
-  if (!text) return fail('INVALID_SCHEMA', 'An answer needs some text.');
-  if (!answer.evidence.every((e) => isValidEvidence(e, project.sources))) return fail('EVIDENCE_NOT_FOUND', 'A quote does not match the client messages.');
-  if (hedged(answer.evidence, project.sources)) return fail('INVALID_TRANSITION', 'Hedged wording cannot be agreed yet.');
-  const after: Decision = { ...before, status: 'resolved', answer: { ...answer, text }, evidence: mergeEvidence(before.evidence, answer.evidence) };
-  return changeDecision(project, after, 'Answered a question', now, revisionId);
-}
+  const state = validProject.value;
+  const before = state.recommendations.find((r) => r.id === recommendationId);
+  if (!before) {
+    return fail("NOT_FOUND", `Recommendation "${recommendationId}" not found.`);
+  }
 
-export function reopenDecision({ project, decisionId, now, revisionId }: DecisionCommandInput): EngineResult<ProjectState> {
-  const before = project.decisions.find((d) => d.id === decisionId);
-  if (!before) return fail('NOT_FOUND', 'This question does not exist.');
-  if (before.status !== 'resolved') return fail('INVALID_TRANSITION', 'Only an answered question can be reopened.');
-  return changeDecision(project, { ...before, status: 'open', answer: null }, 'Reopened a question', now, revisionId);
-}
+  if (before.status === status) {
+    return ok(state);
+  }
 
-export function updateRecommendationStatus({ project, recommendationId, status, now, revisionId }: UpdateRecommendationStatusInput): EngineResult<ProjectState> {
-  const before = project.recommendations.find((r) => r.id === recommendationId);
-  if (!before) return fail('NOT_FOUND', 'This suggestion does not exist.');
-  if (before.status === status) return ok(project);
-  const recommendations = project.recommendations.map((r) => (r.id === recommendationId ? { ...r, status } : r));
-  const change: StateChange = { type: 'update_recommendation', recommendationId, previous: { status: before.status }, next: { status } };
-  return commit(project, { recommendations }, { changes: [change], summary: `Suggestion ${status}`, now, revisionId });
+  const recommendations = state.recommendations.map((r) =>
+    r.id === recommendationId ? { ...r, status } : r
+  );
+
+  const change: StateChange = {
+    type: "update_recommendation",
+    recommendationId,
+    previous: { status: before.status },
+    next: { status },
+  };
+
+  return commitTransaction(
+    state,
+    { recommendations },
+    {
+      changes: [change],
+      summary: `Marked recommendation "${before.title}" as ${status}.`,
+      now,
+      revisionId,
+    }
+  );
 }

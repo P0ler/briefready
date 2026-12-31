@@ -1,93 +1,250 @@
-import { describe, expect, it } from 'vitest';
-import type { ChangeProposal, ProjectState, ReplyDraft } from '@/lib/contracts';
-import { applyProposal, buildProposalFromReply, compileArtifacts, validateProjectState } from '@/lib/engine';
-import { RESTAURANT_CHANGE_PROPOSAL, RESTAURANT_PROJECT_STATE } from '../fixtures';
-import { NOW, freeze, item, question, reply, replySource, sample, unwrap } from '../fixtures/builders';
+import { describe, expect, it } from "vitest";
+import type { ChangeProposal, ReplyDraft, Source } from "@/lib/contracts";
+import {
+  applyProposal,
+  buildProposalFromReply,
+  compileArtifacts,
+  validateProposal,
+} from "@/lib/engine";
+import {
+  RESTAURANT_CHANGE_PROPOSAL,
+  RESTAURANT_PROJECT_STATE,
+  RESTAURANT_REPLY_SOURCE,
+  SYNTHETIC_REPLY_AT,
+} from "../fixtures";
 
-const project = sample();
-const propose = (text: string, over: Partial<ReplyDraft>, on = project) =>
-  freeze(unwrap(buildProposalFromReply({ project: on, source: replySource(text), replyDraft: reply(over), proposalId: 'prop' })));
-const run = (proposal: ChangeProposal, on = project) => applyProposal({ project: on, proposal, now: NOW, revisionId: 'v2' });
-const code = (proposal: ChangeProposal, on = project) => {
-  const r = run(proposal, on);
-  return r.ok ? 'ok' : r.error.code;
-};
-const dec = (s: ProjectState, id: string) => s.decisions.find((d) => d.id === id)!;
-const types = (p: ChangeProposal) => p.changes.map((c) => c.type);
+describe("ClarifyLoop proposal construction, validation, and atomic application", () => {
+  it("builds a valid proposal from a ReplyDraft and applies it atomically without mutating input", () => {
+    const snapshot = structuredClone(RESTAURANT_PROJECT_STATE);
+    const replyDraft: ReplyDraft = {
+      summary: "Client chose WhatsApp ordering and added Instagram gallery.",
+      newItems: [
+        {
+          tempId: "ig_gallery",
+          title: "Instagram gallery section",
+          description: "Photo gallery from Instagram.",
+          commitment: "confirmed",
+          specStatus: "under-specified",
+          evidenceQuotes: ["add an Instagram gallery section"],
+          linkedDecisionTempIds: [],
+        },
+      ],
+      itemUpdates: [],
+      decisionResolutions: [
+        {
+          targetDecisionId: "dec_ordering_method",
+          selectedOptionId: "opt_whatsapp",
+          customAnswerText: "WhatsApp ordering selected; no online payment.",
+          evidenceQuotes: [
+            "Let's go with WhatsApp ordering for now, no online payment",
+          ],
+        },
+      ],
+      newDecisions: [],
+      newRecommendations: [
+        {
+          title: "Add lazy loading for gallery photos",
+          description: "Improves page load speed on mobile networks.",
+          category: "best-practice",
+        },
+      ],
+    };
 
-const budget25 = { targetItemId: 'budget', title: 'Budget is INR 25,000', evidenceQuotes: ['Budget is now 25,000'] };
-const full = propose('Budget is now 25,000. Orders on WhatsApp. Yes to a gallery.', {
-  itemUpdates: [budget25],
-  newItems: [item('wa', 'Orders on WhatsApp', { linkedDecisionTempIds: ['website.order_method'] }), item('gallery', 'a gallery', { linkedDecisionTempIds: ['g'] })],
-  newDecisions: [question('g')],
-  newRecommendations: [{ title: 'Backups', description: 'Keep a copy', category: 'best-practice' }],
-});
-
-describe('reading a reply', () => {
-  it('proposes typed changes', () => {
-    expect(types(full)).toEqual(['add_item', 'add_item', 'add_item', 'supersede_item', 'resolve_decision', 'resolve_decision', 'add_decision', 'add_recommendation']);
-  });
-  it('sets aside unquoted claims and keeps hedged ones tentative', () => {
-    const p = propose('Maybe WhatsApp orders.', {
-      newItems: [item('app', 'an app'), item('wa', 'WhatsApp orders')],
-      decisionResolutions: [{ targetDecisionId: 'website.order_method', selectedOptionId: 'whatsapp', customAnswerText: null, evidenceQuotes: ['WhatsApp orders'] }],
+    const built = buildProposalFromReply({
+      project: RESTAURANT_PROJECT_STATE,
+      source: RESTAURANT_REPLY_SOURCE,
+      replyDraft,
+      proposalId: "prop_build_1",
     });
-    expect(types(p)).toEqual(['add_item', 'add_decision']);
-    expect(p.reviewFlags).toHaveLength(3);
-    expect(p.changes[0]).toMatchObject({ item: { commitment: 'tentative' } });
-  });
-  it('leaves two different answers open', () => {
-    const link = { linkedDecisionTempIds: ['website.order_method'] };
-    expect(types(propose('Orders on WhatsApp. Orders by phone call.', { newItems: [item('a', 'Orders on WhatsApp', link), item('b', 'Orders by phone call', link)] }))).toEqual(['add_item', 'add_item']);
-  });
-});
 
-describe('applying a reply', () => {
-  it('applies the team fixture', () => {
-    const next = unwrap(run(RESTAURANT_CHANGE_PROPOSAL, RESTAURANT_PROJECT_STATE));
-    expect(dec(next, 'dec_ordering_method').answer?.optionId).toBe('opt_whatsapp');
-    expect(next.items.find((i) => i.id === 'item_ordering_gateway')!.lifecycle).toBe('inactive');
-    expect(unwrap(compileArtifacts(next)).checklist.map((c) => c.itemId)).toEqual(['item_instagram_gallery']);
-    expect(unwrap(compileArtifacts(next)).brief).toContain('WhatsApp ordering selected');
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.value.projectId).toBe(RESTAURANT_PROJECT_STATE.id);
+    expect(built.value.baseVersion).toBe(RESTAURANT_PROJECT_STATE.version);
+    expect(RESTAURANT_PROJECT_STATE).toEqual(snapshot);
+
+    const applied = applyProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: built.value,
+      now: SYNTHETIC_REPLY_AT,
+      revisionId: "rev_apply_1",
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    expect(applied.value.version).toBe(RESTAURANT_PROJECT_STATE.version + 1);
+    expect(applied.value.sources).toHaveLength(2);
+    expect(
+      applied.value.decisions.find((d) => d.id === "dec_ordering_method")?.status
+    ).toBe("resolved");
+    expect(
+      applied.value.items.some((i) => i.title === "Instagram gallery section")
+    ).toBe(true);
+    // Recommendation stays isolated from items
+    expect(
+      applied.value.items.some((i) => i.title.includes("lazy loading"))
+    ).toBe(false);
+    expect(
+      applied.value.recommendations.some((r) =>
+        r.title.includes("lazy loading")
+      )
+    ).toBe(true);
+    // Original state unchanged
+    expect(RESTAURANT_PROJECT_STATE).toEqual(snapshot);
   });
-  it('replaces points, moves links, runs the rules and survives a reload', () => {
-    const next = unwrap(run(full));
-    expect(next.items.find((i) => i.id === 'budget')!.lifecycle).toBe('superseded');
-    expect(dec(next, 'website.budget')).toMatchObject({ status: 'resolved', linkedItemIds: ['budget_2'], answer: { text: 'Budget is INR 25,000' } });
-    expect(dec(next, 'website.cart').status).toBe('deactivated');
-    expect(dec(next, 'g').linkedItemIds).toEqual(['gallery']);
-    expect(next.items.filter((i) => i.evidence[0]!.sourceId === 'r1').every((i) => i.reviewStatus === 'reviewed')).toBe(true);
-    expect([next.version, next.sources.length]).toEqual([2, 2]);
-    expect(unwrap(validateProjectState(next))).toEqual(next);
+
+  it("supports withdrawal (supersede) and keeps historical sources intact", () => {
+    const replyText = "Please drop the table booking form for now.";
+    const replySource: Source = {
+      id: "src_reply_drop",
+      kind: "reply",
+      text: replyText,
+      createdAt: SYNTHETIC_REPLY_AT,
+    };
+    const replyDraft: ReplyDraft = {
+      summary: "Drop table booking form.",
+      newItems: [],
+      itemUpdates: [
+        {
+          targetItemId: "item_booking",
+          supersede: true,
+          evidenceQuotes: ["drop the table booking form"],
+        },
+      ],
+      decisionResolutions: [],
+      newDecisions: [],
+      newRecommendations: [],
+    };
+
+    const built = buildProposalFromReply({
+      project: RESTAURANT_PROJECT_STATE,
+      source: replySource,
+      replyDraft,
+      proposalId: "prop_drop",
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    const applied = applyProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: built.value,
+      now: SYNTHETIC_REPLY_AT,
+      revisionId: "rev_drop",
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    const booking = applied.value.items.find((i) => i.id === "item_booking");
+    expect(booking?.lifecycle).toBe("superseded");
+    expect(booking?.evidence.length).toBeGreaterThan(0);
+
+    const artifacts = compileArtifacts(applied.value);
+    expect(artifacts.ok).toBe(true);
+    if (!artifacts.ok) return;
+    expect(
+      artifacts.value.checklist.some((c) => c.itemId === "item_booking")
+    ).toBe(false);
   });
-  it('keeps a point when its replacement was unticked', () => {
-    const next = unwrap(run({ ...full, changes: full.changes.filter((c) => !(c.type === 'add_item' && c.item.id === 'budget_2') && c.type !== 'resolve_decision') }));
-    expect(next.items.find((i) => i.id === 'budget')!.lifecycle).toBe('active');
-    expect(dec(next, 'website.budget').answer?.text).toBe('Budget is INR 20,000');
-    const none = unwrap(run({ ...full, changes: full.changes.filter((c) => c.type === 'supersede_item') }));
-    expect(none).toBe(project);
+
+  it("keeps uncertain replies unresolved with review flags", () => {
+    const replySource: Source = {
+      id: "src_reply_unsure",
+      kind: "reply",
+      text: "Maybe we will do WhatsApp ordering, not sure yet.",
+      createdAt: SYNTHETIC_REPLY_AT,
+    };
+    const built = buildProposalFromReply({
+      project: RESTAURANT_PROJECT_STATE,
+      source: replySource,
+      replyDraft: {
+        summary: "Uncertain ordering preference",
+        newItems: [],
+        itemUpdates: [],
+        decisionResolutions: [
+          {
+            targetDecisionId: "dec_ordering_method",
+            selectedOptionId: "opt_whatsapp",
+            customAnswerText: null,
+            evidenceQuotes: ["Maybe we will do WhatsApp ordering, not sure yet"],
+          },
+        ],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+      proposalId: "prop_unsure",
+    });
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.value.changes).toHaveLength(0);
+    expect(built.value.reviewFlags.length).toBeGreaterThan(0);
   });
-  it('reopens the question when a point is dropped or becomes unsure', () => {
-    for (const p of [
-      propose('Forget the budget.', { itemUpdates: [{ targetItemId: 'budget', supersede: true, evidenceQuotes: ['Forget the budget'] }] }),
-      propose('Maybe 30,000.', { itemUpdates: [{ targetItemId: 'budget', title: '30,000', evidenceQuotes: ['30,000'] }] }),
-    ]) {
-      const next = unwrap(run(p));
-      expect(dec(next, 'website.budget')).toMatchObject({ status: 'open', answer: null });
-      expect(next.revisions.at(-1)!.changes.at(-1)!.type).toBe('reopen_decision');
+
+  it("rejects stale proposals, wrong project IDs, duplicate source IDs, and mismatched previous values", () => {
+    const stale: ChangeProposal = {
+      ...RESTAURANT_CHANGE_PROPOSAL,
+      baseVersion: 0,
+    };
+    const staleResult = validateProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: stale,
+    });
+    expect(staleResult.ok).toBe(false);
+    if (!staleResult.ok) expect(staleResult.error.code).toBe("STALE_VERSION");
+
+    const wrongProject: ChangeProposal = {
+      ...RESTAURANT_CHANGE_PROPOSAL,
+      projectId: "proj_other",
+    };
+    const wrongResult = validateProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: wrongProject,
+    });
+    expect(wrongResult.ok).toBe(false);
+    if (!wrongResult.ok) expect(wrongResult.error.code).toBe("PROJECT_MISMATCH");
+
+    const dupSource: ChangeProposal = {
+      ...RESTAURANT_CHANGE_PROPOSAL,
+      source: RESTAURANT_PROJECT_STATE.sources[0]!,
+    };
+    const dupResult = validateProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: dupSource,
+    });
+    expect(dupResult.ok).toBe(false);
+    if (!dupResult.ok) expect(dupResult.error.code).toBe("DUPLICATE_ID");
+
+    const badPrevious: ChangeProposal = {
+      ...RESTAURANT_CHANGE_PROPOSAL,
+      changes: [
+        {
+          type: "resolve_decision",
+          decisionId: "dec_ordering_method",
+          previousStatus: "resolved",
+          previousAnswer: null,
+          nextStatus: "resolved",
+          nextAnswer: {
+            optionId: "opt_whatsapp",
+            text: "WhatsApp ordering",
+            evidence: [
+              {
+                sourceId: RESTAURANT_REPLY_SOURCE.id,
+                quote: "Let's go with WhatsApp ordering for now, no online payment",
+                start: 0,
+                end: 58,
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const badPrevResult = validateProposal({
+      project: RESTAURANT_PROJECT_STATE,
+      proposal: badPrevious,
+    });
+    expect(badPrevResult.ok).toBe(false);
+    if (!badPrevResult.ok) {
+      expect(badPrevResult.error.code).toBe("INVALID_TRANSITION");
     }
-  });
-  it('rejects stale, foreign and forged proposals', () => {
-    expect(code(full, unwrap(run(full)))).toBe('STALE_VERSION');
-    expect(code({ ...full, projectId: 'x' })).toBe('PROJECT_MISMATCH');
-    expect(code({ ...full, source: replySource('Something else') })).toBe('EVIDENCE_NOT_FOUND');
-    expect(code({ ...full, source: project.sources[0]! })).toBe('DUPLICATE_ID');
-    expect(code({ ...full, changes: [full.changes[0]!, full.changes[0]!] })).toBe('DUPLICATE_ID');
-    expect(code({ ...full, changes: [{ type: 'update_item', itemId: 'blog', previous: {}, next: { commitment: 'confirmed' } }] })).toBe('INVALID_TRANSITION');
-    const hedge = propose('Maybe a shop.', { newItems: [item('shop', 'a shop')] });
-    const [first] = hedge.changes;
-    if (first?.type !== 'add_item') throw new Error('shape');
-    expect(code({ ...hedge, changes: [{ ...first, item: { ...first.item, commitment: 'confirmed' } }] })).toBe('INVALID_TRANSITION');
-    expect(code({ ...hedge, changes: [{ ...first, item: { ...first.item, evidence: [] } }] })).toBe('EVIDENCE_NOT_FOUND');
   });
 });

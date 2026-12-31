@@ -1,76 +1,137 @@
-import type { EngineResult, Evidence, Source, VerifiedEvidenceResult } from '@/lib/contracts';
+import {
+  SourceSchema,
+  type EngineResult,
+  type Evidence,
+  type Source,
+  type VerifiedEvidenceResult,
+} from "@/lib/contracts";
+import {
+  detectContextualSignals,
+  fail,
+  ok,
+  sentenceContextAround,
+} from "./shared";
 
-export type Span = { start: number; end: number };
-
-/** Unifies curly quotes and collapses whitespace runs, remembering where each character came from. */
-function normalise(value: string) {
-  let out = '';
-  const from: number[] = [];
-  const to: number[] = [];
-  for (let i = 0; i < value.length; i++) {
-    let c = value.charAt(i);
-    if (/\s/.test(c)) {
-      if (out.endsWith(' ')) {
-        to[to.length - 1] = i + 1;
-        continue;
-      }
-      c = ' ';
-    } else if (/[\u2018\u2019\u201A\u201B]/.test(c)) c = "'";
-    else if (/[\u201C\u201D\u201E\u201F]/.test(c)) c = '"';
-    out += c;
-    from.push(i);
-    to.push(i + 1);
-  }
-  return { out, from, to };
+export interface ExactSpan {
+  start: number;
+  end: number;
 }
 
-export function findAll(text: string, quote: string): Span[] {
-  const needle = normalise(quote).out.trim();
-  if (!needle) return [];
-  const hay = normalise(text);
-  const spans: Span[] = [];
-  for (let at = hay.out.indexOf(needle); at !== -1; at = hay.out.indexOf(needle, at + 1)) {
-    spans.push({ start: hay.from[at]!, end: hay.to[at + needle.length - 1]! });
+/**
+ * Finds all exact, case-sensitive UTF-16 occurrences of `quote` in `text`.
+ * Advances by 1 code unit after each match so overlapping repeats are detected.
+ */
+export function findAllExactOccurrences(
+  text: string,
+  quote: string
+): ExactSpan[] {
+  if (quote.length === 0) return [];
+  const spans: ExactSpan[] = [];
+  let cursor = 0;
+  while (cursor <= text.length - quote.length) {
+    const index = text.indexOf(quote, cursor);
+    if (index === -1) break;
+    spans.push({ start: index, end: index + quote.length });
+    cursor = index + 1;
   }
   return spans;
 }
 
-export function findQuote(text: string, quote: string): Span | null {
-  return findAll(text, quote)[0] ?? null;
+function contextualSignature(
+  text: string,
+  span: ExactSpan
+): { key: string; kinds: string[] } {
+  const context = sentenceContextAround(text, span.start, span.end);
+  const kinds = [...new Set(detectContextualSignals(context).map((s) => s.kind))].sort();
+  return { key: kinds.join("|"), kinds };
 }
 
-const HEDGE = /(?<![\p{L}\p{N}_])(?:might|maybe|later|optional|if|not\s+sure|shayad|baad\s+mein)(?![\p{L}\p{N}_])/iu;
+/**
+ * Verifies verbatim evidence quotations against the original source text
+ * using JavaScript UTF-16 code unit indices (inclusive start, exclusive end).
+ *
+ * - Empty, whitespace-only, unmatched, or fabricated quotes go into `unmatchedQuotes`.
+ * - Repeated exact quotations are distinguished from missing quotes: all exact
+ *   matching occurrences are retained in `verified` and an ambiguity warning is
+ *   emitted noting whether their surrounding contexts are equivalent or conflicting.
+ */
+export function verifyEvidence(
+  source: Source,
+  quotes: readonly string[]
+): EngineResult<VerifiedEvidenceResult> {
+  const parsedSource = SourceSchema.safeParse(source);
+  if (!parsedSource.success) {
+    return fail("INVALID_SCHEMA", "Invalid source record for evidence verification.", {
+      issues: parsedSource.error.issues,
+    });
+  }
 
-/** A sentence ends at . ! ? or a line break. A line ending in "," or ":" carries on. */
-function isBoundary(text: string, i: number): boolean {
-  const c = text.charAt(i);
-  if (c === '\n') return !/[,:]\s*$/.test(text.slice(Math.max(0, i - 20), i));
-  if (!/[.!?\u2026]/.test(c)) return false;
-  if (/(?:e\.g|i\.e)$/i.test(text.slice(Math.max(0, i - 3), i))) return false;
-  return i + 1 >= text.length || /\s/.test(text.charAt(i + 1));
-}
-
-function sentenceAround(text: string, { start, end }: Span): string {
-  let from = start;
-  while (from > 0 && !isBoundary(text, from - 1)) from--;
-  let to = end;
-  if (!isBoundary(text, end - 1)) while (to < text.length && !isBoundary(text, to)) to++;
-  return text.slice(from, to);
-}
-
-/** Looks at every place the quote occurs, so a repeated phrase cannot hide a hedge. */
-export function isHedged(text: string, quote: string): boolean {
-  return findAll(text, quote).some((span) => HEDGE.test(sentenceAround(text, span)));
-}
-
-
-export function verifyEvidence(source: Source, quotes: readonly string[]): EngineResult<VerifiedEvidenceResult> {
+  const original = parsedSource.data;
   const verified: Evidence[] = [];
   const unmatchedQuotes: string[] = [];
+  const warnings: string[] = [];
+
   for (const quote of quotes) {
-    const span = findQuote(source.text, quote);
-    if (span) verified.push({ sourceId: source.id, quote: source.text.slice(span.start, span.end), ...span });
-    else unmatchedQuotes.push(quote);
+    if (quote.length === 0 || quote.trim().length === 0) {
+      unmatchedQuotes.push(quote);
+      warnings.push("Rejected empty or whitespace-only evidence quotation.");
+      continue;
+    }
+
+    const matches = findAllExactOccurrences(original.text, quote);
+
+    if (matches.length === 0) {
+      unmatchedQuotes.push(quote);
+      warnings.push(
+        `Evidence quotation not found verbatim in source "${original.id}": "${quote}".`
+      );
+      continue;
+    }
+
+    if (matches.length > 1) {
+      const signatures = matches.map((span) =>
+        contextualSignature(original.text, span)
+      );
+      const uniqueKeys = new Set(signatures.map((s) => s.key));
+      const allKinds = [...new Set(signatures.flatMap((s) => s.kinds))];
+
+      for (const span of matches) {
+        if (original.text.slice(span.start, span.end) === quote) {
+          verified.push({
+            sourceId: original.id,
+            quote,
+            start: span.start,
+            end: span.end,
+          });
+        }
+      }
+
+      if (uniqueKeys.size > 1) {
+        warnings.push(
+          `Ambiguous repeated quotation (${matches.length} occurrences) with conflicting contextual signals (${allKinds.join(", ")}) in source "${original.id}": "${quote}". Retained all exact matches for review.`
+        );
+      } else {
+        warnings.push(
+          `Ambiguous repeated quotation (${matches.length} occurrences) with equivalent context in source "${original.id}": "${quote}". Retained all exact matches for review.`
+        );
+      }
+      continue;
+    }
+
+    const span = matches[0]!;
+    if (original.text.slice(span.start, span.end) !== quote) {
+      unmatchedQuotes.push(quote);
+      warnings.push(`Evidence span verification failed for quotation: "${quote}".`);
+      continue;
+    }
+
+    verified.push({
+      sourceId: original.id,
+      quote,
+      start: span.start,
+      end: span.end,
+    });
   }
-  return { ok: true, value: { verified, unmatchedQuotes }, warnings: [] };
+
+  return ok({ verified, unmatchedQuotes }, warnings);
 }

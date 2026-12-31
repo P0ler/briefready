@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ProjectState } from '@/lib/contracts';
-import { getChecklist } from '@/lib/engine/checklists';
 
 export type Prompt = { system: string; user: string };
 
@@ -15,13 +14,7 @@ function block(name: string, content: string): string {
   return `BEGIN ${mark}\n${content}\nEND ${mark}`;
 }
 
-const OPTIONS = `Option labels are the client's own answer to the question: "I will" means the client does it, "You will" means the freelancer does it. So "I will send the photos" is "I will", and "you choose the music" is "You will". Copy the whole label as listed: for footage that the client will send, it is "I will send them". A number is a label too: "3 concepts" is "3" for the number of first ideas, "2 rounds of changes" is "2". A stated money amount is "Yes, a fixed amount"; asking for a quote first is "I need a price first".
-Choose a label only when the client's words say it, in any language. A general request such as "I need a website" or "make a video" does not say what its main goal or type is.`;
-
-const keys = () =>
-  (['website', 'design', 'video'] as const)
-    .map((type) => getChecklist(type).decisions.map((d) => `- ${type}.${d.key}: ${d.question} (${d.options.join(' | ')})`).join('\n'))
-    .join('\n');
+const OPTIONS = `Option labels are short answers. Choose an option only when the client's words say it, in any language.`;
 
 const ITEM = `title is one short plain-English statement in your own words that includes the actual value, such as "Client will send the photos" or "Deadline is 5 March", never just a topic name such as "Photos" or "Deadline". When the client chooses a listed option, use that option's words in the title. description adds detail from the text only, or is "".
   - commitment "confirmed": clearly asked for or a clear preference. "excluded": clearly not wanted. "tentative": vague taste words, or "maybe", "might", "later", "if", "not sure".
@@ -37,20 +30,16 @@ Return JSON only. If the text does not ask for any work, return projectTitle "No
 - items: go through the text clause by clause and leave nothing out: every request, feature, preference, refusal, thing the client will provide, date, amount and tentative idea needs its own entry, starting with the main thing asked for. Split lists: "a price list and a contact form" is two entries. Before answering, check that every sentence of the text is covered. The text may mix languages such as Hindi and English; "nahi" or "mat" means not wanted, "shayad" means maybe. Two sentences never share an entry. "Blue, not black" is two entries: one confirmed, one excluded. An idea for later ("maybe later we will...", "shayad baad mein...") is an entry too.
   - tempId: "item_1", "item_2" and so on. ${ITEM}
   - linkedDecisionTempIds: tempIds of the decisions below that this entry answers or leaves open, usually none or one. A related feature is not an answer: a blog does not answer the number of pages.
-- decisions: two kinds.
-  - Listed: when an item answers or leaves open one of the listed questions below, add a decision whose tempId is that key exactly, such as "website.budget", with linkedItemTempIds naming those items, their quotes and options []. Use keys of one project type only: website, design or video, whichever fits best. Leave out listed questions the text says nothing about; they are asked anyway.
-  - Your own: at most 8, usually fewer than 3, important things to ask that no listed key covers. Never repeat or reword a listed question or ask about something settled. tempId "dec_1" and so on, one question each, up to 5 options with tempIds such as "dec_1_opt_1", and quotes or [].
+- decisions: important things the freelancer must still ask before pricing: unclear, contradictory or tentative points. At most 8, usually fewer than 4. Never ask about something the client already settled. tempId "dec_1" and so on, one question each, up to 5 options with tempIds such as "dec_1_opt_1", quotes or [], and linkedItemTempIds.
   - impact "quote-blocking", "effort-shaping" or "detail". origin "ambiguity" if the text is unclear, "tension" if it contradicts itself, else "missing".
-- dependencies: usually []. Only for your own decisions, when one option clearly switches another item or decision on or off.
+- dependencies: usually []. Only when one option clearly switches another item or decision on or off.
 - recommendations: at most 3 helpful ideas of your own that the client did not ask for.
 Every tempId you refer to must exist in your answer.
 
 ${OPTIONS}
 
 ${QUOTES}
-
-Listed questions:
-${keys()}`;
+`;
   return { system, user: block('CLIENT_TEXT', text) };
 }
 

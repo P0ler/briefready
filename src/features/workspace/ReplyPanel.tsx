@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { ChangeProposal, Evidence, Item, ProjectState, StateChange } from '@/lib/contracts';
-import { MAX_INPUT } from '@/lib/engine';
+import { MAX_INPUT } from '@/lib/limits';
 import { Tag, type Category } from '@/components/ui';
 import { exampleReplyText } from './example';
 import type { Workspace } from './useWorkspace';
@@ -23,6 +23,12 @@ function rowsOf(project: ProjectState, all: StateChange[]): Row[] {
       }
       case 'supersede_item':
         return c.supersededByItemId && added.has(c.supersededByItemId) ? [] : [{ changes: [c], label: 'Removed', title: item(c.itemId)?.title ?? 'A point' }];
+      case 'update_item': {
+        const old = item(c.itemId);
+        const title = c.next.title ?? old?.title ?? 'A point';
+        const excluded = c.next.commitment === 'excluded';
+        return [{ changes: [c], label: excluded ? 'Withdrawn' : 'Revised', category: excluded ? 'excluded' : undefined, before: old && old.title !== title ? old.title : '', title, evidence: c.next.evidence?.slice(-1) }];
+      }
       case 'add_decision':
         return [{ changes: [c], label: 'New question', category: 'missing', title: c.decision.question, evidence: c.decision.evidence }];
       case 'resolve_decision':
@@ -70,7 +76,14 @@ function Review({ project, proposal, onApply, onDiscard }: { project: ProjectSta
   const setAside = proposal.reviewFlags.filter((f) => f.itemId === null);
   const apply = () => {
     const ticked = new Set(approved.flatMap((r) => r.changes));
-    onApply({ ...proposal, changes: proposal.changes.filter((c) => ticked.has(c)) });
+    const changes = proposal.changes.filter((c) => ticked.has(c));
+    // Nothing may point at a new point that was left unticked.
+    const ids = new Set([...project.items.map((i) => i.id), ...changes.flatMap((c) => (c.type === 'add_item' ? [c.item.id] : []))]);
+    onApply({
+      ...proposal,
+      changes: changes.map((c) => (c.type === 'add_decision' ? { ...c, decision: { ...c.decision, linkedItemIds: c.decision.linkedItemIds.filter((id) => ids.has(id)) } } : c)),
+      reviewFlags: proposal.reviewFlags.filter((f) => f.itemId === null || ids.has(f.itemId)),
+    });
   };
   return (
     <div className="panel space-y-3 p-5">

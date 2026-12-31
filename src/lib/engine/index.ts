@@ -1,22 +1,67 @@
-import type { DeterministicEngine } from '@/lib/contracts';
-import { resolveDecision, updateItemManually, updateRecommendationStatus } from './commands';
-import { compileArtifacts, detectGaps } from './compile';
-import { createProjectState, validateExtraction } from './create';
-import { verifyEvidence } from './evidence';
-import { prioritizeDecisions, propagateDependencies } from './propagate';
-import { applyProposal, buildProposalFromReply, validateProposal } from './proposal';
-import { validateProjectState } from './validate';
+import type { DeterministicEngine } from "@/lib/contracts";
+import {
+  resolveDecision,
+  updateItemManually,
+  updateRecommendationStatus,
+} from "./commands";
+import { compileArtifacts } from "./compiler";
+import { propagateDependencies } from "./dependencies";
+import { verifyEvidence } from "./evidence";
+import { validateExtraction } from "./extraction";
+import { detectGaps } from "./gaps";
+import { validateProjectState } from "./integrity";
+import {
+  applyProposal,
+  buildProposalFromReply,
+  validateProposal,
+} from "./proposal";
+import { prioritizeDecisions } from "./scopeguard";
+import { createProjectState } from "./state";
 
-/** Longest client message we accept, in characters. */
-export const MAX_INPUT = 5000;
-
+/**
+ * Complete deterministic requirements assurance engine conforming to the
+ * shared `DeterministicEngine` contract.
+ */
 export const engine: DeterministicEngine = {
-  verifyEvidence, validateExtraction, detectGaps, createProjectState, validateProjectState, buildProposalFromReply, validateProposal,
-  applyProposal, resolveDecision, propagateDependencies, prioritizeDecisions, compileArtifacts, updateItemManually, updateRecommendationStatus,
+  verifyEvidence,
+  validateExtraction,
+  detectGaps,
+  createProjectState,
+  validateProjectState,
+  buildProposalFromReply,
+  validateProposal,
+  applyProposal,
+  resolveDecision,
+  propagateDependencies,
+  prioritizeDecisions,
+  compileArtifacts,
+  updateItemManually,
+  updateRecommendationStatus,
 };
 
+export { findAllExactOccurrences, verifyEvidence } from "./evidence";
+export { validateExtraction } from "./extraction";
+export { createProjectState } from "./state";
+export { validateProjectState } from "./integrity";
+export { detectGaps } from "./gaps";
+export { getOpenQuoteBlockers, prioritizeDecisions } from "./scopeguard";
+export { compileArtifacts } from "./compiler";
 export {
-  verifyEvidence, validateExtraction, detectGaps, createProjectState, validateProjectState, buildProposalFromReply, validateProposal,
-  applyProposal, resolveDecision, propagateDependencies, prioritizeDecisions, compileArtifacts, updateItemManually, updateRecommendationStatus,
-};
-export { confirmItem, removeItem, reopenDecision } from './commands';
+  hasDependencyCycle,
+  isConditionSatisfied,
+  propagateDependencies,
+} from "./dependencies";
+export {
+  applyProposal,
+  buildProposalFromReply,
+  validateProposal,
+} from "./proposal";
+export {
+  resolveDecision,
+  updateItemManually,
+  updateRecommendationStatus,
+} from "./commands";
+export { inferProjectDomain } from "./templates/domains";
+export type { ProjectDomain } from "./templates/types";
+export { canBeClientConfirmed, resolveEditedProvenance } from "./shared";
+export type { ContextualSignal, ContextualSignalKind } from "./shared";

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as analyse } from '@/app/api/analyse/route';
 import { POST as reply } from '@/app/api/reply/route';
 import { AnalyseSuccessResponseSchema, ApiErrorResponseSchema, ReplySuccessResponseSchema } from '@/lib/contracts';
-import { MAX_INPUT } from '@/lib/engine';
+import { MAX_INPUT } from '@/lib/limits';
 import { resetRateLimit } from '@/lib/server/guards';
 import { RESTAURANT_EXTRACTION_DRAFT as draft, RESTAURANT_INITIAL_TEXT as text } from '../fixtures';
 

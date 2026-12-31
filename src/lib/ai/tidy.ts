@@ -24,14 +24,15 @@ function valueOnly(project: ProjectState, update: Update): Update {
 
 /**
  * Sorts out an item update that arrives together with a "yes" to a pending change on the same item.
- * - `preferred` leaves out updates that only repeat that change, so it is not proposed twice.
+ * - `preferred` leaves out what only repeats that change, so it is not proposed twice. A new description is kept.
  * - `fallback` keeps them, for when the engine does not accept the confirmation.
  * - An update that asks for something else means the "yes" was not clean: the update stays and the question stays open.
  */
 export function tidyReply(project: ProjectState, draft: ReplyDraft) {
   const itemUpdates = draft.itemUpdates.map((u) => valueOnly(project, u));
-  const repeats = new Set<Update>();
-  const targets: string[] = [];
+  // what each repeated update is replaced with: nothing, or only the part that says something new
+  const repeats = new Map<Update, Update | null>();
+  const confirmed: string[] = [];
   const decisionResolutions = draft.decisionResolutions.filter((resolution) => {
     const pending = project.decisions.find((d) => d.id === resolution.targetDecisionId)?.pendingChange;
     if (pending?.status !== 'pending' || resolution.selectedOptionId !== pending.acceptOptionId) return true;
@@ -45,10 +46,15 @@ export function tidyReply(project: ProjectState, draft: ReplyDraft) {
       return numbers(next) ? numbers(u.title) === numbers(next) : u.title.trim().toLowerCase() === next.trim().toLowerCase();
     };
     if (!mine.every(same)) return false;
-    mine.forEach((u) => repeats.add(u));
-    targets.push(pending.targetItemId);
+    const item = project.items.find((i) => i.id === pending.targetItemId);
+    for (const u of mine) {
+      const extra = operation.kind === 'revise' && !!u.description && u.description !== item?.description && u.description !== operation.next.description;
+      repeats.set(u, extra ? { targetItemId: u.targetItemId, description: u.description, evidenceQuotes: u.evidenceQuotes } : null);
+    }
+    confirmed.push(resolution.targetDecisionId);
     return true;
   });
   const fallback: ReplyDraft = { ...draft, itemUpdates, decisionResolutions };
-  return { preferred: { ...fallback, itemUpdates: itemUpdates.filter((u) => !repeats.has(u)) }, fallback, targets };
+  const kept = itemUpdates.flatMap((u) => (repeats.has(u) ? repeats.get(u) ?? [] : [u]));
+  return { preferred: { ...fallback, itemUpdates: kept }, fallback, confirmed };
 }

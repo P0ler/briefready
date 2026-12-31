@@ -71,6 +71,18 @@ describe('pending changes', () => {
     expect(next.items.filter((i) => i.lifecycle === 'active').map((i) => i.title)).toEqual(['Budget is INR 25,000']);
   });
 
+  it('keeps a new description that arrives with the yes', () => {
+    const update = { targetItemId: pending.targetItemId, description: 'Includes hosting for one year', evidenceQuotes: ['that includes hosting for one year'] };
+    const proposal = propose('Yes, make it INR 25,000, and that includes hosting for one year.', { ...empty, itemUpdates: [update], decisionResolutions: [yes('Yes, make it INR 25,000')] });
+    const next = value(applyProposal({ project, proposal, now: NOW, revisionId: 'r4' }));
+    const [item, ...others] = next.items.filter((i) => i.lifecycle === 'active');
+    expect(others).toEqual([]);
+    expect(item).toMatchObject({ title: 'Budget is INR 25,000', description: 'Includes hosting for one year' });
+    // neither change may drop the other's proof
+    expect(item!.evidence.map((e) => e.quote)).toEqual(expect.arrayContaining(['Yes, make it INR 25,000', 'that includes hosting for one year']));
+    expect(next.decisions.find((d) => d.id === decision.id)!.pendingChange!.status).toBe('applied');
+  });
+
   it("keeps the model's update when the engine does not accept the confirmation", () => {
     const proposal = propose('Make it INR 25,000.', { ...empty, itemUpdates: [repeat('Budget is INR 25,000', 'Make it INR 25,000')], decisionResolutions: [yes('words the client never wrote')] });
     expect(proposal.changes.some((c) => c.type === 'update_item')).toBe(true);

@@ -7,7 +7,9 @@ import type { ProjectState, ReplyDraft } from '@/lib/contracts';
 function valueOnly(project: ProjectState, update: ReplyDraft['itemUpdates'][number]) {
   const item = project.items.find((i) => i.id === update.targetItemId);
   if (item?.commitment !== 'confirmed' || !update.title || update.title === item.title || update.commitment === 'excluded') return update;
-  const { commitment: _commitment, specStatus: _specStatus, ...value } = update;
+  const value = { ...update };
+  delete value.commitment;
+  delete value.specStatus;
   return value;
 }
 

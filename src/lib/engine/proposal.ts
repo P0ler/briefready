@@ -1,0 +1,828 @@
+import {
+  ChangeProposalSchema,
+  ReplyDraftSchema,
+  SourceSchema,
+  type ApplyProposalInput,
+  type BuildProposalFromReplyInput,
+  type ChangeProposal,
+  type Decision,
+  type Dependency,
+  type EngineResult,
+  type Evidence,
+  type Item,
+  type ProjectState,
+  type Recommendation,
+  type ReviewFlag,
+  type StateChange,
+  type ValidateProposalInput,
+} from "@/lib/contracts";
+import { verifyEvidence } from "./evidence";
+import { validateProjectState } from "./integrity";
+import {
+  canBeClientConfirmed,
+  detectContextualSignals,
+  fail,
+  hasExactEvidenceSpan,
+  ok,
+  resolveEditedProvenance,
+  sentenceContextAround,
+  unique,
+} from "./shared";
+import { commitTransaction } from "./transaction";
+
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, current: unknown) => {
+    if (current && typeof current === "object" && !Array.isArray(current)) {
+      return Object.fromEntries(
+        Object.entries(current as Record<string, unknown>).sort(([a], [b]) =>
+          a < b ? -1 : a > b ? 1 : 0
+        )
+      );
+    }
+    return current;
+  });
+}
+
+function nextUniqueId(existing: Set<string>, prefix: string): string {
+  let index = 1;
+  while (existing.has(`${prefix}_${index}`)) {
+    index++;
+  }
+  const id = `${prefix}_${index}`;
+  existing.add(id);
+  return id;
+}
+
+function partialMatches(
+  current: Record<string, unknown>,
+  expected: Record<string, unknown>
+): boolean {
+  for (const [key, value] of Object.entries(expected)) {
+    if (value === undefined) continue;
+    if (canonicalJson(current[key]) !== canonicalJson(value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasStrongUncertaintyOrConditional(
+  sourceText: string,
+  spans: readonly Evidence[]
+): string[] {
+  const hits = new Set<string>();
+  for (const ev of spans) {
+    const context = sentenceContextAround(sourceText, ev.start, ev.end);
+    for (const signal of detectContextualSignals(context)) {
+      hits.add(signal.kind);
+    }
+  }
+  return [...hits];
+}
+
+/**
+ * ClarifyLoop: Converts untrusted ReplyDraft candidates into a reviewable
+ * ChangeProposal bound to `project.id` and `project.version`.
+ *
+ * Does not mutate `project`, apply changes, or make AI calls.
+ */
+export function buildProposalFromReply({
+  project,
+  source,
+  replyDraft,
+  proposalId,
+}: BuildProposalFromReplyInput): EngineResult<ChangeProposal> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  if (typeof proposalId !== "string" || proposalId.trim().length === 0) {
+    return fail("INVALID_SCHEMA", "proposalId must be a non-empty string.");
+  }
+
+  const parsedSource = SourceSchema.safeParse(source);
+  if (!parsedSource.success) {
+    return fail("INVALID_SCHEMA", "Invalid reply source record.", {
+      issues: parsedSource.error.issues,
+    });
+  }
+
+  const parsedDraft = ReplyDraftSchema.safeParse(replyDraft);
+  if (!parsedDraft.success) {
+    return fail("INVALID_SCHEMA", "Reply draft failed schema validation.", {
+      issues: parsedDraft.error.issues,
+    });
+  }
+
+  const state = validProject.value;
+  const replySource = { ...parsedSource.data };
+  const draft = parsedDraft.data;
+
+  if (state.sources.some((s) => s.id === replySource.id)) {
+    return fail(
+      "DUPLICATE_ID",
+      `Source ID "${replySource.id}" already exists in project "${state.id}".`
+    );
+  }
+
+  const allIds = new Set<string>([
+    ...state.items.map((i) => i.id),
+    ...state.decisions.map((d) => d.id),
+    ...state.recommendations.map((r) => r.id),
+    ...state.dependencies.map((d) => d.id),
+  ]);
+  const flagIds = new Set<string>(state.reviewFlags.map((f) => f.id));
+
+  const changes: StateChange[] = [];
+  const reviewFlags: ReviewFlag[] = [];
+  const warnings: string[] = [];
+
+  const pushFlag = (itemId: string | null, reason: string) => {
+    reviewFlags.push({
+      id: nextUniqueId(flagIds, "flag_reply"),
+      itemId,
+      reason,
+      status: "open",
+    });
+  };
+
+  // 1. New items
+  const newItemIdMap = new Map<string, string>();
+  for (const candidate of draft.newItems) {
+    const evResult = verifyEvidence(replySource, candidate.evidenceQuotes);
+    if (!evResult.ok) return evResult;
+
+    if (evResult.value.verified.length === 0) {
+      const msg = `Quarantined reply item "${candidate.title}": no verbatim evidence matched the reply.`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const itemId = nextUniqueId(allIds, "item_reply");
+    newItemIdMap.set(candidate.tempId, itemId);
+
+    const signals = hasStrongUncertaintyOrConditional(
+      replySource.text,
+      evResult.value.verified
+    );
+    if (evResult.warnings.length > 0) {
+      warnings.push(...evResult.warnings);
+      for (const w of evResult.warnings) pushFlag(itemId, w);
+    }
+    if (signals.length > 0) {
+      const msg = `Contextual signal (${signals.join(", ")}) detected for reply item "${candidate.title}". Review before confirming.`;
+      pushFlag(itemId, msg);
+      warnings.push(msg);
+    }
+
+    const validDecisionIds = unique(
+      candidate.linkedDecisionTempIds.filter((id) =>
+        state.decisions.some((d) => d.id === id)
+      )
+    );
+
+    const newItem: Item = {
+      id: itemId,
+      title: candidate.title,
+      description: candidate.description,
+      provenance: "client-quoted",
+      commitment: candidate.commitment,
+      specStatus: candidate.specStatus,
+      lifecycle: "active",
+      reviewStatus: "pending",
+      evidence: evResult.value.verified,
+      linkedDecisionIds: validDecisionIds,
+    };
+
+    changes.push({ type: "add_item", item: newItem });
+  }
+
+  // 2. Updates / withdrawals (supersede) of existing items
+  for (const update of draft.itemUpdates) {
+    const existing = state.items.find((i) => i.id === update.targetItemId);
+    if (!existing) {
+      const msg = `Ignored reply update targeting unknown item "${update.targetItemId}".`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+    if (existing.lifecycle === "superseded") {
+      const msg = `Ignored reply update targeting already superseded item "${existing.id}".`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const evResult = verifyEvidence(replySource, update.evidenceQuotes);
+    if (!evResult.ok) return evResult;
+    if (evResult.value.verified.length === 0) {
+      const msg = `Quarantined reply update for item "${existing.title}": no verbatim evidence matched the reply.`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    if (update.supersede) {
+      changes.push({
+        type: "supersede_item",
+        itemId: existing.id,
+        supersededByItemId: null,
+        previousLifecycle: existing.lifecycle,
+        nextLifecycle: "superseded",
+      });
+      continue;
+    }
+
+    const previous: Record<string, unknown> = {};
+    const next: Record<string, unknown> = {};
+
+    if (update.title !== undefined && update.title !== existing.title) {
+      previous.title = existing.title;
+      next.title = update.title;
+    }
+    if (
+      update.description !== undefined &&
+      update.description !== existing.description
+    ) {
+      previous.description = existing.description;
+      next.description = update.description;
+    }
+    if (
+      update.commitment !== undefined &&
+      update.commitment !== existing.commitment
+    ) {
+      previous.commitment = existing.commitment;
+      next.commitment = update.commitment;
+    }
+    if (
+      update.specStatus !== undefined &&
+      update.specStatus !== existing.specStatus
+    ) {
+      previous.specStatus = existing.specStatus;
+      next.specStatus = update.specStatus;
+    }
+
+    if (Object.keys(next).length > 0) {
+      previous.evidence = existing.evidence;
+      next.evidence = [...existing.evidence, ...evResult.value.verified];
+      changes.push({
+        type: "update_item",
+        itemId: existing.id,
+        previous,
+        next,
+      });
+    }
+  }
+
+  // 3. Decision resolutions (supports predefined options & custom answers)
+  for (const res of draft.decisionResolutions) {
+    const decision = state.decisions.find((d) => d.id === res.targetDecisionId);
+    if (!decision) {
+      const msg = `Ignored reply resolution for unknown decision "${res.targetDecisionId}".`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const evResult = verifyEvidence(replySource, res.evidenceQuotes);
+    if (!evResult.ok) return evResult;
+    if (evResult.value.verified.length === 0) {
+      const msg = `Decision "${decision.title}" stays unresolved: no verbatim evidence matched the reply.`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const signals = hasStrongUncertaintyOrConditional(
+      replySource.text,
+      evResult.value.verified
+    );
+    if (signals.includes("uncertainty")) {
+      const msg = `Decision "${decision.title}" stays open: reply contains uncertainty signal.`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const validOption =
+      res.selectedOptionId !== null
+        ? decision.options.find((o) => o.id === res.selectedOptionId)
+        : undefined;
+
+    if (res.selectedOptionId !== null && !validOption) {
+      const msg = `Ignored invalid optionId "${res.selectedOptionId}" for decision "${decision.title}".`;
+      pushFlag(null, msg);
+      warnings.push(msg);
+      continue;
+    }
+
+    const answerText =
+      res.customAnswerText?.trim() ||
+      validOption?.label ||
+      evResult.value.verified[0]!.quote;
+
+    changes.push({
+      type: "resolve_decision",
+      decisionId: decision.id,
+      previousStatus: decision.status,
+      previousAnswer: decision.answer,
+      nextStatus: "resolved",
+      nextAnswer: {
+        optionId: validOption?.id ?? null,
+        text: answerText,
+        evidence: evResult.value.verified,
+      },
+    });
+  }
+
+  // 4. New decisions from reply
+  for (const candidate of draft.newDecisions) {
+    const evResult = verifyEvidence(replySource, candidate.evidenceQuotes);
+    if (!evResult.ok) return evResult;
+
+    const decisionId = nextUniqueId(allIds, "dec_reply");
+    const linkedItemIds = unique(
+      candidate.linkedItemTempIds
+        .map((id) => newItemIdMap.get(id) ?? (state.items.some((i) => i.id === id) ? id : undefined))
+        .filter((id): id is string => id !== undefined)
+    );
+
+    const decision: Decision = {
+      id: decisionId,
+      title: candidate.title,
+      question: candidate.question,
+      linkedItemIds,
+      evidence: evResult.value.verified,
+      origin: evResult.value.verified.length > 0 ? candidate.origin : "missing",
+      impact: candidate.impact,
+      status: "open",
+      options: candidate.options.map((opt) => ({
+        id: nextUniqueId(allIds, "opt_reply"),
+        label: opt.label,
+      })),
+      answer: null,
+    };
+
+    changes.push({ type: "add_decision", decision });
+  }
+
+  // 5. New recommendations (strictly isolated from client scope)
+  for (const candidate of draft.newRecommendations) {
+    const recommendation: Recommendation = {
+      id: nextUniqueId(allIds, "rec_reply"),
+      title: candidate.title,
+      description: candidate.description,
+      category: candidate.category,
+      status: "pending",
+    };
+    changes.push({ type: "add_recommendation", recommendation });
+  }
+
+  const proposal: ChangeProposal = {
+    id: proposalId,
+    projectId: state.id,
+    baseVersion: state.version,
+    source: replySource,
+    changes,
+    reviewFlags,
+  };
+
+  return ok(proposal, warnings);
+}
+
+/**
+ * Validates a ChangeProposal against the current authoritative ProjectState.
+ * Rejects stale, mismatched, duplicate, malformed, or unsupported proposals.
+ */
+export function validateProposal({
+  project,
+  proposal,
+}: ValidateProposalInput): EngineResult<ChangeProposal> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  const parsedProposal = ChangeProposalSchema.safeParse(proposal);
+  if (!parsedProposal.success) {
+    return fail("INVALID_SCHEMA", "ChangeProposal failed schema validation.", {
+      issues: parsedProposal.error.issues,
+    });
+  }
+
+  const state = validProject.value;
+  const prop = parsedProposal.data;
+
+  if (prop.projectId !== state.id) {
+    return fail(
+      "PROJECT_MISMATCH",
+      `Proposal targets project "${prop.projectId}", expected "${state.id}".`
+    );
+  }
+
+  if (prop.baseVersion !== state.version) {
+    return fail(
+      "STALE_VERSION",
+      `Proposal baseVersion ${prop.baseVersion} does not match current project version ${state.version}.`
+    );
+  }
+
+  if (state.sources.some((s) => s.id === prop.source.id)) {
+    return fail(
+      "DUPLICATE_ID",
+      `Proposal source ID "${prop.source.id}" already exists in project "${state.id}".`
+    );
+  }
+
+  const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
+  sourceMap.set(prop.source.id, prop.source);
+
+  const itemIds = new Set(state.items.map((i) => i.id));
+  const decisionIds = new Set(state.decisions.map((d) => d.id));
+  const recommendationIds = new Set(state.recommendations.map((r) => r.id));
+  const dependencyIds = new Set(state.dependencies.map((d) => d.id));
+
+  for (const change of prop.changes) {
+    switch (change.type) {
+      case "add_item": {
+        if (itemIds.has(change.item.id) || decisionIds.has(change.item.id)) {
+          return fail("DUPLICATE_ID", `Item ID "${change.item.id}" already exists.`);
+        }
+        if (change.item.lifecycle !== "active") {
+          return fail("INVALID_TRANSITION", `New item "${change.item.id}" must start active.`);
+        }
+        if (
+          change.item.commitment === "confirmed" &&
+          !canBeClientConfirmed(change.item, sourceMap)
+        ) {
+          return fail(
+            "EVIDENCE_NOT_FOUND",
+            `Confirmed item "${change.item.id}" lacks valid verbatim evidence.`
+          );
+        }
+        for (const ev of change.item.evidence) {
+          const src = sourceMap.get(ev.sourceId);
+          if (!src || !hasExactEvidenceSpan(src, ev)) {
+            return fail(
+              "EVIDENCE_NOT_FOUND",
+              `New item "${change.item.id}" contains invalid evidence span.`
+            );
+          }
+        }
+        itemIds.add(change.item.id);
+        break;
+      }
+
+      case "update_item": {
+        const current = state.items.find((i) => i.id === change.itemId);
+        if (!current) {
+          return fail("NOT_FOUND", `Item "${change.itemId}" not found.`);
+        }
+        if (current.lifecycle === "superseded") {
+          return fail(
+            "INVALID_TRANSITION",
+            `Superseded item "${change.itemId}" cannot be updated.`
+          );
+        }
+        if (
+          !partialMatches(
+            current as unknown as Record<string, unknown>,
+            change.previous as unknown as Record<string, unknown>
+          )
+        ) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Item "${change.itemId}" previous values do not match current state.`
+          );
+        }
+        const mergedEvidence = change.next.evidence ?? current.evidence;
+        const mergedCommitment = change.next.commitment ?? current.commitment;
+        if (
+          mergedCommitment === "confirmed" &&
+          !canBeClientConfirmed({ evidence: mergedEvidence }, sourceMap)
+        ) {
+          return fail(
+            "EVIDENCE_NOT_FOUND",
+            `Updated item "${change.itemId}" cannot be confirmed without valid evidence.`
+          );
+        }
+        break;
+      }
+
+      case "supersede_item": {
+        const current = state.items.find((i) => i.id === change.itemId);
+        if (!current) {
+          return fail("NOT_FOUND", `Item "${change.itemId}" not found.`);
+        }
+        if (current.lifecycle === "superseded") {
+          return fail(
+            "INVALID_TRANSITION",
+            `Item "${change.itemId}" is already superseded.`
+          );
+        }
+        if (current.lifecycle !== change.previousLifecycle) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Item "${change.itemId}" previousLifecycle does not match current state.`
+          );
+        }
+        if (
+          change.supersededByItemId !== null &&
+          !itemIds.has(change.supersededByItemId)
+        ) {
+          return fail(
+            "INVALID_REFERENCE",
+            `Replacement item "${change.supersededByItemId}" does not exist.`
+          );
+        }
+        break;
+      }
+
+      case "add_decision": {
+        if (decisionIds.has(change.decision.id) || itemIds.has(change.decision.id)) {
+          return fail("DUPLICATE_ID", `Decision ID "${change.decision.id}" already exists.`);
+        }
+        if (change.decision.status !== "open" || change.decision.answer !== null) {
+          return fail(
+            "INVALID_TRANSITION",
+            `New decision "${change.decision.id}" must be open with null answer.`
+          );
+        }
+        decisionIds.add(change.decision.id);
+        break;
+      }
+
+      case "update_decision": {
+        const current = state.decisions.find((d) => d.id === change.decisionId);
+        if (!current) {
+          return fail("NOT_FOUND", `Decision "${change.decisionId}" not found.`);
+        }
+        if (
+          !partialMatches(
+            current as unknown as Record<string, unknown>,
+            change.previous as unknown as Record<string, unknown>
+          )
+        ) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Decision "${change.decisionId}" previous values do not match current state.`
+          );
+        }
+        break;
+      }
+
+      case "resolve_decision": {
+        const current = state.decisions.find((d) => d.id === change.decisionId);
+        if (!current) {
+          return fail("NOT_FOUND", `Decision "${change.decisionId}" not found.`);
+        }
+        if (
+          current.status !== change.previousStatus ||
+          canonicalJson(current.answer) !== canonicalJson(change.previousAnswer)
+        ) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Decision "${change.decisionId}" previous status/answer does not match current state.`
+          );
+        }
+        if (
+          change.nextAnswer.optionId !== null &&
+          !current.options.some((opt) => opt.id === change.nextAnswer.optionId)
+        ) {
+          return fail(
+            "INVALID_REFERENCE",
+            `Answer optionId "${change.nextAnswer.optionId}" does not exist on decision "${change.decisionId}".`
+          );
+        }
+        for (const ev of change.nextAnswer.evidence) {
+          const src = sourceMap.get(ev.sourceId);
+          if (!src || !hasExactEvidenceSpan(src, ev)) {
+            return fail(
+              "EVIDENCE_NOT_FOUND",
+              `Decision "${change.decisionId}" answer contains invalid evidence span.`
+            );
+          }
+        }
+        break;
+      }
+
+      case "reopen_decision": {
+        const current = state.decisions.find((d) => d.id === change.decisionId);
+        if (!current) {
+          return fail("NOT_FOUND", `Decision "${change.decisionId}" not found.`);
+        }
+        if (
+          current.status !== change.previousStatus ||
+          canonicalJson(current.answer) !== canonicalJson(change.previousAnswer)
+        ) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Decision "${change.decisionId}" previous state does not match current state.`
+          );
+        }
+        break;
+      }
+
+      case "add_dependency": {
+        if (dependencyIds.has(change.dependency.id)) {
+          return fail(
+            "DUPLICATE_ID",
+            `Dependency ID "${change.dependency.id}" already exists.`
+          );
+        }
+        dependencyIds.add(change.dependency.id);
+        break;
+      }
+
+      case "update_dependency": {
+        const current = state.dependencies.find((d) => d.id === change.dependencyId);
+        if (!current) {
+          return fail("NOT_FOUND", `Dependency "${change.dependencyId}" not found.`);
+        }
+        break;
+      }
+
+      case "remove_dependency": {
+        const current = state.dependencies.find((d) => d.id === change.dependencyId);
+        if (!current) {
+          return fail("NOT_FOUND", `Dependency "${change.dependencyId}" not found.`);
+        }
+        break;
+      }
+
+      case "add_recommendation": {
+        if (
+          recommendationIds.has(change.recommendation.id) ||
+          itemIds.has(change.recommendation.id)
+        ) {
+          return fail(
+            "DUPLICATE_ID",
+            `Recommendation ID "${change.recommendation.id}" already exists.`
+          );
+        }
+        if (change.recommendation.status !== "pending") {
+          return fail(
+            "INVALID_TRANSITION",
+            `New recommendation "${change.recommendation.id}" must start pending.`
+          );
+        }
+        recommendationIds.add(change.recommendation.id);
+        break;
+      }
+
+      case "update_recommendation": {
+        const current = state.recommendations.find(
+          (r) => r.id === change.recommendationId
+        );
+        if (!current) {
+          return fail(
+            "NOT_FOUND",
+            `Recommendation "${change.recommendationId}" not found.`
+          );
+        }
+        if (
+          !partialMatches(
+            current as unknown as Record<string, unknown>,
+            change.previous as unknown as Record<string, unknown>
+          )
+        ) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Recommendation "${change.recommendationId}" previous values do not match current state.`
+          );
+        }
+        break;
+      }
+
+      case "resolve_review_flag": {
+        const current = state.reviewFlags.find((f) => f.id === change.flagId);
+        if (!current) {
+          return fail("NOT_FOUND", `ReviewFlag "${change.flagId}" not found.`);
+        }
+        if (current.status !== change.previousStatus) {
+          return fail(
+            "INVALID_TRANSITION",
+            `ReviewFlag "${change.flagId}" status does not match previousStatus.`
+          );
+        }
+        break;
+      }
+    }
+  }
+
+  return ok(prop);
+}
+
+/**
+ * Atomically applies a validated ChangeProposal to produce a new ProjectState.
+ * Never mutates the original project.
+ */
+export function applyProposal({
+  project,
+  proposal,
+  now,
+  revisionId,
+}: ApplyProposalInput): EngineResult<ProjectState> {
+  const checked = validateProposal({ project, proposal });
+  if (!checked.ok) return checked;
+
+  const prop = checked.value;
+  let items: Item[] = project.items.map((i) => ({ ...i }));
+  let decisions: Decision[] = project.decisions.map((d) => ({ ...d }));
+  let dependencies: Dependency[] = project.dependencies.map((d) => ({ ...d }));
+  let recommendations: Recommendation[] = project.recommendations.map((r) => ({ ...r }));
+  let reviewFlags: ReviewFlag[] = [
+    ...project.reviewFlags.map((f) => ({ ...f })),
+    ...prop.reviewFlags.map((f) => ({ ...f })),
+  ];
+
+  for (const change of prop.changes) {
+    switch (change.type) {
+      case "add_item":
+        items.push({ ...change.item });
+        break;
+      case "update_item":
+        items = items.map((item) => {
+          if (item.id !== change.itemId) return item;
+          const provenance =
+            change.next.provenance ??
+            resolveEditedProvenance(item, {
+              title: change.next.title,
+              description: change.next.description,
+            });
+          return { ...item, ...change.next, provenance };
+        });
+        break;
+      case "supersede_item":
+        items = items.map((item) =>
+          item.id === change.itemId
+            ? { ...item, lifecycle: "superseded" as const }
+            : item
+        );
+        break;
+      case "add_decision":
+        decisions.push({ ...change.decision });
+        break;
+      case "update_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId ? { ...d, ...change.next } : d
+        );
+        break;
+      case "resolve_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId
+            ? { ...d, status: "resolved" as const, answer: change.nextAnswer }
+            : d
+        );
+        break;
+      case "reopen_decision":
+        decisions = decisions.map((d) =>
+          d.id === change.decisionId
+            ? { ...d, status: "open" as const, answer: null }
+            : d
+        );
+        break;
+      case "add_dependency":
+        dependencies.push({ ...change.dependency });
+        break;
+      case "update_dependency":
+        dependencies = dependencies.map((d) =>
+          d.id === change.dependencyId ? { ...d, ...change.next } : d
+        );
+        break;
+      case "remove_dependency":
+        dependencies = dependencies.filter((d) => d.id !== change.dependencyId);
+        break;
+      case "add_recommendation":
+        recommendations.push({ ...change.recommendation });
+        break;
+      case "update_recommendation":
+        recommendations = recommendations.map((r) =>
+          r.id === change.recommendationId ? { ...r, ...change.next } : r
+        );
+        break;
+      case "resolve_review_flag":
+        reviewFlags = reviewFlags.map((f) =>
+          f.id === change.flagId ? { ...f, status: "resolved" as const } : f
+        );
+        break;
+    }
+  }
+
+  return commitTransaction(
+    project,
+    {
+      sources: [...project.sources, { ...prop.source }],
+      items,
+      decisions,
+      dependencies,
+      recommendations,
+      reviewFlags,
+    },
+    {
+      changes: prop.changes,
+      summary: `Applied proposal ${prop.id} from source ${prop.source.id}.`,
+      sourceId: prop.source.id,
+      now,
+      revisionId,
+    }
+  );
+}

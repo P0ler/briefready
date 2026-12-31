@@ -1,29 +1,21 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next';
+import { Archivo, Reddit_Sans, Spline_Sans_Mono } from 'next/font/google';
+import '@/styles/globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const body = Reddit_Sans({ subsets: ['latin'], variable: '--font-body' });
+const head = Archivo({ subsets: ['latin'], variable: '--font-head' });
+const mono = Spline_Sans_Mono({ subsets: ['latin'], variable: '--font-num' });
 
 export const metadata: Metadata = {
-  title: "BriefReady",
-  description: "Evidence-backed requirements assurance platform",
+  title: 'BriefReady: what your client actually agreed to',
+  description: "Turn a vague client message into an editable brief, with the client's exact words as proof.",
 };
+export const viewport: Viewport = { themeColor: '#f4f6f8' };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${body.variable} ${head.variable} ${mono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

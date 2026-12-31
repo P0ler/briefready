@@ -12,7 +12,7 @@ Paste a vague client message. Get a brief where every agreed point has the clien
 ![Zod](https://img.shields.io/badge/Zod-4-3E67B1?logo=zod&logoColor=white)
 ![Groq](https://img.shields.io/badge/AI-Groq-9B4500)
 
-[🎬 Demo](#-demo) · [✨ Features](#-what-you-can-do) · [⚡ Quick start](#-quick-start) · [🔁 Flow](#-how-it-works) · [💡 Three ideas](#-three-ideas) · [🏗️ Architecture](#️-architecture) · [🗂️ Files](#️-how-the-files-connect) · [🎨 Theme](#-theme) · [⚠️ Limits](#️-limits)
+[🎬 Demo](#-demo) · [📸 Screens](#-screens) · [✨ Features](#-what-you-can-do) · [⚡ Quick start](#-quick-start) · [🔁 Flow](#-how-it-works) · [💡 Three ideas](#-three-ideas) · [🏗️ Architecture](#️-architecture) · [🗂️ Files](#️-how-the-files-connect) · [🎨 Theme](#-theme) · [⚠️ Limits](#️-limits)
 
 <img src="docs/assets/quote-check.svg" alt="A client message with each proven phrase highlighted" width="800">
 
@@ -40,6 +40,25 @@ Built for the **BuildWithBold** hackathon by team **Goated**.
 </div>
 
 The walkthrough scrolls the whole home page, then uses the tool with a made-up client and real AI calls: paste, check and approve, questions, client reply, checklist, brief and copy. The voiceover in the ad was generated with a text-to-speech AI (Google Gemini).
+
+## 📸 Screens
+
+Taken with the built-in example (made-up data, no AI call).
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/assets/screens/1-home.jpg"><img src="docs/assets/screens/1-home.jpg" alt="Home page"></a><br><p align="center"><b>Home page</b></p></td>
+<td width="50%" valign="top"><a href="docs/assets/screens/2-dashboard.jpg"><img src="docs/assets/screens/2-dashboard.jpg" alt="Client folders"></a><br><p align="center"><b>Client folders</b></p></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/assets/screens/3-analysis.jpg"><img src="docs/assets/screens/3-analysis.jpg" alt="Every point with its quote"></a><br><p align="center"><b>Every point with its quote</b></p></td>
+<td width="50%" valign="top"><a href="docs/assets/screens/4-questions.jpg"><img src="docs/assets/screens/4-questions.jpg" alt="Questions to ask, by priority"></a><br><p align="center"><b>Questions to ask, by priority</b></p></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/assets/screens/5-reply.jpg"><img src="docs/assets/screens/5-reply.jpg" alt="An unsure reply waits for you"></a><br><p align="center"><b>An unsure reply waits for you</b></p></td>
+<td width="50%" valign="top"><a href="docs/assets/screens/6-brief.jpg"><img src="docs/assets/screens/6-brief.jpg" alt="The brief, ready to copy"></a><br><p align="center"><b>The brief, ready to copy</b></p></td>
+</tr>
+</table>
 
 ## ✨ What you can do
 

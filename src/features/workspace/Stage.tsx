@@ -82,7 +82,11 @@ export function Stage({ demo, onPaste, onExample }: { demo: ProjectState; onPast
     <section ref={track} className="stage-track" aria-label="How a message becomes a brief">
       <div ref={stage} className="stage" data-caption="0">
         <div className="stage-intro">
-          <h1 className="mega">See what your client actually agreed to</h1>
+          <h1 className="mega" aria-label="See what your client actually agreed to">
+            {'See what your client actually agreed to'.split(' ').map((word, i) => (
+              <span key={word} aria-hidden className="word" style={{ '--d': `${i * 70}ms` } as React.CSSProperties}>{word}{' '}</span>
+            ))}
+          </h1>
           <div className="stage-actions">
             <button type="button" className="btn btn-paper btn-xl" onClick={onPaste}>Paste client message</button>
             <button type="button" className="btn btn-ghost btn-xl" onClick={onExample}>Try the full example</button>
@@ -93,7 +97,8 @@ export function Stage({ demo, onPaste, onExample }: { demo: ProjectState; onPast
             const to = cuts[i + 1]!;
             const hit = highlights.find((x) => x.start <= from && x.end >= to);
             const part = source.text.slice(from, to);
-            return hit ? <mark key={from} className={`cat-${hit.category}`} data-phrase={hit.key}>{part}</mark> : <span key={from}>{part}</span>;
+            // proven phrases are inked in reading order, after the headline
+            return hit ? <mark key={from} className={`cat-${hit.category}`} data-phrase={hit.key} style={{ '--d': `${700 + highlights.indexOf(hit) * 140}ms` } as React.CSSProperties}>{part}</mark> : <span key={from}>{part}</span>;
           })}
           <span className="stage-note">A made-up client message</span>
         </p>
@@ -107,6 +112,7 @@ export function Stage({ demo, onPaste, onExample }: { demo: ProjectState; onPast
             </li>
           ))}
         </ul>
+        <div className="stage-rail" aria-hidden>{CAPTIONS.map(([title], i) => <i key={title} data-step={i} />)}</div>
         <div className="stage-captions">
           {CAPTIONS.map(([title, text], i) => (
             <div key={title} data-step={i}><p className="display">{title}</p><p>{text}</p></div>

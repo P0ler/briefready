@@ -4,6 +4,7 @@ import { CATEGORY_LABEL, SourceSheet } from '@/components/ui';
 import { activeItems, categoryOf, highlightsFor } from './selectors';
 import { exampleState } from './example';
 import { Stage } from './Stage';
+import { BriefPreview } from './BriefPreview';
 
 // Made-up phrases of the kind that hide decisions.
 const SAID = ['make it modern', 'something like that other site', 'maybe later', 'before Diwali', 'budget is flexible', 'you decide the colours'];
@@ -88,6 +89,8 @@ export function Landing({ onPaste, onExample }: { onPaste: () => void; onExample
         </div>
       </section>
       </>}
+
+      <BriefPreview demo={demo} onOpen={onExample} />
 
       <section className="band px-6 py-28">
         <div className="mx-auto max-w-[77rem]">

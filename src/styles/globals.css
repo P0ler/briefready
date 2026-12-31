@@ -133,3 +133,26 @@ main h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); line
 .stage[data-caption="1"] [data-step="1"], .stage[data-caption="2"] [data-step="2"], .stage[data-caption="3"] [data-step="3"] { opacity: 1; }
 .stage[data-caption="0"] [data-step="0"] { opacity: 1; }
 .stage-end { position: absolute; right: 2rem; bottom: 1.5rem; opacity: var(--brief, 0); }
+
+/* The product itself, cut off so it reads as a glimpse; its headings sit inside the page's own */
+.preview-window { max-height: 40rem; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); mask-image: linear-gradient(#000 78%, transparent); }
+.preview-window > div > div { animation: none; }
+.preview-window h1 { font-size: 1.5rem !important; }
+.preview-window .arrive { animation: none; }
+
+/* Opening moment: headline words rise, then the proof is inked across the message */
+.stage-intro .mega .word { display: inline-block; white-space: pre; animation: rise .7s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+.stage-message mark { animation: ink .45s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+@keyframes ink { from { background-color: transparent; color: #fff; } }
+.stage-rail { position: absolute; right: 1.25rem; top: 50%; transform: translateY(-50%); display: grid; gap: .5rem; }
+.stage-rail i { width: 3px; height: 1.5rem; border-radius: 2px; background: rgb(255 255 255 / .2); transition: background-color .25s var(--ease); }
+.stage[data-caption="0"] .stage-rail [data-step="0"], .stage[data-caption="1"] .stage-rail [data-step="1"], .stage[data-caption="2"] .stage-rail [data-step="2"], .stage[data-caption="3"] .stage-rail [data-step="3"] { background: #fff; }
+
+/* The header joins the dark stage instead of sitting on top of it as a white bar */
+body:has(.stage) .topbar { background: var(--ink); border-color: rgb(255 255 255 / .1); color: #fff; }
+body:has(.stage) .topbar .segment { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .1); }
+body:has(.stage) .topbar .tab, body:has(.stage) .topbar .quiet { color: #d4d4d8; }
+body:has(.stage) .topbar .tab[aria-current="step"] { background: rgb(255 255 255 / .12); border-color: transparent; color: #fff; }
+body:has(.stage) .topbar .quiet:hover { background: rgb(255 255 255 / .08); color: #fff; }
+body:has(.stage) .topbar :focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

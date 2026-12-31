@@ -7,9 +7,9 @@ import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, highlightsFor, 
 import { PointList } from './PointList';
 import type { Change, Workspace } from './useWorkspace';
 
-type Props = { project: ProjectState; update: Workspace['update']; onAsk: () => void; wording: Workspace['wording']; onWording: Workspace['setWording'] };
+type Props = { embedded?: boolean; project: ProjectState; update: Workspace['update']; onAsk: () => void; wording: Workspace['wording']; onWording: Workspace['setWording'] };
 
-export function BriefView({ project, update, onAsk, wording, onWording }: Props) {
+export function BriefView({ embedded = false, project, update, onAsk, wording, onWording }: Props) {
   const [tab, setTab] = useState<'Points' | 'Brief'>('Points');
   const [active, setActive] = useState<string | null>(null);
   const [focus, setFocus] = useState<Category | null>(null);
@@ -29,8 +29,11 @@ export function BriefView({ project, update, onAsk, wording, onWording }: Props)
     requestAnimationFrame(() => document.getElementById(`point-${id}`)?.scrollIntoView({ block: 'nearest' }));
   }
 
+  // inside the landing page preview this is not the page's main content
+  const Root = embedded ? 'div' : 'main';
+
   return (
-    <main className="enter mx-auto max-w-[80rem] space-y-6 px-6 py-6">
+    <Root className="enter mx-auto max-w-[80rem] space-y-6 px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] leading-[34px]">Quote-checked project brief</h1>
@@ -65,7 +68,7 @@ export function BriefView({ project, update, onAsk, wording, onWording }: Props)
             : <Artifacts project={project} wording={wording} onWording={onWording} />}
         </div>
       </div>
-    </main>
+    </Root>
   );
 }
 

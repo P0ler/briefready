@@ -609,4 +609,83 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
       resolveDecisionPriority(created.value, decLow, { [decLow.id]: 'high' })
     ).toBe('high');
   });
+
+  it('preserves existing project state when an overwrite save fails (no delete-before-write)', () => {
+    const store = new Map<string, string>();
+    const normalAdapter = {
+      get length() {
+        return store.size;
+      },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+
+    const original = briefSampleState('proj_overwrite_safe');
+    expect(saveProjectState(original, normalAdapter).ok).toBe(true);
+
+    const failingAdapter = {
+      ...normalAdapter,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const replacement = { ...original, title: 'Replaced Title' };
+    const failed = saveProjectState(replacement, failingAdapter);
+    expect(failed.ok).toBe(false);
+
+    // Original persisted project must still be intact with zero data loss.
+    const list = listAllSavedProjects(normalAdapter);
+    expect(list.projects).toHaveLength(1);
+    expect(list.projects[0]?.title).toBe(original.title);
+  });
+
+  it('keeps decision open with warnings when a pasted manual quote contains hedging', () => {
+    const base = briefSampleState('proj_hedged_manual');
+    const openDec = base.decisions.find((d) => d.status === 'open')!;
+    const hedgedQuote = 'Maybe we will use WhatsApp later, not sure yet.';
+    const now = '2026-12-31T16:00:00.000Z';
+
+    const built = buildProposalFromReply({
+      project: base,
+      source: { id: 'reply_hedged', kind: 'reply', text: hedgedQuote, createdAt: now },
+      replyDraft: {
+        summary: 'Client hedged on decision',
+        newItems: [],
+        itemUpdates: [],
+        decisionResolutions: [
+          {
+            targetDecisionId: openDec.id,
+            selectedOptionId: openDec.options[0]?.id ?? null,
+            customAnswerText: openDec.options[0] ? null : 'WhatsApp',
+            evidenceQuotes: [hedgedQuote],
+          },
+        ],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+      proposalId: 'prop_hedged_manual',
+    });
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const applied = applyProposal({
+      project: base,
+      proposal: built.value,
+      now,
+      revisionId: 'rev_hedged_manual',
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    const after = applied.value.decisions.find((d) => d.id === openDec.id)!;
+    // Decision must remain open (not falsely reported as resolved) and emit warnings.
+    expect(after.status).not.toBe('resolved');
+    expect([...built.warnings, ...applied.warnings].length).toBeGreaterThan(0);
+  });
 });

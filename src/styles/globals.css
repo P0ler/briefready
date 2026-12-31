@@ -108,3 +108,28 @@ main h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); line
 .said-list { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; font-family: var(--font-head), sans-serif; font-stretch: 120%; font-size: clamp(1.25rem, 2.4vw, 2rem); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
+
+/* The pinned scene: scroll position drives it, so nothing moves on its own */
+.stage-track { height: 420vh; background: var(--ink); }
+.stage { position: sticky; top: 85px; height: calc(100vh - 85px); overflow: hidden; color: #fff; background: radial-gradient(ellipse at 50% 58%, #34343a, var(--ink) 68%); }
+.stage-intro { position: absolute; inset: 5% 0 auto; display: grid; justify-items: center; gap: 1.5rem; padding: 0 2rem; text-align: center; opacity: var(--intro, 1); }
+.stage-intro .mega { font-size: clamp(2.2rem, 4.2vw, 3.75rem); max-width: 22ch; }
+.stage-actions { display: flex; gap: .75rem; }
+.stage[data-gone] .stage-intro, .stage:not([data-done]) .stage-end { visibility: hidden; }
+.stage-message { position: absolute; left: 50%; top: 47%; width: min(58rem, 84%); transform: translateX(-50%); text-align: center; font-family: var(--font-head), sans-serif; font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 2; opacity: var(--sheet, 1); }
+.stage-message mark { background: var(--bg); color: var(--fg); border-radius: 4px; padding: .1em .2em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.stage-note { display: block; font-family: var(--font-body), sans-serif; font-size: 13px; color: #a1a1aa; }
+.stage-card { position: absolute; left: 0; top: 0; opacity: 0; display: flex; flex-direction: column; justify-content: center; min-height: 3.25rem; padding: .5rem 1rem; border-radius: 8px; background: var(--bg); color: var(--fg); border-bottom: 3px solid var(--mark); font-family: var(--font-head), sans-serif; font-weight: 600; font-size: clamp(13px, 1.25vw, 17px); line-height: 1.25; will-change: transform; }
+.stage-card span { font-family: var(--font-body), sans-serif; font-size: 11px; font-weight: 500; opacity: .75; }
+.stage-columns { position: absolute; inset: 15% 0 auto; opacity: var(--sorted, 0); }
+.stage-columns span { position: absolute; transform: translateX(-50%); font-size: 14px; }
+.stage-columns span:nth-child(1) { left: 22%; }
+.stage-columns span:nth-child(2) { left: 50%; }
+.stage-columns span:nth-child(3) { left: 78%; }
+.stage-captions { position: absolute; left: 2rem; bottom: 1.5rem; }
+.stage-captions > div { position: absolute; left: 0; bottom: 0; width: min(30rem, 34vw); opacity: 0; transition: opacity .25s var(--ease); }
+.stage-captions p.display { font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.15; }
+.stage-captions p + p { color: #a1a1aa; margin-top: .25rem; }
+.stage[data-caption="1"] [data-step="1"], .stage[data-caption="2"] [data-step="2"], .stage[data-caption="3"] [data-step="3"] { opacity: 1; }
+.stage[data-caption="0"] [data-step="0"] { opacity: 1; }
+.stage-end { position: absolute; right: 2rem; bottom: 1.5rem; opacity: var(--brief, 0); }

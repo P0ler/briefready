@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CATEGORY_LABEL, SourceSheet } from '@/components/ui';
 import { activeItems, categoryOf, highlightsFor } from './selectors';
 import { exampleState } from './example';
+import { Stage } from './Stage';
 
 // Made-up phrases of the kind that hide decisions.
 const SAID = ['make it modern', 'something like that other site', 'maybe later', 'before Diwali', 'budget is flexible', 'you decide the colours'];
@@ -19,8 +20,11 @@ export function Landing({ onPaste, onExample }: { onPaste: () => void; onExample
   const [demo] = useState(exampleState);
   const items = activeItems(demo);
   const picked = items.find((i) => i.id === active);
+  // The pinned scene needs room and motion; everyone else gets the still page.
+  const [cinematic] = useState(() => window.matchMedia('(min-width: 960px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)').matches);
   return (
     <main>
+      {cinematic ? <Stage demo={demo} onPaste={onPaste} onExample={onExample} /> : (
       <section className="mx-auto max-w-[80rem] px-6 pb-20 pt-8 sm:pt-10">
         {/* headline and actions share a row, so the client's message shows on the first screen */}
         <div className="grid items-end gap-8 lg:grid-cols-[7fr_5fr]">
@@ -44,6 +48,7 @@ export function Landing({ onPaste, onExample }: { onPaste: () => void; onExample
           </p>
         </div>
       </section>
+      )}
 
       <div className="band px-6 py-8">
         <ul className="said-list mx-auto max-w-[77rem]" aria-label="Things clients say that hide decisions">
@@ -51,6 +56,7 @@ export function Landing({ onPaste, onExample }: { onPaste: () => void; onExample
         </ul>
       </div>
 
+      {!cinematic && <>
       <section className="mx-auto grid max-w-[80rem] gap-12 px-6 py-28 lg:grid-cols-[5fr_7fr]">
         <h2 className="huge self-start lg:sticky lg:top-24">From a vague message to a brief you can price</h2>
         <ol>
@@ -81,6 +87,7 @@ export function Landing({ onPaste, onExample }: { onPaste: () => void; onExample
           </dl>
         </div>
       </section>
+      </>}
 
       <section className="band px-6 py-28">
         <div className="mx-auto max-w-[77rem]">

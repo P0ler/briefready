@@ -15,12 +15,18 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   GripVerticalIcon,
+  MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
   TrashIcon,
 } from './icons';
-import { CopyActionButton, ModalDialog } from './primitives';
+import {
+  CopyActionButton,
+  DropdownMenu,
+  MenuItem,
+  ModalDialog,
+} from './primitives';
 import {
   buildChecklistCopyText,
   confirmedItems,
@@ -148,16 +154,15 @@ export function DeliverablesChecklistSection() {
       {/* Header + Copy checklist CTA */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="br-section-title text-[26px]">Checklist</h1>
-          <p className="mt-1 text-[15px] text-[#43474F]">
-            Only confirmed project deliverables and clearly labelled internal
-            tasks.
+          <h1 className="br-section-title">Checklist</h1>
+          <p className="br-support mt-1">
+            Only confirmed project deliverables.
           </p>
         </div>
 
         <CopyActionButton
           text={copyPayload}
-          label="Copy Checklist"
+          label="Copy checklist"
           onCopied={() => {
             setCopiedBanner(true);
             window.setTimeout(() => setCopiedBanner(false), 2400);
@@ -217,7 +222,7 @@ export function DeliverablesChecklistSection() {
                   : 'bg-white hover:border-[#C5BFB2]'
               } ${draggingId === row.id ? 'opacity-60' : ''}`}
             >
-              <div className="flex items-center gap-3 sm:gap-4">
+              <div className="flex items-center gap-2 sm:gap-3.5">
                 <span
                   title="Drag to reorder"
                   className="hidden cursor-grab text-[#43474F]/55 hover:text-[#1A1B1F] sm:inline-flex"
@@ -230,17 +235,18 @@ export function DeliverablesChecklistSection() {
                   role="checkbox"
                   aria-checked={isChecked}
                   aria-label={`Mark "${row.text}" as ${isChecked ? 'incomplete' : 'completed'}`}
-                  data-checked={isChecked}
                   onClick={() => toggleChecklistItem(row.id)}
-                  className="br-check-circle"
+                  className="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#002555]"
                 >
-                  {isChecked && <CheckIcon size={13} strokeWidth={2.5} />}
+                  <span className="br-check-circle" data-checked={isChecked}>
+                    {isChecked && <CheckIcon size={13} strokeWidth={2.5} />}
+                  </span>
                 </button>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p
-                      className={`text-[15px] font-medium transition-colors ${
+                      className={`br-card-title font-medium transition-colors ${
                         isChecked
                           ? 'text-[#128770] line-through'
                           : 'text-[#1A1B1F]'
@@ -249,7 +255,7 @@ export function DeliverablesChecklistSection() {
                       {row.text}
                     </p>
                     {row.kind === 'manual' && (
-                      <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#43474F]">
+                      <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#43474F]">
                         Internal task
                       </span>
                     )}
@@ -264,7 +270,7 @@ export function DeliverablesChecklistSection() {
                           [row.id]: !prev[row.id],
                         }))
                       }
-                      className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#43474F] hover:text-[#002555]"
+                      className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[12.5px] font-medium text-[#43474F] hover:text-[#002555]"
                     >
                       {showEvidence ? (
                         <ChevronDownIcon size={12} />
@@ -279,24 +285,6 @@ export function DeliverablesChecklistSection() {
                 <div className="flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
-                    aria-label={`Move "${row.text}" up`}
-                    disabled={idx === 0}
-                    onClick={() => moveRow(idx, -1)}
-                    className="br-icon-btn disabled:opacity-30"
-                  >
-                    <ArrowUpIcon size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Move "${row.text}" down`}
-                    disabled={idx === rows.length - 1}
-                    onClick={() => moveRow(idx, 1)}
-                    className="br-icon-btn disabled:opacity-30"
-                  >
-                    <ArrowDownIcon size={14} />
-                  </button>
-                  <button
-                    type="button"
                     aria-label={`Edit "${row.text}"`}
                     onClick={() => {
                       setEditingRow(row);
@@ -308,22 +296,48 @@ export function DeliverablesChecklistSection() {
                   >
                     <PencilIcon size={16} />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete "${row.text}"`}
-                    onClick={() => {
-                      if (row.kind === 'confirmed' && item) {
-                        runCommands((ctx) =>
-                          removeItem({ ...ctx, itemId: item.id })
-                        );
-                      } else {
-                        deleteManualChecklistItem(row.id);
-                      }
-                    }}
-                    className="br-icon-btn hover:text-[#BA1A1A]"
+                  <DropdownMenu
+                    label={`More actions for "${row.text}"`}
+                    trigger={<MoreHorizontalIcon size={16} />}
                   >
-                    <TrashIcon size={16} />
-                  </button>
+                    {(close) => (
+                      <>
+                        <MenuItem
+                          disabled={idx === 0}
+                          onClick={() => {
+                            close();
+                            moveRow(idx, -1);
+                          }}
+                        >
+                          <ArrowUpIcon size={14} /> Move up
+                        </MenuItem>
+                        <MenuItem
+                          disabled={idx === rows.length - 1}
+                          onClick={() => {
+                            close();
+                            moveRow(idx, 1);
+                          }}
+                        >
+                          <ArrowDownIcon size={14} /> Move down
+                        </MenuItem>
+                        <MenuItem
+                          danger
+                          onClick={() => {
+                            close();
+                            if (row.kind === 'confirmed' && item) {
+                              runCommands((ctx) =>
+                                removeItem({ ...ctx, itemId: item.id })
+                              );
+                            } else {
+                              deleteManualChecklistItem(row.id);
+                            }
+                          }}
+                        >
+                          <TrashIcon size={14} /> Delete item
+                        </MenuItem>
+                      </>
+                    )}
+                  </DropdownMenu>
                 </div>
               </div>
 
@@ -386,27 +400,26 @@ export function DeliverablesChecklistSection() {
       {/* Resolved Project Specifications (auto-synced from ClarifyLoop + manual resolution) */}
       {resolvedSpecs.length > 0 && (
         <div className="border-t border-[#DDD9CE] pt-6">
-          <h2 className="text-[19px] font-bold text-[#1A1B1F]">
+          <h2 className="br-sub-heading">
             Resolved project specifications
           </h2>
-          <p className="mt-1 text-xs text-[#43474F]">
-            Clarified specifications automatically update the Project Brief
-            without cluttering development tasks.
+          <p className="br-support mt-1">
+            Clarified specifications automatically update the Project brief.
           </p>
           <ul className="mt-4 space-y-2.5">
             {resolvedSpecs.map((spec) => (
               <li
                 key={spec.decisionId}
-                className="rounded-xl border border-[#DDD9CE] bg-white px-5 py-3.5"
+                className="rounded-xl border border-[#DDD9CE] bg-white px-4 py-3.5 sm:px-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[15px] font-semibold text-[#1A1B1F]">
+                      <span className="br-card-title">
                         {spec.title}
                       </span>
                       <span className="text-sm text-[#43474F]">—</span>
-                      <span className="text-[15px] font-bold text-[#002555]">
+                      <span className="text-[15px] font-semibold text-[#002555]">
                         {spec.value}
                       </span>
                     </div>
@@ -434,7 +447,7 @@ export function DeliverablesChecklistSection() {
                         reopenDecision({ ...ctx, decisionId: spec.decisionId })
                       )
                     }
-                    className="br-btn-outline min-h-[32px] px-3 text-xs"
+                    className="br-btn-outline px-3 text-xs"
                   >
                     <RotateCcwIcon size={12} />
                     Reopen
@@ -446,10 +459,10 @@ export function DeliverablesChecklistSection() {
         </div>
       )}
 
-      {/* Unresolved Project Fields — dynamically linked with "Mark as resolved" */}
+      {/* Unresolved fields — dynamically linked with "Mark as resolved" */}
       <div className="border-t border-[#DDD9CE] pt-6">
-        <h2 className="text-[19px] font-bold text-[#1A1B1F]">
-          Unresolved project fields
+        <h2 className="br-sub-heading">
+          Unresolved fields
         </h2>
 
         {unresolvedDecisions.length === 0 ? (
@@ -461,22 +474,22 @@ export function DeliverablesChecklistSection() {
             {unresolvedDecisions.map((dec) => (
               <li
                 key={dec.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ECE9E0] bg-white px-5 py-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ECE9E0] bg-white px-4 py-3.5 sm:px-5"
               >
                 <div className="min-w-0">
-                  <p className="text-[15px] font-medium text-[#1A1B1F]">
+                  <p className="br-card-title font-medium">
                     {dec.title}
                   </p>
-                  <p className="text-xs text-[#43474F]">{dec.question}</p>
+                  <p className="br-support">{dec.question}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-sm font-medium text-[#9A7236]">
+                  <span className="text-[13px] font-medium text-[#9A7236]">
                     To be confirmed
                   </span>
                   <button
                     type="button"
                     onClick={() => openResolveModal(dec)}
-                    className="br-btn-outline min-h-[34px] px-3 text-xs font-semibold text-[#002555]"
+                    className="br-btn-outline px-3 text-xs font-semibold text-[#002555]"
                   >
                     Mark as resolved
                   </button>

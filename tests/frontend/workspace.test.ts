@@ -30,7 +30,9 @@ import {
   computeReadiness,
   confirmedItems,
   explainAmbiguity,
+  formatStateChangeLabel,
   groupProposalChanges,
+  hasVerifiedSourceLink,
   highPriorityReason,
   highlightsForSource,
   itemColumnKind,
@@ -39,6 +41,7 @@ import {
   resolveDecisionPriority,
   resolvedSpecifications,
   suggestionGuidanceForMissing,
+  summarizeWarnings,
   supersededItems,
   unclearItems,
 } from '@/features/workspace/selectors';
@@ -687,5 +690,92 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
     // Decision must remain open (not falsely reported as resolved) and emit warnings.
     expect(after.status).not.toBe('resolved');
     expect([...built.warnings, ...applied.warnings].length).toBeGreaterThan(0);
+  });
+
+  it('fixes readiness singular/plural wording, separates non-quotation review status, and formats revision labels accurately', () => {
+    const base = briefSampleState('proj_wording_fixes');
+
+    // Scenario: all quote-blocking decisions resolved, only 1 invalidated pendingChange remains
+    const withOneInvalidated = {
+      ...base,
+      decisions: base.decisions.map((d, idx) =>
+        idx === 0
+          ? {
+              ...d,
+              status: 'resolved' as const,
+              impact: 'effort-shaping' as const,
+              answer: { optionId: null, text: 'Resolved', evidence: [] },
+            pendingChange: {
+              id: 'pc_test_1',
+              targetItemId: base.items[0]!.id,
+              operation: {
+                kind: 'supersede' as const,
+                previousLifecycle: 'active' as const,
+              },
+              proposalEvidence: [],
+              acceptOptionId: 'opt_acc',
+              status: 'invalidated' as const,
+              statusReason: 'Target changed',
+            },
+            }
+          : {
+              ...d,
+              status: 'resolved' as const,
+              answer: { optionId: null, text: 'Resolved', evidence: [] },
+            }
+      ),
+    };
+
+    const readiness = computeReadiness(withOneInvalidated);
+    expect(readiness.quoteBlockersCount).toBe(0);
+    expect(readiness.invalidatedChangesCount).toBe(1);
+    expect(readiness.statusLabel).toBe('Review required');
+    expect(readiness.explanation).toContain('1 deferred scope change was invalidated and needs review.');
+    expect(readiness.explanation).not.toContain('need manual review');
+
+    // Semantic revision labels distinguish pure review checks from requirement edits
+    expect(
+      formatStateChangeLabel({
+        type: 'update_item',
+        itemId: 'i1',
+        previous: { reviewStatus: 'pending' },
+        next: { reviewStatus: 'reviewed' },
+      })
+    ).toBe('Requirement reviewed');
+    expect(
+      formatStateChangeLabel({
+        type: 'update_item',
+        itemId: 'i1',
+        previous: { title: 'Old title' },
+        next: { title: 'New title' },
+      })
+    ).toBe('Requirement updated');
+
+    // Verified EvidenceLock link check requires exact UTF-16 match in source
+    const confirmed = confirmedItems(base)[0]!;
+    expect(hasVerifiedSourceLink(base, confirmed)).toBe(true);
+    expect(
+      hasVerifiedSourceLink(base, {
+        ...confirmed,
+        evidence: [
+          {
+            sourceId: confirmed.evidence[0]!.sourceId,
+            quote: 'fabricated quote not in source',
+            start: 0,
+            end: 30,
+          },
+        ],
+      })
+    ).toBe(false);
+
+    // Warning summary never shows quotation wording for storage/generic warnings
+    const genericSummary = summarizeWarnings([
+      'Could not save project to browser storage (QuotaExceededError).',
+    ]);
+    expect(genericSummary).not.toBeNull();
+    expect(genericSummary!.headline).toBe('1 saved project notice.');
+    expect(genericSummary!.subtext).not.toMatch(/price|quot/i);
+    expect(genericSummary!.linkToQuestions).toBe(false);
+    expect(genericSummary!.details).toHaveLength(1);
   });
 });

@@ -41,6 +41,7 @@ body:has(.br-app) {
   color: var(--br-text);
   font-size: 14px;
   line-height: 1.55;
+  overflow-x: clip;
 }
 
 .br-app h1,
@@ -48,15 +49,55 @@ body:has(.br-app) {
 .br-app h3,
 .br-app .br-heading {
   font-family: var(--font-head), system-ui, sans-serif;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.018em;
   color: var(--br-text);
 }
 
 .br-app .br-section-title {
   font-family: var(--font-head), system-ui, sans-serif;
   color: var(--br-navy);
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.24;
   letter-spacing: -0.02em;
+}
+@media (min-width: 640px) {
+  .br-app .br-section-title {
+    font-size: 27px;
+  }
+}
+
+.br-app .br-sub-heading {
+  font-family: var(--font-head), system-ui, sans-serif;
+  color: var(--br-navy);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+@media (min-width: 640px) {
+  .br-app .br-sub-heading {
+    font-size: 19px;
+  }
+}
+
+.br-app .br-card-title {
+  font-family: var(--font-body), system-ui, sans-serif;
+  color: var(--br-text);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.38;
+}
+@media (min-width: 640px) {
+  .br-app .br-card-title {
+    font-size: 15.5px;
+  }
+}
+
+.br-app .br-support {
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--br-muted);
 }
 
 .br-app .br-mono {
@@ -64,13 +105,13 @@ body:has(.br-app) {
   font-variant-numeric: tabular-nums;
 }
 
-/* Buttons */
+/* Buttons — accessible ~44px touch targets */
 .br-btn-navy {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 1.15rem;
   border-radius: 10px;
   background: var(--br-navy);
@@ -101,7 +142,7 @@ body:has(.br-app) {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 1.1rem;
   border-radius: 999px;
   background: var(--br-card);
@@ -125,9 +166,9 @@ body:has(.br-app) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.15rem;
-  height: 2.15rem;
-  border-radius: 8px;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 10px;
   color: var(--br-muted);
   background: transparent;
   border: 1px solid transparent;
@@ -137,6 +178,12 @@ body:has(.br-app) {
 .br-icon-btn:hover {
   background: var(--br-hero);
   color: var(--br-text);
+}
+.br-icon-btn:focus-visible,
+.br-btn-navy:focus-visible,
+.br-btn-outline:focus-visible {
+  outline: 2px solid var(--br-navy);
+  outline-offset: 2px;
 }
 
 /* Cards & surfaces */

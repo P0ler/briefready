@@ -16,13 +16,19 @@ import {
   LayoutIcon,
   ListChecksIcon,
   MessageSquareIcon,
+  MoreHorizontalIcon,
   PaletteIcon,
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
   TrashIcon,
 } from './icons';
-import { CopyActionButton, ModalDialog } from './primitives';
+import {
+  CopyActionButton,
+  DropdownMenu,
+  MenuItem,
+  ModalDialog,
+} from './primitives';
 import {
   briefSampleReplyText,
   briefSampleUncertainReplyText,
@@ -182,10 +188,7 @@ export function ClientQuestionsSection() {
         id: cq.id,
         text: cq.text,
         priority,
-        highReason:
-          priority === 'high'
-            ? 'Marked high priority to clarify before planning or quotation.'
-            : null,
+        highReason: null,
         custom: cq,
       };
     }),
@@ -241,17 +244,10 @@ export function ClientQuestionsSection() {
   return (
     <section className="br-fade-in mx-auto max-w-4xl space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="br-section-title text-[26px]">
-            Questions for your client
-          </h1>
-          <p className="mt-1 text-[15px] text-[#43474F]">
-            Resolve uncertainty before development.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="br-section-title">Questions for client</h1>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -268,8 +264,20 @@ export function ClientQuestionsSection() {
           )}
           {copyAllPayload && (
             <>
-              <a className="br-btn-outline" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(copyAllPayload)}`}>WhatsApp</a>
-              <a className="br-btn-outline" href={`mailto:?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(copyAllPayload)}`}>Email</a>
+              <a
+                className="br-btn-outline"
+                target="_blank"
+                rel="noreferrer"
+                href={`https://wa.me/?text=${encodeURIComponent(copyAllPayload)}`}
+              >
+                WhatsApp
+              </a>
+              <a
+                className="br-btn-outline"
+                href={`mailto:?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(copyAllPayload)}`}
+              >
+                Email
+              </a>
             </>
           )}
         </div>
@@ -410,17 +418,9 @@ export function ClientQuestionsSection() {
         </div>
       )}
 
-      {/* Clarification Priority Header & Filter Bar */}
-      <div className="br-card flex flex-wrap items-center justify-between gap-3 bg-white px-5 py-3.5">
-        <div>
-          <h2 className="text-sm font-bold text-[#002555]">
-            Clarification Priority
-          </h2>
-          <p className="text-xs text-[#43474F]">
-            Ordered High → Medium → Low from ScopeGuard impact &amp;
-            DecisionGraph dependencies.
-          </p>
-        </div>
+      {/* Priority Filter Bar */}
+      <div className="br-card flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 sm:px-5">
+        <h2 className="text-[14px] font-semibold text-[#002555]">Priority</h2>
 
         <div
           role="group"
@@ -460,7 +460,7 @@ export function ClientQuestionsSection() {
                 aria-pressed={active}
                 onClick={() => setPriorityFilter(pill.id)}
                 style={style}
-                className="cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
+                className="min-h-[38px] cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors"
               >
                 {pill.label}
               </button>
@@ -480,13 +480,17 @@ export function ClientQuestionsSection() {
             item.kind === 'engine' && expandedAnswerId === item.id;
           const pc =
             item.kind === 'engine' ? item.decision.pendingChange : undefined;
+          const showReason =
+            item.kind === 'engine' &&
+            Boolean(item.highReason) &&
+            item.highReason !== 'Marked high priority manually.';
 
           return (
             <div
               key={item.id}
-              className="br-card bg-white px-5 py-4 transition-colors hover:border-[#C5BFB2]"
+              className="br-card bg-white px-4 py-4 transition-colors hover:border-[#C5BFB2] sm:px-5"
             >
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-3.5 sm:gap-4">
                 <div
                   className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                   style={{ backgroundColor: pStyle.iconBg, color: pStyle.fg }}
@@ -510,44 +514,36 @@ export function ClientQuestionsSection() {
                       />
                       <button
                         type="submit"
-                        className="br-btn-navy min-h-[36px] text-xs"
+                        className="br-btn-navy text-xs"
                       >
                         Save
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="br-btn-outline min-h-[36px] text-xs"
+                        className="br-btn-outline text-xs"
                       >
                         Cancel
                       </button>
                     </form>
                   ) : (
                     <>
-                      <p className="text-[15px] font-bold text-[#1A1B1F]">
-                        {item.text}
-                      </p>
+                      <p className="br-card-title">{item.text}</p>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                        {/* Compact Priority Pill */}
-                        <span
-                          style={{
-                            backgroundColor: pStyle.bg,
-                            color: pStyle.fg,
-                            borderColor: pStyle.border,
-                          }}
-                          className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-                        >
-                          {pStyle.label} Priority
-                        </span>
+                      {showReason && (
+                        <p className="mt-1 text-[12.5px] text-[#43474F]">
+                          {item.highReason}
+                        </p>
+                      )}
 
-                        {/* Inline Manual Priority Selector */}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {/* Single combined editable Priority control */}
                         <label className="sr-only" htmlFor={`prio-${item.id}`}>
                           Priority for {item.text}
                         </label>
                         <select
                           id={`prio-${item.id}`}
-                          aria-label={`Change priority for ${item.text}`}
+                          aria-label={`Priority for ${item.text}`}
                           value={item.priority}
                           onChange={(e) =>
                             handlePriorityChange(
@@ -555,22 +551,17 @@ export function ClientQuestionsSection() {
                               e.target.value as QuestionPriority
                             )
                           }
-                          className="cursor-pointer rounded-full border border-[#DDD9CE] bg-[#FAF9FE] px-2 py-0.5 text-[11px] font-medium text-[#43474F] focus:border-[#002555] focus:outline-none"
+                          style={{
+                            backgroundColor: pStyle.bg,
+                            color: pStyle.fg,
+                            borderColor: pStyle.border,
+                          }}
+                          className="min-h-[38px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#002555]/30"
                         >
-                          <option value="high">Set: High</option>
-                          <option value="medium">Set: Medium</option>
-                          <option value="low">Set: Low</option>
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
                         </select>
-
-                        {item.kind === 'custom' && (
-                          <span className="text-[#43474F]">Added by you</span>
-                        )}
-
-                        {pc && (
-                          <span className="rounded-full bg-[#D8E2FE] px-2 py-0.5 text-[11px] font-semibold text-[#002555]">
-                            Pending {pc.operation.kind} · {pc.status}
-                          </span>
-                        )}
 
                         {item.kind === 'engine' && (
                           <button
@@ -581,65 +572,73 @@ export function ClientQuestionsSection() {
                               );
                               setNoteInput('');
                             }}
-                            className="inline-flex cursor-pointer items-center gap-0.5 font-semibold text-[#002555] hover:underline"
+                            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-full border border-[#DDD9CE] bg-[#FAF9FE] px-3 text-xs font-semibold text-[#002555] transition-colors hover:border-[#002555] hover:bg-[#D8E2FE]/50"
                           >
                             {isAnswerOpen ? (
-                              <ChevronDownIcon size={12} />
+                              <ChevronDownIcon size={13} />
                             ) : (
-                              <ChevronRightIcon size={12} />
+                              <ChevronRightIcon size={13} />
                             )}
                             Record answer
                           </button>
                         )}
-                      </div>
 
-                      {item.highReason && (
-                        <p className="mt-1.5 text-xs text-[#BA1A1A]">
-                          {item.highReason}
-                        </p>
-                      )}
+                        {item.kind === 'custom' && (
+                          <span className="text-xs text-[#43474F]">
+                            Added by you
+                          </span>
+                        )}
+
+                        {pc && (
+                          <span className="rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#002555]">
+                            Pending {pc.operation.kind} · {pc.status}
+                          </span>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
 
                 {!isEditing && (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Edit question: ${item.text}`}
-                      onClick={() => startEdit(item.id, item.kind, item.text)}
-                      className="br-icon-btn"
-                    >
-                      <PencilIcon size={16} />
-                    </button>
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <CopyActionButton
                       text={item.text}
                       variant="icon"
                       ariaLabel={`Copy question: ${item.text}`}
                     />
-                    <button
-                      type="button"
-                      aria-label={
-                        item.kind === 'engine'
-                          ? `Hide question: ${item.text}`
-                          : `Delete question: ${item.text}`
-                      }
-                      title={
-                        item.kind === 'engine'
-                          ? 'Hide from outgoing list'
-                          : 'Delete custom question'
-                      }
-                      onClick={() => {
-                        if (item.kind === 'engine') {
-                          toggleHideDecision(item.id);
-                        } else {
-                          deleteCustomQuestion(item.id);
-                        }
-                      }}
-                      className="br-icon-btn hover:text-[#BA1A1A]"
+                    <DropdownMenu
+                      label={`More actions for ${item.text}`}
+                      trigger={<MoreHorizontalIcon size={16} />}
                     >
-                      <TrashIcon size={16} />
-                    </button>
+                      {(close) => (
+                        <>
+                          <MenuItem
+                            onClick={() => {
+                              close();
+                              startEdit(item.id, item.kind, item.text);
+                            }}
+                          >
+                            <PencilIcon size={14} /> Edit question
+                          </MenuItem>
+                          <MenuItem
+                            danger
+                            onClick={() => {
+                              close();
+                              if (item.kind === 'engine') {
+                                toggleHideDecision(item.id);
+                              } else {
+                                deleteCustomQuestion(item.id);
+                              }
+                            }}
+                          >
+                            <TrashIcon size={14} />
+                            {item.kind === 'engine'
+                              ? 'Hide from outgoing list'
+                              : 'Delete question'}
+                          </MenuItem>
+                        </>
+                      )}
+                    </DropdownMenu>
                   </div>
                 )}
               </div>
@@ -916,7 +915,7 @@ export function ClientQuestionsSection() {
               htmlFor="new-q-priority"
               className="mb-1 block text-sm font-semibold text-[#1A1B1F]"
             >
-              Clarification Priority
+              Priority
             </label>
             <select
               id="new-q-priority"
@@ -926,9 +925,9 @@ export function ClientQuestionsSection() {
               }
               className="br-input"
             >
-              <option value="high">High Priority (blocks planning/quote)</option>
-              <option value="medium">Medium Priority (shapes scope/design)</option>
-              <option value="low">Low Priority (non-critical detail)</option>
+              <option value="high">High (blocks planning or quote)</option>
+              <option value="medium">Medium (shapes scope or design)</option>
+              <option value="low">Low (non-critical detail)</option>
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">

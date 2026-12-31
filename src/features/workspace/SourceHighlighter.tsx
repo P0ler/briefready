@@ -32,11 +32,11 @@ export function SourceHighlighter({
       className="br-card bg-white px-6 py-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#002555]">
+        <h2 className="br-card-title flex items-center gap-2 text-[#002555]">
           <FileTextIcon size={16} className="shrink-0 text-[#002555]" />
           <span>{heading}</span>
         </h2>
-        <div className="flex items-center gap-3 text-xs text-[#43474F]">
+        <div className="flex items-center gap-3 text-[12.5px] text-[#43474F]">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-4 rounded-[2px] border border-[#DDD9CE] bg-[#E3ECDF]" />
             Confirmed
@@ -48,7 +48,7 @@ export function SourceHighlighter({
         </div>
       </div>
 
-      <p className="mt-3 whitespace-pre-wrap text-[16px] leading-8 text-[#1A1B1F]">
+      <p className="mt-3 whitespace-pre-wrap text-[15px] leading-8 text-[#1A1B1F] sm:text-[16px]">
         {segments.map((seg) => {
           if (!seg.highlight) {
             return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;

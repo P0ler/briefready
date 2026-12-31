@@ -25,15 +25,9 @@ export function RequestInputSection() {
 
   return (
     <section className="br-fade-in mx-auto max-w-4xl">
-      <div className="br-card bg-white p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#43474F]">
-          CLIENT WORKSPACE / {activeMeta.name.toUpperCase()}
-        </p>
-
-        <h1 className="mt-2 text-[28px] font-bold leading-tight text-[#1A1B1F]">
-          What&apos;s the brief?
-        </h1>
-        <p className="mt-1.5 text-[15px] text-[#43474F]">
+      <div className="br-card bg-white p-5 sm:p-8">
+        <h1 className="br-section-title">What&apos;s the brief?</h1>
+        <p className="mt-1.5 text-[14px] text-[#43474F]">
           Paste your client&apos;s original project request.
         </p>
 
@@ -76,7 +70,7 @@ export function RequestInputSection() {
               placeholder={briefSampleText}
               className="w-full resize-y rounded-t-2xl border-0 bg-transparent px-5 pt-4 text-[16px] leading-relaxed text-[#1A1B1F] placeholder:text-[#43474F]/55 focus:outline-none"
             />
-            <div className="flex items-center justify-between gap-3 px-5 pb-3.5 pt-2">
+            <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-1.5">
               <span className="br-mono text-xs text-[#43474F]">
                 {text.length} {text.length === 1 ? 'character' : 'characters'}
                 <span className="opacity-65"> / {MAX_INPUT}</span>
@@ -85,7 +79,7 @@ export function RequestInputSection() {
                 type="button"
                 disabled={busy || !text}
                 onClick={() => setDraftRequestText('')}
-                className="cursor-pointer text-sm font-semibold text-[#1A1B1F] hover:text-[#002555] disabled:cursor-not-allowed disabled:opacity-40"
+                className="min-h-[44px] cursor-pointer px-2 text-sm font-semibold text-[#1A1B1F] hover:text-[#002555] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Clear
               </button>

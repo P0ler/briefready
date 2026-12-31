@@ -167,7 +167,7 @@ export function MenuItem({
       role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors disabled:opacity-45 ${
+      className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors disabled:opacity-45 ${
         danger
           ? 'text-[#BA1A1A] hover:bg-[#F0DEDB]/60'
           : 'text-[#1A1B1F] hover:bg-[#F7F5F0]'

@@ -18,6 +18,7 @@ import {
   ChevronRightIcon,
   GridIcon,
   HelpCircleIcon,
+  LinkIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
   PackageIcon,
@@ -34,6 +35,7 @@ import {
   confirmedItems,
   excludedItems,
   explainAmbiguity,
+  hasVerifiedSourceLink,
   itemColumnKind,
   missingDecisions,
   openPendingChangeForItem,
@@ -63,21 +65,21 @@ const CATEGORY_META: Record<
 > = {
   confirmed: {
     label: 'Confirmed',
-    heading: 'Confirmed requirements',
+    heading: 'Confirmed',
     bg: '#E3ECDF',
     activeBorder: '#128770',
     iconColor: '#128770',
   },
   unclear: {
     label: 'Unclear',
-    heading: 'Unclear requirements',
+    heading: 'Unclear',
     bg: '#F4EAD5',
     activeBorder: '#D9930F',
     iconColor: '#B57400',
   },
   missing: {
     label: 'Missing',
-    heading: 'Missing requirements',
+    heading: 'Missing',
     bg: '#F0DEDB',
     activeBorder: '#BA1A1A',
     iconColor: '#BA1A1A',
@@ -106,6 +108,7 @@ export function RequirementAnalysisSection() {
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [showAdditional, setShowAdditional] = useState(false);
+  const [showDeferredDetails, setShowDeferredDetails] = useState(false);
 
   if (!activeProject || !activeMeta) return null;
 
@@ -177,8 +180,8 @@ export function RequirementAnalysisSection() {
       {/* Header Row */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="br-section-title text-[26px]">Requirement analysis</h1>
-          <p className="mt-1 text-sm text-[#43474F]">
+          <h1 className="br-section-title">Requirement analysis</h1>
+          <p className="br-support mt-1">
             Inspect extracted requirements backed by exact client wording.
           </p>
         </div>
@@ -216,7 +219,7 @@ export function RequirementAnalysisSection() {
         </div>
       </div>
 
-      {/* Original Client Request (always visible above carousel selector) */}
+      {/* Original request (always visible above carousel selector) */}
       <div id="br-source-request-top" className="space-y-3">
         {activeProject.sources.map((src, idx) => (
           <SourceHighlighter
@@ -225,8 +228,8 @@ export function RequirementAnalysisSection() {
             source={src}
             heading={
               src.kind === 'initial'
-                ? 'Original Client Request'
-                : `Client Reply ${idx}`
+                ? 'Original request'
+                : `Client reply ${idx}`
             }
             activeItemId={activeItemId}
             onSelectItem={focusCardFromHighlight}
@@ -234,96 +237,112 @@ export function RequirementAnalysisSection() {
         ))}
       </div>
 
-      {/* Deferred PendingChange Banner (ClarifyLoop contract update) */}
-      {deferredChanges.some(
-        (d) =>
-          d.pendingChange?.status === 'pending' ||
-          d.pendingChange?.status === 'invalidated'
-      ) && (
-        <div className="br-card border-[#E5A114]/60 bg-[#F4EAD5]/55 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-[#1A1B1F]">
-                Deferred scope changes awaiting client confirmation
-              </p>
-              <p className="text-xs text-[#43474F]">
-                Uncertain client wording never overwrites confirmed scope
-                silently. Paste a definitive client reply in Client Questions to
-                confirm or reject each deferred change.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSection('questions')}
-              className="br-btn-navy br-btn-pill-navy text-xs"
-            >
-              <MessageSquareIcon size={14} />
-              Review in Questions
-            </button>
-          </div>
-
-          <ul className="mt-3 space-y-2">
-            {deferredChanges.map((dec) => {
-              const pc = dec.pendingChange!;
-              const target = activeProject.items.find(
-                (i) => i.id === pc.targetItemId
-              );
-              const badgeClass =
-                pc.status === 'applied'
-                  ? 'bg-[#E3ECDF] text-[#128770]'
-                  : pc.status === 'invalidated'
-                    ? 'bg-[#F0DEDB] text-[#BA1A1A]'
-                    : pc.status === 'rejected'
-                      ? 'bg-[#EDEAE2] text-[#43474F]'
-                      : 'bg-[#D8E2FE] text-[#002555]';
-              return (
-                <li
-                  key={dec.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD9CE] bg-white px-4 py-3 text-sm"
+      {/* Compact Deferred PendingChange Summary (ClarifyLoop contract update) */}
+      {(() => {
+        const activeDeferred = deferredChanges.filter(
+          (d) =>
+            d.pendingChange?.status === 'pending' ||
+            d.pendingChange?.status === 'invalidated'
+        );
+        if (activeDeferred.length === 0) return null;
+        return (
+          <div className="br-card border-[#E5A114]/60 bg-[#F4EAD5]/55 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[#1A1B1F]">
+                  {activeDeferred.length === 1
+                    ? '1 deferred scope change needs confirmation.'
+                    : `${activeDeferred.length} deferred scope changes need confirmation.`}
+                </p>
+                <p className="mt-0.5 text-[12.5px] text-[#43474F]">
+                  Uncertain client wording is held separate until confirmed by a clear reply.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDeferredDetails((v) => !v)}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#1A1B1F] hover:bg-white/70"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${badgeClass}`}
-                      >
-                        {pc.status}
-                      </span>
-                      <span className="font-semibold text-[#1A1B1F]">
-                        {pc.operation.kind === 'supersede'
-                          ? `Proposed removal of "${target?.title ?? pc.targetItemId}"`
-                          : `Proposed revision to "${target?.title ?? pc.targetItemId}" → "${pc.operation.next.title ?? 'updated wording'}"`}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs italic text-[#43474F]">
-                      Proposal quote: “{pc.proposalEvidence[0]?.quote}”
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+                  {showDeferredDetails ? (
+                    <ChevronDownIcon size={13} />
+                  ) : (
+                    <ChevronRightIcon size={13} />
+                  )}
+                  Details ({activeDeferred.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSection('questions')}
+                  className="br-btn-navy br-btn-pill-navy text-xs"
+                >
+                  <MessageSquareIcon size={14} />
+                  View questions
+                </button>
+              </div>
+            </div>
+
+            {showDeferredDetails && (
+              <ul className="mt-3 space-y-2 border-t border-[#DDD9CE] pt-3">
+                {activeDeferred.map((dec) => {
+                  const pc = dec.pendingChange!;
+                  const target = activeProject.items.find(
+                    (i) => i.id === pc.targetItemId
+                  );
+                  const badgeClass =
+                    pc.status === 'invalidated'
+                      ? 'bg-[#F0DEDB] text-[#BA1A1A]'
+                      : 'bg-[#D8E2FE] text-[#002555]';
+                  return (
+                    <li
+                      key={dec.id}
+                      className="rounded-xl border border-[#DDD9CE] bg-white px-4 py-2.5 text-[13px]"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${badgeClass}`}
+                        >
+                          {pc.status}
+                        </span>
+                        <span className="font-semibold text-[#1A1B1F]">
+                          {pc.operation.kind === 'supersede'
+                            ? `Proposed removal of "${target?.title ?? pc.targetItemId}"`
+                            : `Proposed revision to "${target?.title ?? pc.targetItemId}" → "${pc.operation.next.title ?? 'updated wording'}"`}
+                        </span>
+                      </div>
+                      {pc.proposalEvidence[0]?.quote && (
+                        <p className="mt-1 text-xs italic text-[#43474F]">
+                          Proposal quote: “{pc.proposalEvidence[0].quote}”
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Compact Horizontal Carousel Category Selector matching approved reference */}
       <div
         role="region"
         aria-label="Requirement category selector"
-        className="flex items-center justify-center gap-2.5 sm:gap-4"
+        className="flex items-center justify-center gap-2 sm:gap-3.5"
       >
         <button
           type="button"
           aria-label="Previous requirement category"
           onClick={() => rotate(-1)}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
         >
-          <ChevronLeftIcon size={17} />
+          <ChevronLeftIcon size={18} />
         </button>
 
         <div
           role="tablist"
           aria-label="Requirement categories"
-          className="grid flex-1 grid-cols-3 items-center gap-2 sm:gap-3"
+          className="grid flex-1 grid-cols-3 items-center gap-1.5 sm:gap-3"
         >
           {orderedSlots.map((cat) => {
             const cfg = CATEGORY_META[cat];
@@ -348,24 +367,24 @@ export function RequirementAnalysisSection() {
                   backgroundColor: cfg.bg,
                   borderColor: selected ? cfg.activeBorder : 'transparent',
                 }}
-                className={`br-carousel-pill flex cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-2 px-3 py-3 text-left sm:px-5 sm:py-3.5 ${
-                  selected ? 'min-h-[68px]' : 'min-h-[58px]'
+                className={`br-carousel-pill flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 px-2.5 py-2.5 text-left sm:gap-2.5 sm:px-5 sm:py-3.5 ${
+                  selected ? 'min-h-[64px] sm:min-h-[68px]' : 'min-h-[56px]'
                 }`}
               >
                 <Icon
-                  size={selected ? 22 : 19}
+                  size={selected ? 20 : 18}
                   style={{ color: cfg.iconColor }}
-                  className="shrink-0"
+                  className="hidden shrink-0 sm:inline-block"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 text-center sm:text-left">
                   <p
-                    className={`truncate font-bold leading-tight text-[#1A1B1F] ${
-                      selected ? 'text-[16px]' : 'text-[14px]'
+                    className={`truncate font-semibold leading-tight text-[#1A1B1F] ${
+                      selected ? 'text-[14px] sm:text-[15.5px]' : 'text-[13px] sm:text-[14px]'
                     }`}
                   >
                     {cfg.label}
                   </p>
-                  <p className="text-xs font-medium text-[#43474F]">
+                  <p className="text-[12px] font-medium text-[#43474F]">
                     {count} {count === 1 ? 'item' : 'items'}
                   </p>
                 </div>
@@ -378,9 +397,9 @@ export function RequirementAnalysisSection() {
           type="button"
           aria-label="Next requirement category"
           onClick={() => rotate(1)}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
         >
-          <ChevronRightIcon size={17} />
+          <ChevronRightIcon size={18} />
         </button>
       </div>
 
@@ -391,10 +410,10 @@ export function RequirementAnalysisSection() {
         className="br-fade-in space-y-3"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="br-section-title text-[20px]">
+          <h2 className="br-sub-heading">
             {activeMetaCfg.heading}
           </h2>
-          <span className="text-sm font-medium text-[#43474F]">
+          <span className="br-support font-medium">
             {activeCount} {activeCount === 1 ? 'item' : 'items'}
           </span>
         </div>
@@ -407,6 +426,7 @@ export function RequirementAnalysisSection() {
               const badge = TYPE_STYLE[reqType];
               const TypeIcon = badge.Icon;
               const quote = item.evidence.at(-1)?.quote;
+              const sourceVerified = hasVerifiedSourceLink(activeProject, item);
               const isSelected = activeItemId === item.id;
               const pendingDec = openPendingChangeForItem(
                 activeProject,
@@ -418,7 +438,7 @@ export function RequirementAnalysisSection() {
                   key={item.id}
                   id={`req-card-${item.id}`}
                   onClick={() => focusSourceFromCard(item.id)}
-                  className={`br-card flex cursor-pointer items-center gap-4 bg-white px-5 py-4 transition-all ${
+                  className={`br-card flex cursor-pointer items-center gap-3.5 bg-white px-4 py-4 transition-all sm:gap-4 sm:px-5 ${
                     isSelected
                       ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
                       : 'hover:border-[#C5BFB2]'
@@ -435,9 +455,15 @@ export function RequirementAnalysisSection() {
                   {/* Content */}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-[#43474F]">
+                      <span className="text-[12.5px] font-medium text-[#43474F]">
                         {reqType}
                       </span>
+                      {sourceVerified && (
+                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#128770]">
+                          <LinkIcon size={12} />
+                          Linked to source
+                        </span>
+                      )}
                       {item.reviewStatus === 'pending' && (
                         <button
                           type="button"
@@ -451,29 +477,29 @@ export function RequirementAnalysisSection() {
                               })
                             );
                           }}
-                          className="cursor-pointer rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#002555] hover:bg-[#c6d6fd]"
+                          className="cursor-pointer rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#002555] hover:bg-[#c6d6fd]"
                         >
                           Needs review · Approve
                         </button>
                       )}
                       {item.provenance === 'builder-edited' && (
-                        <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11px] font-medium text-[#43474F]">
+                        <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11.5px] font-medium text-[#43474F]">
                           Builder-edited
                         </span>
                       )}
                       {pendingDec && (
-                        <span className="rounded-full bg-[#F4EAD5] px-2.5 py-0.5 text-[11px] font-semibold text-[#1A1B1F]">
+                        <span className="rounded-full bg-[#F4EAD5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
                           Pending revision
                         </span>
                       )}
                     </div>
 
-                    <h3 className="mt-0.5 text-[15px] font-bold text-[#1A1B1F]">
+                    <h3 className="br-card-title mt-0.5">
                       {item.title}
                     </h3>
 
                     {quote && (
-                      <p className="mt-0.5 text-xs text-[#43474F]">
+                      <p className="mt-1 text-[13px] text-[#43474F]">
                         Original phrase:{' '}
                         <span className="italic text-[#1A1B1F]">“{quote}”</span>
                       </p>
@@ -481,11 +507,11 @@ export function RequirementAnalysisSection() {
                   </div>
 
                   {/* Right: Confirmation Indicator + Compact Action Menu */}
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
                     {item.reviewStatus === 'reviewed' ? (
                       <span
                         title="Confirmed & reviewed"
-                        className="inline-flex items-center justify-center text-[#128770]"
+                        className="inline-flex h-10 w-10 items-center justify-center text-[#128770]"
                       >
                         <CheckCircleIcon size={20} />
                       </span>
@@ -504,7 +530,7 @@ export function RequirementAnalysisSection() {
                             })
                           );
                         }}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#43474F]/60 hover:bg-[#E3ECDF] hover:text-[#128770]"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[#43474F]/60 hover:bg-[#E3ECDF] hover:text-[#128770]"
                       >
                         <CheckCircleIcon size={20} />
                       </button>
@@ -574,6 +600,7 @@ export function RequirementAnalysisSection() {
             {unclear.map((item) => {
               const reqType = classifyRequirementType(item);
               const quote = item.evidence.at(-1)?.quote;
+              const sourceVerified = hasVerifiedSourceLink(activeProject, item);
               const isSelected = activeItemId === item.id;
               const reason = explainAmbiguity(item);
 
@@ -582,7 +609,7 @@ export function RequirementAnalysisSection() {
                   key={item.id}
                   id={`req-card-${item.id}`}
                   onClick={() => focusSourceFromCard(item.id)}
-                  className={`br-card flex cursor-pointer items-start gap-4 bg-white px-5 py-4 transition-all ${
+                  className={`br-card flex cursor-pointer items-start gap-3.5 bg-white px-4 py-4 transition-all sm:gap-4 sm:px-5 ${
                     isSelected
                       ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
                       : 'hover:border-[#D9930F]/60'
@@ -593,19 +620,27 @@ export function RequirementAnalysisSection() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <span className="text-xs font-medium text-[#9A6300]">
-                      {reqType} · Unclear wording
-                    </span>
-                    <h3 className="mt-0.5 text-[15px] font-bold text-[#1A1B1F]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12.5px] font-medium text-[#9A6300]">
+                        {reqType}
+                      </span>
+                      {sourceVerified && (
+                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#9A6300]">
+                          <LinkIcon size={12} />
+                          Linked to source
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="br-card-title mt-0.5">
                       {item.title}
                     </h3>
                     {quote && (
-                      <p className="mt-0.5 text-xs text-[#43474F]">
+                      <p className="mt-1 text-[13px] text-[#43474F]">
                         Original phrase:{' '}
                         <span className="italic text-[#1A1B1F]">“{quote}”</span>
                       </p>
                     )}
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#43474F]">
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[#43474F]">
                       {reason}
                     </p>
                   </div>
@@ -696,19 +731,19 @@ export function RequirementAnalysisSection() {
               return (
                 <article
                   key={dec.id}
-                  className="br-card flex items-start gap-4 bg-white px-5 py-4"
+                  className="br-card flex items-start gap-3.5 bg-white px-4 py-4 sm:gap-4 sm:px-5"
                 >
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F0DEDB] text-[#BA1A1A]">
                     <AlertCircleIcon size={20} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-xs font-medium text-[#BA1A1A]">
+                    <span className="text-[12.5px] font-medium text-[#BA1A1A]">
                       {decType}
                     </span>
-                    <h3 className="mt-0.5 text-[15px] font-bold text-[#1A1B1F]">
+                    <h3 className="br-card-title mt-0.5">
                       {dec.title}
                     </h3>
-                    <p className="mt-1 text-xs text-[#43474F]">
+                    <p className="mt-1 text-[13px] text-[#43474F]">
                       <span className="font-semibold text-[#1A1B1F]">
                         Suggestion:{' '}
                       </span>

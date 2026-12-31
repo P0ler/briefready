@@ -217,6 +217,26 @@ export const VIDEO_TEMPLATES: readonly DecisionTemplate[] = [
   },
 ];
 
+export const DEADLINE_TEMPLATE: DecisionTemplate = {
+  key: "general.deadline",
+  title: "Target timeline and deadline",
+  question: "What is the target completion date or launch deadline?",
+  impact: "quote-blocking",
+  options: [],
+  coveredBy:
+    /\b(?:deadline|timeline|launch\s+date|due\s+date|turnaround|schedule|delivery\s+date|target\s+date)\b/i,
+};
+
+export const BUDGET_TEMPLATE: DecisionTemplate = {
+  key: "general.budget",
+  title: "Budget boundaries",
+  question: "What is the target budget range or cap for this project?",
+  impact: "effort-shaping",
+  options: [],
+  coveredBy:
+    /\b(?:budget|cost|price\s+range|quote\s+cap|investment|pricing\s+limit)\b/i,
+};
+
 export const GENERAL_TEMPLATES: readonly DecisionTemplate[] = [
   {
     key: "general.deliverables",
@@ -227,22 +247,8 @@ export const GENERAL_TEMPLATES: readonly DecisionTemplate[] = [
     options: [],
     coveredBy: /\b(?:deliverables?|handover|final\s+outputs?|scope\s+items?)\b/i,
   },
-  {
-    key: "general.deadline",
-    title: "Target timeline and deadline",
-    question: "What is the target completion date or launch deadline?",
-    impact: "quote-blocking",
-    options: [],
-    coveredBy: /\b(?:deadline|timeline|launch\s+date|due\s+date|turnaround|schedule)\b/i,
-  },
-  {
-    key: "general.budget",
-    title: "Budget boundaries",
-    question: "What is the target budget range or cap for this project?",
-    impact: "effort-shaping",
-    options: [],
-    coveredBy: /\b(?:budget|cost|price\s+range|quote\s+cap|investment)\b/i,
-  },
+  DEADLINE_TEMPLATE,
+  BUDGET_TEMPLATE,
   {
     key: "general.responsibilities",
     title: "Client and builder responsibilities",
@@ -268,11 +274,12 @@ export function getTemplatesForDomain(
 ): readonly DecisionTemplate[] {
   switch (domain) {
     case "website":
-      return WEBSITE_TEMPLATES;
+      return [...WEBSITE_TEMPLATES, DEADLINE_TEMPLATE, BUDGET_TEMPLATE];
     case "design":
-      return DESIGN_TEMPLATES;
+      return [...DESIGN_TEMPLATES, DEADLINE_TEMPLATE, BUDGET_TEMPLATE];
     case "video":
-      return VIDEO_TEMPLATES;
+      // Video already includes `video.turnaround`, which covers schedule/deadline.
+      return [...VIDEO_TEMPLATES, BUDGET_TEMPLATE];
     case "general":
       return GENERAL_TEMPLATES;
   }

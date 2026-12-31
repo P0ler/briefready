@@ -57,10 +57,13 @@ export {
   validateProposal,
 } from "./proposal";
 export {
+  removeItem,
+  reopenDecision,
   resolveDecision,
   updateItemManually,
   updateRecommendationStatus,
 } from "./commands";
+export type { RemoveItemInput, ReopenDecisionInput } from "./commands";
 export { inferProjectDomain } from "./templates/domains";
 export type { ProjectDomain } from "./templates/types";
 export { canBeClientConfirmed, resolveEditedProvenance } from "./shared";

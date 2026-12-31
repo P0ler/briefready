@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Item, ProjectState } from '@/lib/contracts';
 import { updateItemManually, updateRecommendationStatus } from '@/lib/engine';
 import { Tag, type Category } from '@/components/ui';
-import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, missingDecisions, suggestions } from './selectors';
+import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, missingDecisions, suggestions, waitingChange } from './selectors';
 import type { Workspace } from './useWorkspace';
 
 const ORDER: Category[] = ['confirmed', 'unclear', 'excluded'];
@@ -65,12 +65,16 @@ function Point({ project, item, category, delay, active, onPick, update }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.title);
-  const flagged = hasOpenFlag(project, item.id);
+  // saying no to something is not doubt about it
+  const flagged = category !== 'excluded' && item.reviewStatus === 'pending' && hasOpenFlag(project, item.id);
+  const waiting = waitingChange(project, item.id)?.pendingChange;
+  const proposed = waiting?.operation.kind === 'revise' ? waiting.operation.next.title : waiting && 'removing this';
   const fromReply = project.sources.some((s) => s.kind === 'reply' && s.id === item.evidence.at(-1)?.sourceId);
   const quote = item.evidence.at(-1)?.quote;
   const notes = [
     item.reviewStatus === 'pending' && 'Needs your check',
-    flagged && 'Hedged wording',
+    flagged && 'Check the wording',
+    waiting && `Waiting for the client: ${proposed ?? 'a change'}`,
     item.specStatus === 'under-specified' && 'Has an open question',
     item.provenance === 'builder-edited' && 'Your wording, not the client’s',
   ].filter(Boolean);

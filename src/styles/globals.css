@@ -156,3 +156,10 @@ body:has(.stage) .topbar .tab[aria-current="step"] { background: rgb(255 255 255
 body:has(.stage) .topbar .quiet:hover { background: rgb(255 255 255 / .08); color: #fff; }
 body:has(.stage) .topbar :focus-visible { outline-color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+
+/* Phones: logo mark and file actions share a row, the steps sit under them */
+@media (max-width: 639px) {
+  .topbar .display { display: none; }
+  .topbar nav { order: 3; width: 100%; }
+  .topbar nav .tab { flex: 1; }
+}

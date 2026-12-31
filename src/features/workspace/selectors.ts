@@ -5,8 +5,12 @@ export const hasOpenFlag = (state: ProjectState, itemId: string) => state.review
 
 export function categoryOf(state: ProjectState, item: Item): Category {
   if (item.commitment === 'excluded') return 'excluded';
-  return item.commitment === 'tentative' || hasOpenFlag(state, item.id) ? 'unclear' : 'confirmed';
+  // a flag on a point already reviewed (a change waiting for the client) does not undo the agreement
+  return item.commitment === 'tentative' || (item.reviewStatus === 'pending' && hasOpenFlag(state, item.id)) ? 'unclear' : 'confirmed';
 }
+
+export const waitingChange = (state: ProjectState, itemId: string) =>
+  state.decisions.find((d) => d.status === 'open' && d.pendingChange?.status === 'pending' && d.pendingChange.targetItemId === itemId);
 
 export const activeItems = (state: ProjectState) => state.items.filter((i) => i.lifecycle === 'active');
 export const missingDecisions = (state: ProjectState): Decision[] =>

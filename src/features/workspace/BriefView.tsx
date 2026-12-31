@@ -75,7 +75,16 @@ export function BriefView({ embedded = false, project, update, onAsk, wording, o
 function Artifacts({ project, wording, onWording }: Pick<Props, 'project' | 'wording' | 'onWording'>) {
   const result = compileArtifacts(project);
   if (!result.ok) return <p role="alert" className="panel p-6">{result.error.message}</p>;
-  const out = result.value;
+  // the copied brief goes to people, so internal labels are taken out
+  const out = {
+    ...result.value,
+    brief: result.value.brief
+      .split('\n')
+      .filter((line) => !line.endsWith('(dismissed)'))
+      .join('\n')
+      .replace(/^- \[(?:quote-blocking|effort-shaping|detail)\] /gm, '- ')
+      .replace(/ \((?:pending|accepted)\)$/gm, ''),
+  };
   // Wording edits here change only the copy, not the project. A project change rebuilds it.
   const brief = wording?.base === out.brief ? wording.text : out.brief;
   const lists = [

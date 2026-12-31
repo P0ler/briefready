@@ -30,7 +30,7 @@ function rowsOf(project: ProjectState, all: StateChange[]): Row[] {
         return [{ changes: [c], label: excluded ? 'Withdrawn' : 'Revised', category: excluded ? 'excluded' : undefined, before: old && old.title !== title ? old.title : '', title, evidence: c.next.evidence?.slice(-1) }];
       }
       case 'add_decision':
-        return [{ changes: [c], label: 'New question', category: 'missing', title: c.decision.question, evidence: c.decision.evidence }];
+        return [{ changes: [c], label: c.decision.pendingChange ? 'Ask the client to confirm' : 'New question', category: c.decision.pendingChange ? 'unclear' : undefined, title: c.decision.question, evidence: c.decision.evidence }];
       case 'resolve_decision':
         return [{ changes: [c], label: 'Answered', title: `${project.decisions.find((d) => d.id === c.decisionId)?.question ?? 'Question'} ${c.nextAnswer.text}`, evidence: c.nextAnswer.evidence }];
       case 'add_recommendation':

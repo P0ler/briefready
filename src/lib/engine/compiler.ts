@@ -8,6 +8,7 @@ import { validateProjectState } from "./integrity";
 import { prioritizeDecisions } from "./scopeguard";
 import {
   canBeClientConfirmed,
+  detectContextualSignals,
   extractNormalizedAmounts,
   getBudgetConflictStatus,
   hasExactEvidenceSpan,
@@ -148,16 +149,18 @@ export function compileArtifacts(
   );
   const inadequateIds = new Set(inadequateEvidenceItems.map((i) => i.id));
 
-  // Scope-gating conditional gate: items whose latest supporting client sentence
-  // is a scope-gating condition (e.g., "If sales go well, add online ordering")
-  // cannot become agreed commitments via ordinary review alone.
-  const hasUnresolvedScopeCondition = (item: Item): boolean => {
+  // Scope-gating conditional & unresolved uncertainty gate: items whose latest
+  // supporting client sentence is a scope-gating condition or uncertainty cue
+  // (English or bounded Hinglish) cannot become agreed commitments via ordinary
+  // review alone.
+  const hasUnresolvedScopeConditionOrUncertainty = (item: Item): boolean => {
     const latestEv = item.evidence[item.evidence.length - 1];
     if (!latestEv) return false;
     const source = sourceMap.get(latestEv.sourceId);
     if (!source) return false;
     const ctx = sentenceContextAround(source.text, latestEv.start, latestEv.end);
-    return isScopeGatingConditionalSentence(ctx);
+    if (isScopeGatingConditionalSentence(ctx)) return true;
+    return detectContextualSignals(ctx).some((s) => s.kind === "uncertainty");
   };
   const conditionalScopeItems = activeItems.filter(
     (item) =>
@@ -167,7 +170,7 @@ export function compileArtifacts(
       item.commitment === "confirmed" &&
       item.provenance === "client-quoted" &&
       canBeClientConfirmed(item, sourceMap) &&
-      hasUnresolvedScopeCondition(item)
+      hasUnresolvedScopeConditionOrUncertainty(item)
   );
   const conditionalIds = new Set(conditionalScopeItems.map((i) => i.id));
 

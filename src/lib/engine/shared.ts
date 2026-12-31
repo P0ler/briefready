@@ -30,17 +30,17 @@ const CONTEXTUAL_SIGNAL_PATTERNS: ReadonlyArray<{
   {
     kind: "uncertainty",
     pattern:
-      /\b(?:maybe|might|perhaps|possibly|not\s+sure|unsure|haven't\s+decided|havent\s+decided|undecided|tbd|to\s+be\s+confirmed|probably|hopefully)\b/i,
+      /\b(?:maybe|might|perhaps|possibly|not\s+sure|unsure|haven't\s+decided|havent\s+decided|undecided|tbd|to\s+be\s+confirmed|probably|hopefully|shayad|dekhte\s+hain|pakka\s+nahi|confirm\s+nahi|soch\s+rahe)\b/i,
   },
   {
     kind: "conditional",
     pattern:
-      /\b(?:if|unless|depending\s+on|only\s+when|assuming|provided\s+that|in\s+case|whether)\b/i,
+      /\b(?:if|unless|depending\s+on|only\s+when|assuming|provided\s+that|in\s+case|whether)\b|\bagar\b(?=[^.!?\n]{1,60}\b(?:toh|to|ho|hoga|hogi|hua|rahi|raha|rahe|mile|chahte|chahiye|zaroorat|sales|budget|revenue|team|client|possible)\b)/i,
   },
   {
     kind: "negation",
     pattern:
-      /\b(?:no|not|never|don't|do\s+not|without|exclude|excluding|skip|none)\b/i,
+      /\b(?:no|not|never|don't|do\s+not|without|exclude|excluding|skip|none|nahi)\b|\bmat\s+(?:karo|karna|add|lagao|daalo|daalna|rakhna|banao|use|include)\b|\bbina\s+(?:[a-z]+\s+){0,2}(?:payment|login|app|gallery|signup|booking|checkout|extra|kisi|delay|charge|cost)\b/i,
   },
 ];
 
@@ -160,7 +160,7 @@ export function canBeClientConfirmed(
 }
 
 const DEFERRAL_QUALIFIER_PATTERN =
-  /\b(?:not\s+now|not\s+yet|hold\s+off|pause\s+for\s+now|wait\s+until|for\s+now|later|next\s+(?:quarter|month|year)|after\s+launch|in\s+phase\s*(?:2|two)|phase\s*(?:2|two)|once\s+we|down\s+the\s+road|someday|eventually)\b/i;
+  /\b(?:not\s+now|not\s+yet|hold\s+off|pause\s+for\s+now|wait\s+until|for\s+now|later|next\s+(?:quarter|month|year)|after\s+launch|in\s+phase\s*(?:2|two)|phase\s*(?:2|two)|once\s+we|down\s+the\s+road|someday|eventually|abhi\s+nahi|baad\s+mein|agle\s+(?:mahine|saal|quarter)|abhi\s+ke\s+liye|dekhte\s+hain)\b/i;
 
 export interface PendingChangeAuthResult {
   authorized: boolean;
@@ -310,7 +310,7 @@ export function isAdequateItemEvidence(
 const SCOPE_GATING_LEADING_CLAUSE =
   /^\s*(?:depending\s+on|assuming|provided\s+that|subject\s+to)\b/i;
 const SCOPE_GATING_BUSINESS_CONDITION =
-  /\b(?:if|unless|only\s+if|depending\s+on|assuming|provided\s+that|in\s+case)\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team\s+expands?|we\s+grow|go(?:es)?\s+well|picks?\s+up|works?\s+out|phase\s*(?:2|two)|next\s+(?:quarter|month|year)|after\s+launch|traffic\s+grows?|approv(?:ed|al)|if\s+needed|if\s+required|if\s+time\s+allows?|if\s+possible|later)\b/i;
+  /\b(?:if|unless|only\s+if|depending\s+on|assuming|provided\s+that|in\s+case)\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team\s+expands?|we\s+grow|go(?:es)?\s+well|picks?\s+up|works?\s+out|phase\s*(?:2|two)|next\s+(?:quarter|month|year)|after\s+launch|traffic\s+grows?|approv(?:ed|al)|if\s+needed|if\s+required|if\s+time\s+allows?|if\s+possible|later)\b|\bagar\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team|achhi|achha|bada|badi|hoga|hogi|hua|toh|baad\s+mein|zaroorat)\b/i;
 const BEHAVIORAL_UX_CONDITION =
   /\b(?:if|when)\s+(?:a\s+|the\s+)?(?:login|password|form|payment|request|upload|search|user|order|session|photo|image|link|api|server|email)\b[^.!?\n]{0,50}\b(?:fails?|wrong|invalid|empty|missing|times?\s+out|errors?|submitted?|placed|succeeds?|expires?)\b/i;
 

@@ -1,0 +1,279 @@
+import type { DecisionTemplate, ProjectDomain } from "./types";
+
+const DOMAIN_PATTERNS: ReadonlyArray<{
+  domain: Exclude<ProjectDomain, "general">;
+  pattern: RegExp;
+}> = [
+  {
+    domain: "website",
+    pattern:
+      /\b(?:web\s*site|web\s*app|landing\s+page|online\s+store|e-?commerce|restaurant\s+site|online\s+menu|booking\s+form)\b/i,
+  },
+  {
+    domain: "design",
+    pattern:
+      /\b(?:logo|brand\s+identity|branding|visual\s+identity|business\s+card|flyer|poster|brochure|packaging|social\s+media\s+graphics)\b/i,
+  },
+  {
+    domain: "video",
+    pattern:
+      /\b(?:video\s+edit(?:ing)?|reel(?:s)?|short-?form\s+video|youtube\s+video|raw\s+footage|promo\s+video|motion\s+graphics|documentary)\b/i,
+  },
+];
+
+/**
+ * Conservatively infers a project domain from existing project text.
+ * Returns `"general"` when no domain matches unambiguously.
+ */
+export function inferProjectDomain(text: string): ProjectDomain {
+  const matches = DOMAIN_PATTERNS.filter(({ pattern }) => pattern.test(text));
+  if (matches.length === 1) {
+    return matches[0]!.domain;
+  }
+  return "general";
+}
+
+export const WEBSITE_TEMPLATES: readonly DecisionTemplate[] = [
+  {
+    key: "website.ordering_method",
+    title: "Food or product ordering method",
+    question:
+      "How will customers complete orders (for example, online payment checkout, WhatsApp ordering, or phone call)?",
+    impact: "quote-blocking",
+    options: [
+      { label: "Online payment checkout" },
+      { label: "WhatsApp ordering" },
+      { label: "Phone call / inquiry" },
+    ],
+    coveredBy: /\b(?:order(?:ing)?|checkout|whatsapp|payment\s+method)\b/i,
+    contextRequired:
+      /\b(?:food\s+order(?:ing)?|online\s+order(?:ing)?|takeaway|delivery\s+order|shopping\s+cart|checkout)\b/i,
+  },
+  {
+    key: "website.auth_roles",
+    title: "User accounts and access roles",
+    question:
+      "Which user roles need login access, and what can each role do after signing in?",
+    impact: "effort-shaping",
+    options: [
+      { label: "Single customer role" },
+      { label: "Customer and admin roles" },
+      { label: "Multiple custom roles" },
+    ],
+    coveredBy: /\b(?:login|sign[- ]?in|auth(?:entication)?|user\s+roles?|accounts?)\b/i,
+    contextRequired:
+      /\b(?:login|sign[- ]?in|auth(?:entication)?|user\s+accounts?|member(?:ship)?\s+portal|dashboard)\b/i,
+  },
+  {
+    key: "website.cms_updates",
+    title: "Content update workflow",
+    question:
+      "Will you update site content yourself through an admin/CMS panel, or send updates to the builder?",
+    impact: "effort-shaping",
+    options: [
+      { label: "Self-managed CMS / admin panel" },
+      { label: "Builder-managed updates" },
+    ],
+    coveredBy: /\b(?:cms|admin\s+panel|content\s+update|edit\s+content|self[- ]?managed)\b/i,
+    contextRequired:
+      /\b(?:cms|blog|admin\s+panel|self[- ]?edit|update\s+the\s+menu|manage\s+content)\b/i,
+  },
+  {
+    key: "website.content_source",
+    title: "Copy and media ownership",
+    question:
+      "Who will provide the final website copy, logos, and photography?",
+    impact: "effort-shaping",
+    options: [
+      { label: "Client provides final assets" },
+      { label: "Builder sources/writes assets" },
+      { label: "Shared responsibility" },
+    ],
+    coveredBy: /\b(?:copy|photos?|photography|media|assets?|content\s+source|provide\s+text)\b/i,
+  },
+  {
+    key: "website.hosting_domain",
+    title: "Domain and hosting setup",
+    question:
+      "Do you already own a domain and hosting account, or should deployment setup be included?",
+    impact: "detail",
+    options: [
+      { label: "Client already has domain and hosting" },
+      { label: "Builder sets up hosting" },
+    ],
+    coveredBy: /\b(?:domain|hosting|deployment|dns|server)\b/i,
+  },
+];
+
+export const DESIGN_TEMPLATES: readonly DecisionTemplate[] = [
+  {
+    key: "design.deliverable_formats",
+    title: "Final deliverable file formats",
+    question:
+      "Which final file formats do you need (for example, SVG, PNG, PDF, or editable source files)?",
+    impact: "effort-shaping",
+    options: [
+      { label: "Digital package (SVG, PNG)" },
+      { label: "Digital plus editable source files" },
+    ],
+    coveredBy: /\b(?:file\s+formats?|svg|png|eps|source\s+files?|deliverable\s+formats?)\b/i,
+  },
+  {
+    key: "design.revision_rounds",
+    title: "Concept and revision limits",
+    question:
+      "How many initial concepts and revision rounds should be included in scope?",
+    impact: "effort-shaping",
+    options: [
+      { label: "2 concepts, 2 revision rounds" },
+      { label: "3 concepts, 3 revision rounds" },
+    ],
+    coveredBy: /\b(?:revision|concept|iteration|feedback\s+round)\b/i,
+  },
+  {
+    key: "design.print_specs",
+    title: "Print-production specifications",
+    question:
+      "What print specifications are required (dimensions, bleed, CMYK color profile, paper stock)?",
+    impact: "effort-shaping",
+    options: [
+      { label: "Standard CMYK print-ready PDF" },
+      { label: "Custom printer specifications" },
+    ],
+    coveredBy: /\b(?:print\s+spec|cmyk|bleed|dpi|printer\s+requirements?)\b/i,
+    contextRequired:
+      /\b(?:print(?:ed|ing)?|business\s+cards?|packaging|brochures?|flyers?|posters?|signage|merch)\b/i,
+    excludedBy:
+      /\b(?:digital[- ]?only|web[- ]?only|no\s+print(?:ing)?|online[- ]?only)\b/i,
+  },
+  {
+    key: "design.brand_guidelines",
+    title: "Brand usage guidelines",
+    question:
+      "Should the project include a brand guidelines document covering colors, typography, and logo spacing?",
+    impact: "detail",
+    options: [
+      { label: "One-page style sheet" },
+      { label: "Full brand guidelines" },
+      { label: "Logo files only" },
+    ],
+    coveredBy: /\b(?:brand\s+guide|style\s+guide|typography|color\s+palette|usage\s+rules?)\b/i,
+    contextRequired: /\b(?:brand\s+identity|brand\s+guide|style\s+guide|palette|typography)\b/i,
+  },
+];
+
+export const VIDEO_TEMPLATES: readonly DecisionTemplate[] = [
+  {
+    key: "video.revision_rounds",
+    title: "Video revision limits",
+    question:
+      "How many rounds of editing revisions are included in the quoted scope?",
+    impact: "effort-shaping",
+    options: [
+      { label: "1 revision round" },
+      { label: "2 revision rounds" },
+      { label: "3 revision rounds" },
+    ],
+    coveredBy: /\b(?:revisions?|feedback\s+rounds?|re-?edits?|changes?\s+included)\b/i,
+  },
+  {
+    key: "video.footage_ownership",
+    title: "Footage and asset ownership",
+    question:
+      "Who supplies the raw footage, music, and stock assets, and who holds usage licenses?",
+    impact: "quote-blocking",
+    options: [
+      { label: "Client supplies all footage and licenses" },
+      { label: "Editor sources licensed stock/music" },
+      { label: "Mixed responsibility" },
+    ],
+    coveredBy: /\b(?:raw\s+footage|footage\s+ownership|stock|music\s+licen[sc]e|assets?)\b/i,
+  },
+  {
+    key: "video.turnaround",
+    title: "Turnaround and delivery schedule",
+    question:
+      "What is the expected turnaround time for the first cut and final delivery?",
+    impact: "quote-blocking",
+    options: [
+      { label: "Standard (5–7 business days)" },
+      { label: "Rush (48–72 hours)" },
+      { label: "Milestone schedule" },
+    ],
+    coveredBy: /\b(?:turnaround|deadline|delivery\s+date|first\s+cut|timeline|schedule)\b/i,
+  },
+  {
+    key: "video.aspect_ratios",
+    title: "Output formats and aspect ratios",
+    question:
+      "Which aspect ratios and resolution formats are needed (for example, 16:9 horizontal, 9:16 vertical, 4K/1080p)?",
+    impact: "detail",
+    options: [
+      { label: "16:9 (1080p)" },
+      { label: "9:16 vertical (1080p)" },
+      { label: "Both 16:9 and 9:16" },
+    ],
+    coveredBy: /\b(?:aspect\s+ratio|16:9|9:16|vertical|horizontal|4k|1080p|resolution)\b/i,
+  },
+];
+
+export const GENERAL_TEMPLATES: readonly DecisionTemplate[] = [
+  {
+    key: "general.deliverables",
+    title: "Final deliverables list",
+    question:
+      "What exact final deliverables must be handed over for the project to be complete?",
+    impact: "quote-blocking",
+    options: [],
+    coveredBy: /\b(?:deliverables?|handover|final\s+outputs?|scope\s+items?)\b/i,
+  },
+  {
+    key: "general.deadline",
+    title: "Target timeline and deadline",
+    question: "What is the target completion date or launch deadline?",
+    impact: "quote-blocking",
+    options: [],
+    coveredBy: /\b(?:deadline|timeline|launch\s+date|due\s+date|turnaround|schedule)\b/i,
+  },
+  {
+    key: "general.budget",
+    title: "Budget boundaries",
+    question: "What is the target budget range or cap for this project?",
+    impact: "effort-shaping",
+    options: [],
+    coveredBy: /\b(?:budget|cost|price\s+range|quote\s+cap|investment)\b/i,
+  },
+  {
+    key: "general.responsibilities",
+    title: "Client and builder responsibilities",
+    question:
+      "Which inputs, approvals, or tasks are the client's responsibility versus the builder's?",
+    impact: "effort-shaping",
+    options: [],
+    coveredBy: /\b(?:responsibilit|who\s+will|client\s+provides|owner(?:ship)?)\b/i,
+  },
+  {
+    key: "general.acceptance",
+    title: "Acceptance criteria",
+    question:
+      "How will we confirm that each deliverable meets expectations before sign-off?",
+    impact: "detail",
+    options: [],
+    coveredBy: /\b(?:acceptance|sign[- ]?off|approval\s+criteria|definition\s+of\s+done)\b/i,
+  },
+];
+
+export function getTemplatesForDomain(
+  domain: ProjectDomain
+): readonly DecisionTemplate[] {
+  switch (domain) {
+    case "website":
+      return WEBSITE_TEMPLATES;
+    case "design":
+      return DESIGN_TEMPLATES;
+    case "video":
+      return VIDEO_TEMPLATES;
+    case "general":
+      return GENERAL_TEMPLATES;
+  }
+}

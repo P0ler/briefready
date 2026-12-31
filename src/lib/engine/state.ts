@@ -13,6 +13,7 @@ import {
 } from "@/lib/contracts";
 import { verifyEvidence } from "./evidence";
 import { validateExtraction } from "./extraction";
+import { buildMissingDecisionsFromTemplates } from "./gaps";
 import { validateProjectState } from "./integrity";
 import { createSequentialIdFactory, fail, ok, unique } from "./shared";
 
@@ -223,7 +224,14 @@ export function createProjectState(
     reviewFlags,
   };
 
-  const integrity = validateProjectState(state);
+  // Append domain-aware missing decisions idempotently (never duplicating AI decisions).
+  const missingDecisions = buildMissingDecisionsFromTemplates(state);
+  const enrichedState: ProjectState =
+    missingDecisions.length > 0
+      ? { ...state, decisions: [...state.decisions, ...missingDecisions] }
+      : state;
+
+  const integrity = validateProjectState(enrichedState);
   if (!integrity.ok) {
     return integrity;
   }

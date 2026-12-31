@@ -40,7 +40,11 @@ describe("createProjectState", () => {
       "item_3",
       "item_4",
     ]);
-    expect(state.decisions.map((d) => d.id)).toEqual(["dec_1"]);
+    expect(state.decisions[0]!.id).toBe("dec_1");
+    expect(state.decisions.map((d) => d.id)).toContain("dec_1");
+    expect(state.decisions.map((d) => d.id)).not.toContain(
+      "website.ordering_method"
+    );
     expect(state.decisions[0]!.options.map((o) => o.id)).toEqual([
       "opt_1",
       "opt_2",

@@ -93,11 +93,19 @@ function Draft({ project }: { project: ProjectState }) {
   const questions = out.ok ? out.value.questions : [];
   const intro = 'Hi, thanks for your message. Before I give you a price and timeline, could you confirm a few details?';
   const lines = questions.filter((q) => !skip.includes(q.decisionId)).map((q, i) => `${i + 1}. ${q.text}`);
+  const message = `${intro}\n\n${lines.join('\n')}`;
   return (
     <section className="panel p-5" aria-labelledby="draft-title">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         <h2 id="draft-title" className="text-base">Client reply draft</h2>
-        {lines.length > 0 && <CopyButton text={`${intro}\n\n${lines.join('\n')}`} label="Copy questions" className="btn btn-ink btn-small" />}
+        {lines.length > 0 && (
+          // these open the user's own app with the text filled in; nothing is sent until they press send there
+          <span className="flex flex-wrap gap-2">
+            <a className="btn btn-line btn-small" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+            <a className="btn btn-line btn-small" href={`mailto:?subject=${encodeURIComponent('A few questions before I quote')}&body=${encodeURIComponent(message)}`}>Email</a>
+            <CopyButton text={message} label="Copy questions" className="btn btn-ink btn-small" />
+          </span>
+        )}
       </div>
       {!out.ok ? <p role="alert" className="mt-3">{out.error.message}</p> : questions.length === 0 ? <p className="soft mt-3">No open questions left</p> : (
         <div className="recess mt-3 space-y-3 p-4">

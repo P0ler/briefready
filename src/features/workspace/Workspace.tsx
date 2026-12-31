@@ -5,6 +5,7 @@ import mark from '@/app/icon.jpg';
 import { BriefView } from './BriefView';
 import { Landing } from './Landing';
 import { PasteView } from './PasteView';
+import { ProjectsView } from './ProjectsView';
 import { QuestionsView } from './QuestionsView';
 import { useWorkspace, type View } from './useWorkspace';
 
@@ -40,10 +41,11 @@ function Screens({ ready }: { ready: boolean }) {
             ))}
           </nav>
           <div className="flex flex-wrap items-center gap-1">
+            <button type="button" className="quiet" aria-current={view === 'projects' ? 'page' : undefined} onClick={() => w.go('projects')}>Projects{w.projects.length > 0 && ` (${w.projects.length})`}</button>
             {project && (
               <>
                 <button type="button" className="quiet" onClick={w.save}>Save file</button>
-                <button type="button" className="quiet" onClick={() => { if (window.confirm('Clear this project from this browser?')) w.clear(); }}>New message</button>
+                <button type="button" className="quiet" onClick={w.startNew}>New project</button>
               </>
             )}
             <label className="file-picker quiet flex items-center">
@@ -67,6 +69,7 @@ function Screens({ ready }: { ready: boolean }) {
             {w.isExample && (view === 'brief' || view === 'ask') && <p className="cat-unclear tag">Saved example, made-up client, no AI used</p>}
           </div>
           {view === 'home' && <Landing onPaste={() => w.go('paste')} onExample={w.openExample} />}
+          {view === 'projects' && <ProjectsView workspace={w} />}
           {view === 'paste' && <PasteView busy={w.busy} onAnalyse={w.analyse} onCancel={w.cancel} onExample={w.openExample} />}
           {view === 'brief' && project && <BriefView key={project.id} project={project} update={w.update} onAsk={() => w.go('ask')} wording={w.wording} onWording={w.setWording} />}
           {view === 'ask' && project && <QuestionsView project={project} workspace={w} />}

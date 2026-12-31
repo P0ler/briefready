@@ -1,0 +1,75 @@
+/* the page has its own footer */
+body:has(.lp) footer:not(.lp footer) { display: none; }
+
+/* 1. the product, on a coral card with two more cards behind it */
+.o-demo > section { border: 0; background: none; padding: clamp(5rem, 10vw, 9rem) clamp(1rem, 2.2vw, 1.875rem); }
+.o-demo > section > div { position: relative; }
+.o-demo h2 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); }
+.o-demo .preview-window { max-height: none; margin-top: 5.5rem; padding: clamp(.75rem, 3vw, 2.5rem) clamp(.75rem, 3vw, 2.5rem) 0; border: 0; border-radius: 28px; background: var(--coral); mask-image: none;
+  box-shadow: 0 -34px 0 -18px var(--lime), 0 -66px 0 -34px var(--steel); }
+.o-demo .preview-window > div { height: min(38rem, 78svh); overflow: hidden; border-radius: 14px 14px 0 0; background: var(--canvas); }
+.o-demo .btn:not(.preview-window .btn):not(.preview-window .btn) { position: absolute; z-index: 1; bottom: 2rem; left: 50%; translate: -50% 0; min-height: 3.25rem; padding: 0 1.75rem; border: 0; border-radius: 999px; background: var(--lp-ink); color: #fff; font-size: 15px; white-space: nowrap; box-shadow: 0 10px 30px rgb(0 0 0 / .28); }
+@supports (animation-timeline: view()) {
+  .o-demo .preview-window { animation: o-stack linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+}
+@keyframes o-stack { from { transform: translateY(70px) scale(.93); box-shadow: 0 0 0 -18px var(--lime), 0 0 0 -34px var(--steel); } }
+
+/* 2. questions */
+.o-faq { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 2.5rem 1.5rem; padding: clamp(5rem, 10vw, 9rem) clamp(1rem, 2.2vw, 1.875rem); border-top: 1px solid #f6d9d6;
+  background: linear-gradient(#f6d9d6 1px, transparent 1px) 0 0 / 34px 34px, linear-gradient(90deg, #f6d9d6 1px, transparent 1px) 0 0 / 34px 34px; }
+.o-faq-head { position: sticky; top: 7rem; }
+.o-faq-head .lp-hand { font-size: 1.6rem; line-height: 1.3; font-weight: 600; }
+.o-faq h2 { max-width: 11em; font-size: clamp(2.2rem, 3.9vw, 3.5rem); line-height: 1; text-wrap: balance; }
+.o-faq details { border-bottom: 1px solid var(--lp-line); interpolate-size: allow-keywords; }
+.o-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 4.1rem; padding: .75rem 0; cursor: pointer; list-style: none; font-size: clamp(1.1rem, 1.7vw, 1.45rem); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+.o-faq summary::-webkit-details-marker { display: none; }
+.o-faq summary i { flex: none; width: 26px; height: 26px; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; transition: rotate .4s cubic-bezier(.2, 0, 0, 1); }
+.o-faq summary:hover i { rotate: 90deg; }
+.o-faq [open] summary i { rotate: 135deg; }
+.o-faq details p { max-width: 60ch; padding: 0 3rem 1.6rem 0; font-size: 1.05rem; line-height: 1.5; }
+.o-faq details::details-content { height: 0; overflow: clip; transition: height .4s cubic-bezier(.2, 0, 0, 1), content-visibility .4s allow-discrete; }
+.o-faq details[open]::details-content { height: auto; }
+
+/* 3. the words arrive one after another while the stage is held; --p is set by Outro.tsx */
+.o-track { height: 260vh; }
+.o-words { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; font-size: clamp(3.2rem, min(8.6vw, 15svh), 8.5rem); font-weight: 600; line-height: 1; letter-spacing: -.045em; }
+.o-words span { --t: clamp(0, 1 + var(--p, 0) * 7.5 - var(--i), 1); position: absolute; left: var(--x); top: var(--y); white-space: nowrap; opacity: var(--t); transform: translate(calc((1 - var(--t)) * var(--from)), calc((1 - var(--t)) * 12vh)); }
+
+/* 4. the end */
+.o-end { display: grid; grid-template-columns: 1fr minmax(0, 40.5rem) 1fr; align-items: center; gap: clamp(1rem, 3vw, 3rem); min-height: 100svh; padding: 2.4rem clamp(1rem, 3vw, 3rem);
+  background: radial-gradient(#94bdf6 1.3px, transparent 1.6px) 0 0 / 8px 8px, radial-gradient(#c6dcff 1.3px, transparent 1.6px) 4px 4px / 8px 8px, #aed0ff; }
+.o-fig { width: 100%; max-width: 17rem; justify-self: center; }
+.o-fig rect { opacity: 0; animation: o-glint 4s steps(1) infinite; }
+@keyframes o-glint { 0%, 100% { opacity: 0; } 12% { opacity: 1; } 34% { opacity: 0; } }
+.o-mid { display: grid; gap: 3px; }
+.o-card { --e: 28px; position: relative; display: grid; align-content: center; justify-items: center; min-height: min(36rem, 72svh); padding: 4.5rem 2.75rem; border-radius: 14px; text-align: center;
+  background: linear-gradient(var(--lp-line) 0 0) 0 var(--e) / 100% 1px, linear-gradient(var(--lp-line) 0 0) 0 calc(100% - var(--e)) / 100% 1px, linear-gradient(var(--lp-line) 0 0) var(--e) 0 / 1px 100%, linear-gradient(var(--lp-line) 0 0) calc(100% - var(--e)) 0 / 1px 100%, #fff; background-repeat: no-repeat; }
+.o-tl, .o-tr { top: var(--e); } .o-bl, .o-br { top: calc(100% - var(--e)); }
+.o-tl, .o-bl { left: var(--e); } .o-tr, .o-br { left: calc(100% - var(--e)); }
+.o-card h2 { font-size: clamp(2.1rem, 4vw, 3.4rem); line-height: 1; text-wrap: balance; }
+.o-card .lp-hand { margin-top: .75rem; font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.o-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem 1.25rem; margin-top: 2.25rem; }
+.o-link { min-height: 2.75rem; cursor: pointer; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.o-minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.o-minis > div { display: grid; align-content: start; justify-items: start; padding: .8rem 1.25rem 1rem; border-radius: 14px; background: #fff; font-size: 15px; }
+.o-minis a, .o-minis button { display: flex; align-items: center; min-height: 2.5rem; cursor: pointer; text-align: left; color: inherit; text-decoration: none; }
+.o-minis a:hover, .o-minis button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.o-minis p { padding-top: .5rem; }
+.o-minis .o-note { padding-top: .2rem; font-size: 13px; line-height: 1.35; color: #5f5f5c; }
+
+@media (max-width: 860px) {
+  .o-faq { grid-template-columns: minmax(0, 1fr); }
+  .o-faq-head { position: static; }
+  .o-words span { left: var(--m); }
+  .o-end { grid-template-columns: 1fr 1fr; align-content: center; }
+  .o-fig { max-width: 8.5rem; }
+  .o-fig-chat { order: -2; } .o-fig-page { order: -1; }
+  .o-mid { grid-column: 1 / -1; }
+  .o-card { --e: 18px; min-height: 25rem; padding: 3.5rem 1.75rem; }
+}
+@media (max-width: 520px) { .o-minis { grid-template-columns: 1fr 1fr; } .o-minis > :last-child { grid-column: 1 / -1; } .o-minis > div { padding-inline: 1rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .o-track { height: auto; }
+  .o-words { position: relative; }
+  .o-words span { --t: 1; }
+}

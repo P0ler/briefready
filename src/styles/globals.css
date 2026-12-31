@@ -117,11 +117,3 @@ main.lp h1:not(.mega) { font-stretch: 118%; font-size: clamp(30px, 4vw, 48px); l
 .preview-window > div > div { animation: none; }
 .preview-window h1 { font-size: 1.5rem !important; }
 .preview-window .arrive { animation: none; }
-
-/* Phones: logo mark and file actions share a row, the steps sit under them */
-@media (max-width: 639px) {
-  .topbar .display { display: none; }
-  .topbar nav { order: 3; width: 100%; }
-  .topbar nav .tab { flex: 1; }
-}
-

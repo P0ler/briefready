@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
 import type { ProjectState } from '@/lib/contracts';
-import { acceptAll, compileArtifacts } from '@/lib/engine';
+import { compileArtifacts, updateItemManually } from '@/lib/engine';
 import { CATEGORY_LABEL, CopyButton, SourceSheet, type Category } from '@/components/ui';
 import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, highlightsFor, missingDecisions, suggestions } from './selectors';
 import { PointList } from './PointList';
-import type { Workspace } from './useWorkspace';
+import type { Change, Workspace } from './useWorkspace';
 
 type Props = { project: ProjectState; update: Workspace['update']; onAsk: () => void; wording: Workspace['wording']; onWording: Workspace['setWording'] };
 
@@ -20,7 +20,7 @@ export function BriefView({ project, update, onAsk, wording, onWording }: Props)
   for (const item of items) counts[categoryOf(project, item)]++;
   counts.suggested += addedSuggestions(project).length;
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  const acceptable = items.filter((i) => i.reviewStatus === 'pending' && !hasOpenFlag(project, i.id)).length;
+  const acceptable = items.filter((i) => i.reviewStatus === 'pending' && !hasOpenFlag(project, i.id));
   const open = project.decisions.filter((d) => d.status === 'open').length;
 
   /** Clicking a highlighted phrase goes to its point, which may be far down the list. */
@@ -40,7 +40,7 @@ export function BriefView({ project, update, onAsk, wording, onWording }: Props)
           <div role="tablist" aria-label="Brief view" className="segment">
             {(['Points', 'Brief'] as const).map((t) => <button key={t} role="tab" type="button" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>{t}</button>)}
           </div>
-          {acceptable > 0 && <button type="button" className="btn btn-line" onClick={() => update(acceptAll)}>Accept {acceptable} quoted</button>}
+          {acceptable.length > 0 && <button type="button" className="btn btn-line" onClick={() => update(...acceptable.map((i): Change => (at) => updateItemManually({ ...at, itemId: i.id, patch: { reviewStatus: 'reviewed' } })))}>Accept {acceptable.length} quoted</button>}
           <button type="button" className="btn btn-ink" onClick={onAsk}>Draft questions ({open})</button>
         </div>
       </div>
@@ -70,7 +70,9 @@ export function BriefView({ project, update, onAsk, wording, onWording }: Props)
 }
 
 function Artifacts({ project, wording, onWording }: Pick<Props, 'project' | 'wording' | 'onWording'>) {
-  const out = compileArtifacts(project);
+  const result = compileArtifacts(project);
+  if (!result.ok) return <p role="alert" className="panel p-6">{result.error.message}</p>;
+  const out = result.value;
   // Wording edits here change only the copy, not the project. A project change rebuilds it.
   const brief = wording?.base === out.brief ? wording.text : out.brief;
   const lists = [

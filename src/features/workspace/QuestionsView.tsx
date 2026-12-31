@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import type { Decision, ProjectState } from '@/lib/contracts';
-import { compileArtifacts, prioritizeDecisions, resolveDecision } from '@/lib/engine';
+import { compileArtifacts, prioritizeDecisions, reopenDecision, resolveDecision } from '@/lib/engine';
 import { CopyButton } from '@/components/ui';
 import { ReplyPanel } from './ReplyPanel';
 import type { Workspace } from './useWorkspace';
@@ -19,7 +19,7 @@ export function QuestionsView({ project, workspace }: { project: ProjectState; w
   const off = ordered.filter((d) => d.status === 'deactivated');
   // Answering or reopening removes the button that was used, so keep keyboard focus in the list.
   const heading = useRef<HTMLHeadingElement>(null);
-  const update: Workspace['update'] = (change) => { workspace.update(change); heading.current?.focus({ preventScroll: true }); };
+  const update: Workspace['update'] = (...changes) => { workspace.update(...changes); heading.current?.focus({ preventScroll: true }); };
   const blocking = open.filter((d) => d.impact === 'quote-blocking').length;
   return (
     <main className="enter mx-auto max-w-[80rem] space-y-6 px-6 py-6">
@@ -44,7 +44,7 @@ export function QuestionsView({ project, workspace }: { project: ProjectState; w
                     <p className="font-semibold">{d.answer?.text}</p>
                     <div className="flex items-center justify-between gap-2">
                       <span className="soft text-[13px]">{d.answer?.evidence.length ? 'From the client' : 'Your note, not confirmed'}</span>
-                      <button type="button" className="quiet" onClick={() => update((s, now) => resolveDecision(s, d.id, { optionId: null, text: '' }, now))}>Reopen</button>
+                      <button type="button" className="quiet" onClick={() => update((at) => reopenDecision({ ...at, decisionId: d.id }))}>Reopen</button>
                     </div>
                   </li>
                 ))}
@@ -70,7 +70,7 @@ export function QuestionsView({ project, workspace }: { project: ProjectState; w
 function Question({ decision, update }: { decision: Decision; update: Workspace['update'] }) {
   const [text, setText] = useState('');
   const [label, cls] = IMPACT[decision.impact];
-  const answer = (optionId: string | null, value: string) => update((s, now) => resolveDecision(s, decision.id, { optionId, text: value }, now));
+  const answer = (optionId: string | null, value: string) => update((at) => resolveDecision({ ...at, decisionId: decision.id, answer: { optionId, text: value.trim(), evidence: [] } }));
   return (
     <li className="paper p-4">
       <span className={`tag ${cls}`}>{label}</span>
@@ -90,7 +90,8 @@ function Question({ decision, update }: { decision: Decision; update: Workspace[
 /** A ready-to-send message built from the questions the freelancer keeps ticked. Leave undecided ones ticked. */
 function Draft({ project }: { project: ProjectState }) {
   const [skip, setSkip] = useState<string[]>([]);
-  const questions = compileArtifacts(project).questions;
+  const out = compileArtifacts(project);
+  const questions = out.ok ? out.value.questions : [];
   const intro = 'Hi, thanks for your message. Before I give you a price and timeline, could you confirm a few details?';
   const lines = questions.filter((q) => !skip.includes(q.decisionId)).map((q, i) => `${i + 1}. ${q.text}`);
   return (
@@ -99,7 +100,7 @@ function Draft({ project }: { project: ProjectState }) {
         <h2 id="draft-title" className="text-base">Client reply draft</h2>
         {lines.length > 0 && <CopyButton text={`${intro}\n\n${lines.join('\n')}`} label="Copy questions" className="btn btn-ink btn-small" />}
       </div>
-      {questions.length === 0 ? <p className="soft mt-3">No open questions left</p> : (
+      {!out.ok ? <p role="alert" className="mt-3">{out.error.message}</p> : questions.length === 0 ? <p className="soft mt-3">No open questions left</p> : (
         <div className="recess mt-3 space-y-3 p-4">
           <p className="text-base">{intro}</p>
           <ul className="space-y-1.5">

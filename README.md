@@ -85,15 +85,8 @@ Next.js (App Router), React, TypeScript, Tailwind CSS, Zod, the Groq API behind 
 
 ## Project documents
 
-- [docs/CONTRACTS.md](docs/CONTRACTS.md): data model, API and design choices
-- [PRODUCT.md](PRODUCT.md): what is being built and for whom
-- [ARCHITECTURE.md](ARCHITECTURE.md): structure and rules
-- [CONTEXT.md](CONTEXT.md): background and decisions
-- [FLOW.md](FLOW.md): behaviour
-- [DESIGN.md](DESIGN.md): visual design
-- [PLAN.md](PLAN.md): schedule
+- [docs/contracts.md](docs/contracts.md): data model, API and design choices
 - [SUBMISSION.md](SUBMISSION.md): notes for the hackathon form
-- [AGENTS.md](AGENTS.md): instructions for coding agents
 
 ## AI assistance
 

@@ -1,3 +1,5 @@
+import type { EngineResult, Evidence, Source, VerifiedEvidenceResult } from '@/lib/contracts';
+
 export type Span = { start: number; end: number };
 
 /** Unifies curly quotes and collapses whitespace runs, remembering where each character came from. */
@@ -61,3 +63,14 @@ export function isHedged(text: string, quote: string): boolean {
   return findAll(text, quote).some((span) => HEDGE.test(sentenceAround(text, span)));
 }
 
+
+export function verifyEvidence(source: Source, quotes: readonly string[]): EngineResult<VerifiedEvidenceResult> {
+  const verified: Evidence[] = [];
+  const unmatchedQuotes: string[] = [];
+  for (const quote of quotes) {
+    const span = findQuote(source.text, quote);
+    if (span) verified.push({ sourceId: source.id, quote: source.text.slice(span.start, span.end), ...span });
+    else unmatchedQuotes.push(quote);
+  }
+  return { ok: true, value: { verified, unmatchedQuotes }, warnings: [] };
+}

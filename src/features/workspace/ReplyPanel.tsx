@@ -1,16 +1,39 @@
 'use client';
 import { useState } from 'react';
-import { MAX_INPUT, type ChangeProposal, type StateChange } from '@/lib/contracts';
+import type { ChangeProposal, Evidence, Item, ProjectState, StateChange } from '@/lib/contracts';
+import { MAX_INPUT } from '@/lib/engine';
 import { Tag, type Category } from '@/components/ui';
 import { exampleReplyText } from './example';
 import type { Workspace } from './useWorkspace';
 
-type ItemChange = Extract<StateChange, { op: 'add-item' | 'replace-item' }>;
-const itemOf = (c: ItemChange) => (c.op === 'add-item' ? c.item : c.after);
-const categoryFor = (c: ItemChange): Category => {
-  const { commitment } = itemOf(c);
-  return commitment === 'tentative' ? 'unclear' : commitment;
-};
+type Row = { changes: StateChange[]; label: string; category?: Category; before?: string; title: string; evidence?: Evidence[] };
+const categoryFor = ({ commitment }: Item): Category => (commitment === 'tentative' ? 'unclear' : commitment);
+
+/** One row per change. A new point and the point it replaces share a row. */
+function rowsOf(project: ProjectState, all: StateChange[]): Row[] {
+  const item = (id: string) => project.items.find((i) => i.id === id);
+  const added = new Set(all.flatMap((c) => (c.type === 'add_item' ? [c.item.id] : [])));
+  return all.flatMap((c): Row[] => {
+    switch (c.type) {
+      case 'add_item': {
+        const old = all.filter((x) => x.type === 'supersede_item' && x.supersededByItemId === c.item.id);
+        const before = old.map((x) => (x.type === 'supersede_item' && item(x.itemId)?.title) || '').join(', ');
+        const label = !old.length ? 'Added' : c.item.commitment === 'excluded' ? 'Withdrawn' : 'Revised';
+        return [{ changes: [c, ...old], label, category: categoryFor(c.item), before: before === c.item.title ? '' : before, title: c.item.title, evidence: c.item.evidence }];
+      }
+      case 'supersede_item':
+        return c.supersededByItemId && added.has(c.supersededByItemId) ? [] : [{ changes: [c], label: 'Removed', title: item(c.itemId)?.title ?? 'A point' }];
+      case 'add_decision':
+        return [{ changes: [c], label: 'New question', category: 'missing', title: c.decision.question, evidence: c.decision.evidence }];
+      case 'resolve_decision':
+        return [{ changes: [c], label: 'Answered', title: `${project.decisions.find((d) => d.id === c.decisionId)?.question ?? 'Question'} ${c.nextAnswer.text}`, evidence: c.nextAnswer.evidence }];
+      case 'add_recommendation':
+        return [{ changes: [c], label: 'Idea', category: 'suggested', title: c.recommendation.title }];
+      default:
+        return [{ changes: [c], label: 'Updated', title: c.type.replaceAll('_', ' ') }];
+    }
+  });
+}
 
 export function ReplyPanel({ workspace }: { workspace: Workspace }) {
   const { proposal, busy, isExample } = workspace;
@@ -19,7 +42,7 @@ export function ReplyPanel({ workspace }: { workspace: Workspace }) {
   // The saved reply can only be applied once.
   const used = isExample && !!workspace.project?.sources.some((s) => s.kind === 'reply');
   const apply = (p: ChangeProposal) => { if (workspace.apply(p)) { setApplied(true); if (!isExample) setReply(''); } };
-  if (proposal) return <Review key={proposal.id} proposal={proposal} onApply={apply} onDiscard={workspace.discard} />;
+  if (proposal && workspace.project) return <Review key={proposal.id} project={workspace.project} proposal={proposal} onApply={apply} onDiscard={workspace.discard} />;
   const done = (applied || used) && (
     <p role="status" className="font-semibold">Changes applied. <button type="button" className="quiet underline" onClick={() => workspace.go('brief')}>See the brief</button></p>
   );
@@ -40,33 +63,32 @@ export function ReplyPanel({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function Review({ proposal, onApply, onDiscard }: { proposal: ChangeProposal; onApply: (p: ChangeProposal) => void; onDiscard: () => void }) {
-  const [skip, setSkip] = useState<string[]>([]);
-  const changes = proposal.changes.filter((c): c is ItemChange => c.op === 'add-item' || c.op === 'replace-item');
-  const approved = changes.filter((c) => !skip.includes(itemOf(c).id));
+function Review({ project, proposal, onApply, onDiscard }: { project: ProjectState; proposal: ChangeProposal; onApply: (p: ChangeProposal) => void; onDiscard: () => void }) {
+  const [skip, setSkip] = useState<number[]>([]);
+  const rows = rowsOf(project, proposal.changes);
+  const approved = rows.filter((_, i) => !skip.includes(i));
   const setAside = proposal.reviewFlags.filter((f) => f.itemId === null);
-  // Question updates go along; the engine ignores any whose point was not approved.
-  const apply = () => onApply({ ...proposal, changes: proposal.changes.filter((c) => c.op === 'update-decision' || approved.includes(c as ItemChange)) });
+  const apply = () => {
+    const ticked = new Set(approved.flatMap((r) => r.changes));
+    onApply({ ...proposal, changes: proposal.changes.filter((c) => ticked.has(c)) });
+  };
   return (
     <div className="panel space-y-3 p-5">
-      <h2 className="text-base">{changes.length ? 'Check each change' : 'No change found with proof'}</h2>
+      <h2 className="text-base">{rows.length ? 'Check each change' : 'No change found with proof'}</h2>
       <ul className="space-y-2.5">
-        {changes.map((c) => {
-          const item = itemOf(c);
-          return (
-            <li key={item.id} className="paper p-4">
-              <label className="flex min-h-11 cursor-pointer gap-3">
-                <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#18181b]" checked={!skip.includes(item.id)} onChange={() => setSkip((s) => (s.includes(item.id) ? s.filter((x) => x !== item.id) : [...s, item.id]))} />
-                <span className="min-w-0">
-                  <span className="mb-1.5 flex flex-wrap items-center gap-2"><strong>{c.op === 'add-item' ? 'Added' : item.commitment === 'excluded' ? 'Withdrawn' : 'Revised'}</strong><Tag category={categoryFor(c)} /></span>
-                  {c.op === 'replace-item' && c.before.title !== item.title && <span className="soft block line-through">{c.before.title}</span>}
-                  <span className="block font-semibold">{item.title}</span>
-                  <span className="recess num soft mt-2 block !rounded-md px-3 py-2">Quote: “{item.evidence[0]?.quote}”</span>
-                </span>
-              </label>
-            </li>
-          );
-        })}
+        {rows.map((r, i) => (
+          <li key={i} className="paper p-4">
+            <label className="flex min-h-11 cursor-pointer gap-3">
+              <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#18181b]" checked={!skip.includes(i)} onChange={() => setSkip((s) => (s.includes(i) ? s.filter((x) => x !== i) : [...s, i]))} />
+              <span className="min-w-0">
+                <span className="mb-1.5 flex flex-wrap items-center gap-2"><strong>{r.label}</strong>{r.category && <Tag category={r.category} />}</span>
+                {r.before && <span className="soft block line-through">{r.before}</span>}
+                <span className="block font-semibold">{r.title}</span>
+                {r.evidence?.[0] && <span className="recess num soft mt-2 block !rounded-md px-3 py-2">Quote: “{r.evidence[0].quote}”</span>}
+              </span>
+            </label>
+          </li>
+        ))}
       </ul>
       {setAside.length > 0 && <ul className="soft space-y-1 text-[13px]">{setAside.map((f) => <li key={f.id}>{f.reason}</li>)}</ul>}
       <div className="flex flex-wrap gap-2">

@@ -1,7 +1,8 @@
-import { MAX_INPUT, type ApiError, type ErrorCode } from '@/lib/contracts';
 import { AiError } from '@/lib/ai/adapter';
+import type { ApiErrorCode, ApiErrorResponse } from '@/lib/contracts';
+import { MAX_INPUT } from '@/lib/engine';
 
-const STATUS: Record<ErrorCode, number> = {
+const STATUS: Record<ApiErrorCode, number> = {
   INVALID_INPUT: 400,
   INPUT_TOO_LONG: 413,
   NOT_PROJECT_REQUEST: 422,
@@ -12,12 +13,13 @@ const STATUS: Record<ErrorCode, number> = {
   INTERNAL_ERROR: 500,
 };
 
-export function fail(code: ErrorCode, message: string, retryable = false, headers?: HeadersInit): Response {
-  const body: ApiError = { success: false, error: { code, message, retryable } };
+export function fail(code: ApiErrorCode, message: string, retryable = false, headers?: HeadersInit): Response {
+  const body: ApiErrorResponse = { success: false, error: { code, message, retryable } };
   return Response.json(body, { status: STATUS[code], headers });
 }
 
-export const ok = (data: unknown) => Response.json({ success: true, data });
+/** For AI answers that parsed but that the engine could not use. */
+export const badOutput = () => aiFailure(new AiError('bad-output'));
 
 const WINDOW_MS = 60_000;
 const LIMIT = 10;

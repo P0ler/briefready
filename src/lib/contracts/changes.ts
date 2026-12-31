@@ -1,52 +1,67 @@
-import { z } from 'zod';
-import { Decision, Dependency, Item, Recommendation, ReviewFlag, Source } from './project';
+import { z } from "zod";
+import {
+  ExtractionDecisionCandidateSchema,
+  ExtractionItemCandidateSchema,
+  ExtractionRecommendationCandidateSchema,
+} from "./extraction";
+import {
+  CommitmentSchema,
+  ReviewFlagSchema,
+  SourceSchema,
+  SpecStatusSchema,
+  StateChangeSchema,
+} from "./project";
 
-const id = z.string().min(1).max(200);
+export { StateChangeSchema };
+export type { StateChange } from "./project";
 
-/** Every permitted state change. No arbitrary patches. */
-export const StateChange = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('add-item'), item: Item }),
-  /** The old item is kept as superseded, with its evidence. */
-  z.strictObject({ op: z.literal('replace-item'), targetId: id, before: Item, after: Item }),
-  z.strictObject({ op: z.literal('update-item'), targetId: id, before: Item, after: Item }),
-  z.strictObject({ op: z.literal('update-decision'), targetId: id, before: Decision, after: Decision }),
-  z.strictObject({ op: z.literal('update-recommendation'), targetId: id, before: Recommendation, after: Recommendation }),
-]);
-
-export const Revision = z.strictObject({
-  id,
-  sourceId: id.nullable(),
-  createdAt: z.iso.datetime(),
-  summary: z.string().max(500),
-  changes: z.array(StateChange).max(100),
-});
-
-export const ProjectState = z.strictObject({
-  schemaVersion: z.literal(1),
-  id,
-  title: z.string().min(1).max(500),
-  version: z.number().int().nonnegative(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-  sources: z.array(Source).min(1).max(50),
-  items: z.array(Item).max(300),
-  decisions: z.array(Decision).max(100),
-  dependencies: z.array(Dependency).max(100),
-  recommendations: z.array(Recommendation).max(50),
-  revisions: z.array(Revision).max(500),
-  reviewFlags: z.array(ReviewFlag).max(300),
-});
-
-export const ChangeProposal = z.strictObject({
-  id,
-  projectId: id,
+/**
+ * Validated, reviewable set of state changes proposed against a specific
+ * ProjectState version. Must not be treated as an applied state update.
+ */
+export const ChangeProposalSchema = z.object({
+  id: z.string().min(1),
+  projectId: z.string().min(1),
   baseVersion: z.number().int().nonnegative(),
-  source: Source,
-  changes: z.array(StateChange).max(100),
-  reviewFlags: z.array(ReviewFlag).max(100),
+  source: SourceSchema,
+  changes: z.array(StateChangeSchema),
+  reviewFlags: z.array(ReviewFlagSchema),
 });
+export type ChangeProposal = z.infer<typeof ChangeProposalSchema>;
 
-export type StateChange = z.infer<typeof StateChange>;
-export type Revision = z.infer<typeof Revision>;
-export type ProjectState = z.infer<typeof ProjectState>;
-export type ChangeProposal = z.infer<typeof ChangeProposal>;
+/**
+ * Untrusted AI reply extraction candidate before deterministic verification
+ * and conversion into a ChangeProposal.
+ */
+export const ReplyItemUpdateCandidateSchema = z.object({
+  targetItemId: z.string().min(1),
+  title: z.string().min(1).optional(),
+  description: z.string().optional(),
+  commitment: CommitmentSchema.optional(),
+  specStatus: SpecStatusSchema.optional(),
+  supersede: z.boolean().optional(),
+  evidenceQuotes: z.array(z.string().min(1)),
+});
+export type ReplyItemUpdateCandidate = z.infer<
+  typeof ReplyItemUpdateCandidateSchema
+>;
+
+export const ReplyDecisionResolutionCandidateSchema = z.object({
+  targetDecisionId: z.string().min(1),
+  selectedOptionId: z.string().min(1).nullable(),
+  customAnswerText: z.string().min(1).nullable(),
+  evidenceQuotes: z.array(z.string().min(1)),
+});
+export type ReplyDecisionResolutionCandidate = z.infer<
+  typeof ReplyDecisionResolutionCandidateSchema
+>;
+
+export const ReplyDraftSchema = z.object({
+  summary: z.string().min(1),
+  newItems: z.array(ExtractionItemCandidateSchema),
+  itemUpdates: z.array(ReplyItemUpdateCandidateSchema),
+  decisionResolutions: z.array(ReplyDecisionResolutionCandidateSchema),
+  newDecisions: z.array(ExtractionDecisionCandidateSchema),
+  newRecommendations: z.array(ExtractionRecommendationCandidateSchema),
+});
+export type ReplyDraft = z.infer<typeof ReplyDraftSchema>;

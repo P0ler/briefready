@@ -1,5 +1,7 @@
 'use client';
 import Image from 'next/image';
+import { useSyncExternalStore } from 'react';
+import mark from '@/app/icon.jpg';
 import { BriefView } from './BriefView';
 import { Landing } from './Landing';
 import { PasteView } from './PasteView';
@@ -13,15 +15,23 @@ const STEPS: { id: View; label: string; short: string }[] = [
   { id: 'ask', label: '3. Follow-up questions', short: '3. Questions' },
 ];
 
+const never = () => () => {};
+
+/** The saved project is only readable in the browser, so the screen restarts once after hydration. */
 export function Workspace() {
-  const w = useWorkspace();
+  const ready = useSyncExternalStore(never, () => true, () => false);
+  return <Screens key={String(ready)} ready={ready} />;
+}
+
+function Screens({ ready }: { ready: boolean }) {
+  const w = useWorkspace(ready);
   const { project, view } = w;
   return (
     <>
       <header className="border-b border-[var(--line)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-6 py-4">
           <button type="button" onClick={() => w.go('home')} className="flex min-h-11 cursor-pointer items-center gap-2 text-left">
-            <Image src="/briefready_mark.jpg" alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
+            <Image src={mark} alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
             <span className="display text-base">BriefReady</span>
           </button>
           <nav aria-label="Workflow" className="segment">
@@ -44,7 +54,7 @@ export function Workspace() {
         </div>
       </header>
 
-      {w.ready && (
+      {ready && (
         <>
           <div className="mx-auto max-w-[80rem] space-y-3 px-6 pt-4 empty:hidden">
             {w.error && (

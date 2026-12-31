@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Item, ProjectState } from '@/lib/contracts';
-import { acceptItem, confirmItem, editItem, removeItem, setRecommendation } from '@/lib/engine';
+import { confirmItem, removeItem, updateItemManually, updateRecommendationStatus } from '@/lib/engine';
 import { Tag, type Category } from '@/components/ui';
 import { activeItems, addedSuggestions, categoryOf, hasOpenFlag, missingDecisions, suggestions } from './selectors';
 import type { Workspace } from './useWorkspace';
@@ -39,8 +39,8 @@ export function PointList({ project, focus, active, onPick, update }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <Tag category="suggested" />
               <span className="ml-auto flex gap-1">
-                {r.status === 'pending' && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((s, now) => setRecommendation(s, r.id, 'accepted', now)); }}>Add to brief</button>}
-                <button type="button" className="quiet" onClick={() => update((s, now) => setRecommendation(s, r.id, 'dismissed', now))}>{r.status === 'pending' ? 'Dismiss' : 'Remove'}</button>
+                {r.status === 'pending' && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateRecommendationStatus({ ...at, recommendationId: r.id, status: 'accepted' })); }}>Add to brief</button>}
+                <button type="button" className="quiet" onClick={() => update((at) => updateRecommendationStatus({ ...at, recommendationId: r.id, status: 'dismissed' }))}>{r.status === 'pending' ? 'Dismiss' : 'Remove'}</button>
               </span>
             </div>
             <p className="display mt-2 text-base">{r.title}</p>
@@ -81,14 +81,14 @@ function Point({ project, item, category, delay, active, onPick, update }: {
         <div className="flex flex-wrap items-center gap-2">
           <Tag category={category} />
           <span className="ml-auto flex flex-wrap gap-1">
-            {item.reviewStatus === 'pending' && <button type="button" className="btn btn-ink btn-small" onClick={(e) => { focusCard(e.currentTarget); update((s, now) => acceptItem(s, item.id, now)); }}>{category === 'unclear' ? 'Keep as unclear' : 'Accept'}</button>}
-            {category === 'unclear' && item.evidence.length > 0 && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((s, now) => confirmItem(s, item.id, now)); }}>Mark confirmed</button>}
+            {item.reviewStatus === 'pending' && <button type="button" className="btn btn-ink btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { reviewStatus: 'reviewed' } })); }}>{category === 'unclear' ? 'Keep as unclear' : 'Accept'}</button>}
+            {category === 'unclear' && item.evidence.length > 0 && <button type="button" className="btn btn-line btn-small" onClick={(e) => { focusCard(e.currentTarget); update((at) => confirmItem({ ...at, itemId: item.id })); }}>Mark confirmed</button>}
             <button type="button" className="quiet" onClick={() => { setDraft(item.title); setEditing(!editing); }}>{editing ? 'Cancel' : 'Edit'}</button>
-            <button type="button" className="quiet" onClick={() => { if (window.confirm(`Remove “${item.title}” from the brief?`)) update((s, now) => removeItem(s, item.id, now)); }}>Remove</button>
+            <button type="button" className="quiet" onClick={() => { if (window.confirm(`Remove “${item.title}” from the brief?`)) update((at) => removeItem({ ...at, itemId: item.id })); }}>Remove</button>
           </span>
         </div>
         {editing ? (
-          <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); update((s, now) => editItem(s, item.id, draft, now)); setEditing(false); }}>
+          <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); update((at) => updateItemManually({ ...at, itemId: item.id, patch: { title: draft.trim() } })); setEditing(false); }}>
             <label className="sr-only" htmlFor={`edit-${item.id}`}>Edit this point</label>
             <input id={`edit-${item.id}`} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { focusCard(e.currentTarget); setEditing(false); } }} className="field min-w-0 flex-1 px-3 py-1.5" />
             <button className="btn btn-ink btn-small" disabled={!draft.trim()}>Save</button>

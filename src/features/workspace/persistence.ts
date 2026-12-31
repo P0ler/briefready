@@ -1,23 +1,83 @@
 import type { ProjectState } from '@/lib/contracts';
-import { deleteProject, exportProjectToJson, importProjectFromJson, listProjects, loadProject, saveProject } from '@/lib/storage';
+import { deleteProject, exportProjectToJson, importProjectFromJson, listProjects, loadProject, saveProject, type SavedProjectMetadata } from '@/lib/storage';
 
-/** The screens work on one project at a time: the most recently saved one. */
-export function load(): ProjectState | null {
-  const list = listProjects();
-  const latest = list.ok ? list.value.projects[0] : undefined;
-  const found = latest && loadProject(latest.id);
-  return found?.ok ? found.value : null;
+/** Which project is on screen. An empty string means the user started a new one. */
+const CURRENT = 'briefready.current';
+
+function current(value?: string): string | null {
+  try {
+    if (value !== undefined) window.localStorage.setItem(CURRENT, value);
+    return window.localStorage.getItem(CURRENT);
+  } catch {
+    return null;
+  }
 }
 
-/** false when the project could not be saved. null clears what is saved. */
-export function save(project: ProjectState | null): boolean {
-  const list = listProjects();
-  if (!list.ok) return false;
-  for (const old of list.value.projects) if (old.id !== project?.id) deleteProject(old.id);
-  if (!project) return true;
-  // The saved example always has the same id, so reopening it starts again at version 1.
-  if (project.version === 1) deleteProject(project.id);
+/** Client names, by project id. Kept apart from the project, whose shape is the team's shared contract. */
+const CLIENTS = 'briefready.clients';
+
+export function clients(): Record<string, string> {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(CLIENTS) ?? '{}');
+    if (!saved || typeof saved !== 'object') return {};
+    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+export function setClient(id: string, name: string): void {
+  const all = clients();
+  if (name.trim()) all[id] = name.slice(0, 60);
+  else delete all[id];
+  try {
+    window.localStorage.setItem(CLIENTS, JSON.stringify(all));
+  } catch {
+    // A blocked store only loses the label; the project itself reports its own save failure.
+  }
+}
+
+/** Every saved project, newest first. */
+export function list(): SavedProjectMetadata[] {
+  const result = listProjects();
+  return result.ok ? result.value.projects : [];
+}
+
+export function open(id: string): ProjectState | null {
+  const found = loadProject(id);
+  if (!found.ok) return null;
+  current(id);
+  return found.value;
+}
+
+/** The project that was open last time. */
+export function load(): ProjectState | null {
+  const id = current();
+  if (id === '') return null;
+  const latest = id ?? list()[0]?.id;
+  return latest ? open(latest) : null;
+}
+
+/** Each project has its own entry. false when it could not be saved. */
+export function save(project: ProjectState): boolean {
+  current(project.id);
   return saveProject(project, { allowOverwrite: true }).ok;
+}
+
+/** For a file or the example, which may be older than the saved copy of the same project. */
+export function replace(project: ProjectState): boolean {
+  deleteProject(project.id);
+  return save(project);
+}
+
+export function startNew(): void {
+  current('');
+}
+
+export function remove(id: string): void {
+  deleteProject(id);
+  setClient(id, '');
+  if (current() === id) current('');
 }
 
 export function parseProject(raw: string): ProjectState | null {

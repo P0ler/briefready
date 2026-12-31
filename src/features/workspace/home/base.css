@@ -1,0 +1,17 @@
+/* Shared by every home section. Sections add their own CSS file with their own class prefix. */
+.lp { --lp-bg: #f0f0ee; --lp-ink: #0b0b0b; --lp-line: #d2d2cf; --lime: #c4f042; --lemon: #e0f55f; --coral: #fa8f65; --sage: #a9c3a9; --sky: #bde6fa; --steel: #9dc2d4; --sand: #f3bd77;
+  background: var(--lp-bg); color: var(--lp-ink); font-family: var(--font-lp), sans-serif; overflow-x: clip; }
+body:has(.lp) { background: #f0f0ee; }
+.lp h1, .lp h2, .lp h3 { font-family: var(--font-lp), sans-serif; font-stretch: 100%; font-weight: 600; letter-spacing: -.035em; }
+.lp-hand { font-family: var(--font-hand), cursive; letter-spacing: 0; }
+/* black pill with a small round arrow button beside it */
+.lp-cta { display: inline-flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 14px; }
+.lp-cta > i, .lp-cta > span { display: grid; place-items: center; min-height: 2.75rem; background: var(--lp-ink); color: #fff; border-radius: 999px; font-style: normal; transition: transform .3s cubic-bezier(.2,0,0,1); }
+.lp-cta > i { width: 2.1rem; }
+.lp-cta > span { padding: 0 1.25rem; }
+.lp-cta:hover > i { transform: rotate(45deg); }
+/* thin guide lines with small black squares at the corners */
+.lp-dot { position: absolute; width: 5px; height: 5px; background: var(--lp-ink); transform: translate(-50%, -50%); }
+/* the product preview keeps the app's own heading sizes */
+.lp .preview-window h1, .lp .preview-window h2, .lp .preview-window h3 { font-family: var(--font-head), sans-serif; letter-spacing: -.015em; }
+.lp .preview-window h2 { font-size: 1rem !important; line-height: 1.4; }

@@ -3,10 +3,10 @@ import { useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { AnalyseResponseSchema, ReplyResponseSchema, type ApiErrorResponse, type ChangeProposal, type EngineResult, type ProjectState } from '@/lib/contracts';
 import { applyProposal, buildProposalFromReply } from '@/lib/engine';
-import { download, load, parseProject, save } from './persistence';
+import { clients as savedClients, download, list, load, open as openSaved, parseProject, remove, replace, save, setClient, startNew } from './persistence';
 import { EXAMPLE_ID, exampleReplyDraft, exampleReplySource, exampleState } from './example';
 
-export type View = 'home' | 'paste' | 'brief' | 'ask';
+export type View = 'home' | 'projects' | 'paste' | 'brief' | 'ask';
 /** One engine command, given the current project and a new revision to record it under. */
 export type Change = (at: { project: ProjectState; now: string; revisionId: string }) => EngineResult<ProjectState>;
 
@@ -29,6 +29,8 @@ async function post<T>(url: string, body: unknown, shape: ZodType<{ success: tru
 export function useWorkspace(ready: boolean) {
   const [project, setProject] = useState(() => (ready ? load() : null));
   const [kept, setKept] = useState(true);
+  const [projects, setProjects] = useState(() => (ready ? list() : []));
+  const [clients, setClients] = useState(() => (ready ? savedClients() : {}));
   const [view, setView] = useState<View>(project ? 'brief' : 'home');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +42,8 @@ export function useWorkspace(ready: boolean) {
   const isExample = project?.sources[0]?.id === EXAMPLE_ID;
   const go = (next: View) => { setView(next); setError(null); window.scrollTo(0, 0); };
 
-  function store(next: ProjectState | null) {
-    setProject(next); setKept(save(next));
+  function show(next: ProjectState | null, saved: boolean) {
+    setProject(next); setKept(saved); setProjects(list());
   }
 
   /** The message is at the top of the page. */
@@ -49,8 +51,14 @@ export function useWorkspace(ready: boolean) {
     setError(message); window.scrollTo(0, 0);
   }
 
-  function open(next: ProjectState) {
-    store(next); setProposal(null); go('brief');
+  /** Anything half done belongs to the project being left. */
+  function leave() {
+    abort.current?.abort(); setProposal(null); setWording(null);
+  }
+
+  /** A newly read message, a file or the example becomes the open project. */
+  function open(next: ProjectState, saved: boolean) {
+    show(next, saved); setProposal(null); setWording(null); go('brief');
   }
 
   async function run(work: (signal: AbortSignal) => Promise<void>) {
@@ -68,9 +76,23 @@ export function useWorkspace(ready: boolean) {
 
   return {
     project, kept, view, busy, error, proposal, isExample, go, wording, setWording,
-    openExample: () => {
-      if (project && !isExample && !window.confirm('Replace your current project with the example? Use “Save file” first to keep it.')) return;
-      open(exampleState());
+    projects, clients,
+    nameClient(id: string, name: string) {
+      setClient(id, name); setClients(savedClients());
+    },
+    openExample: () => { leave(); const next = exampleState(); open(next, replace(next)); },
+    openProject(id: string) {
+      leave();
+      const next = openSaved(id);
+      if (!next) return fail("That project couldn't be read.");
+      show(next, true); go('brief');
+    },
+    removeProject(id: string) {
+      remove(id); setProjects(list());
+      if (project?.id === id) { leave(); setProject(null); }
+    },
+    startNew() {
+      leave(); startNew(); setProject(null); go('paste');
     },
     cancel: () => abort.current?.abort(),
     /** Runs the changes in order and keeps them only if every one is allowed. */
@@ -82,11 +104,11 @@ export function useWorkspace(ready: boolean) {
         if (!result.ok) return fail(result.error.message);
         next = result.value;
       }
-      store(next); setError(null);
+      show(next, save(next)); setError(null);
     },
     analyse(text: string) {
       if (!text.trim()) return setError("Paste the client's message first.");
-      void run(async (signal) => open((await post('/api/analyse', { text }, AnalyseResponseSchema, signal)).project));
+      void run(async (signal) => { const next = (await post('/api/analyse', { text }, AnalyseResponseSchema, signal)).project; open(next, save(next)); });
     },
     readReply(reply: string) {
       if (!project) return;
@@ -101,17 +123,16 @@ export function useWorkspace(ready: boolean) {
     apply(approved: ChangeProposal) {
       if (!project) return;
       const result = applyProposal({ project, proposal: approved, ...stamp() });
-      if (result.ok) { store(result.value); setProposal(null); setError(null); }
+      if (result.ok) { show(result.value, save(result.value)); setProposal(null); setError(null); }
       else fail(result.error.message);
       return result.ok;
     },
     async importFile(file: File) {
       const next = parseProject(await file.text().catch(() => ''));
-      if (next) open(next);
+      if (next) { leave(); open(next, replace(next)); }
       else setError("That file isn't a readable BriefReady project. Your current project is unchanged.");
     },
     save: () => { if (project) download(project); },
-    clear: () => { store(null); setProposal(null); go('paste'); },
   };
 }
 

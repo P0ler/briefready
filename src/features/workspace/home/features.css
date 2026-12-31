@@ -1,0 +1,93 @@
+/* Phones and reduced motion get the plain layout; the scroll effects sit in the media query at the end. */
+.f-h2 { font-size: clamp(2.1rem, 4.4vw, 3.75rem); line-height: 1.02; text-align: center; }
+.f-list > li { position: relative; padding: .7rem 0 .7rem 1rem; font-size: 16px; line-height: 1.3; }
+.f-list > li + li { border-top: 1px solid var(--lp-line); }
+.f-list > li::before { content: ''; position: absolute; left: 0; top: 1.05rem; width: 8px; height: 8px; background: var(--lp-ink); }
+
+/* 1. Stack */
+.f-stack { padding: 6rem 1rem; }
+.f-stack > ol { display: flex; flex-direction: column; gap: 1.25rem; max-width: 1090px; margin: 3rem auto 0; }
+.f-card { display: grid; overflow: hidden; border-radius: 28px; background: #fff; box-shadow: 0 10px 50px rgb(0 0 0 / .06); }
+.f-copy { padding: 1.75rem 1.5rem; }
+.f-count { font-size: 24px; font-weight: 700; line-height: 1; }
+.f-count small { font-size: 16px; }
+.f-copy h3 { margin-top: .9rem; font-size: 25px; line-height: 1.15; }
+.f-copy h3 + p { margin: .6rem 0 1.4rem; max-width: 25rem; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.f-side { min-width: 0; padding: 1.1rem; background: var(--c); }
+.f-panel { height: 100%; overflow: hidden; padding: 1.25rem; border-radius: 14px; background: var(--lp-bg); }
+.f-panel-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; margin-bottom: 1rem; color: #62625f; font-size: 12px; }
+.f-panel-top strong { font-size: 19px; font-weight: 600; letter-spacing: -.03em; }
+.f-message { padding: 1rem 1.1rem; border-radius: 10px; background: #fff; font-size: 16px; line-height: 1.75; }
+.f-mark { padding: .1em .15em; border-radius: 4px; color: inherit; background: linear-gradient(var(--bg), var(--bg)) left / calc(100% - var(--sweep, 0) * 100%) 100% no-repeat; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.f-rows { display: grid; gap: 6px; }
+.f-rows > li { min-width: 0; padding: .6rem .8rem; border-radius: 10px; background: #fff; font-size: 14px; line-height: 1.35; }
+.f-rows b { display: block; font-weight: 600; }
+.f-rows > li:not(.f-row) > .tag { margin-bottom: .4rem; }
+.f-row { display: flex; align-items: center; gap: .7rem; }
+.f-row .tag { flex: 0 0 5.6rem; justify-content: center; }
+.f-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-change { display: flex; gap: .8rem; }
+.f-change > i { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 5px; background: var(--lp-ink); }
+.f-change > i::before { content: ''; display: block; width: 5px; height: 9px; margin: 3px auto; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.f-change small, .f-change del { display: block; color: #62625f; font-size: 13px; }
+.f-brief { display: grid; gap: .8rem; padding: 1rem 1.1rem; border-radius: 10px; background: #fff; font-size: 14px; line-height: 1.5; }
+
+/* 2. Tiles */
+.f-tiles { padding: 4rem 1rem; }
+.f-group { display: grid; gap: 1.5rem; padding-bottom: 3rem; }
+.f-pill { display: inline-block; padding: .2rem .6rem; border: 1px solid var(--lp-ink); border-radius: 99px; font-size: 12px; font-weight: 600; line-height: 1.3; }
+.f-lead h2 { max-width: 17rem; margin-top: .6rem; font-size: 25px; line-height: 1.25; }
+.f-group ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; perspective: 1200px; }
+.f-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; aspect-ratio: 1; min-width: 0; padding: clamp(.8rem, 1.2vw, 1.1rem); overflow: hidden; border-radius: 16px; background: var(--c); transition: transform .8s cubic-bezier(.2, 0, 0, 1); }
+.f-tile h3 { font-size: clamp(17px, 1.8vw, 24px); line-height: 1.15; }
+.f-tile svg { width: 100%; overflow: visible; fill: var(--lp-ink); }
+.f-tile svg > * { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .7s cubic-bezier(.3, 0, .1, 1) calc(var(--i, 0) * 50ms); }
+.f-tile svg > g { transform-origin: center; }
+
+/* 3. Loop */
+.f-loop { background: linear-gradient(#f3d9d8 1px, transparent 1px) 0 0 / 34px 34px, linear-gradient(90deg, #f3d9d8 1px, transparent 1px) 0 0 / 34px 34px; }
+.f-pin { padding: 5rem 1rem; }
+.f-wheel { display: grid; gap: 1.25rem; max-width: 70rem; margin: 2.5rem auto 0; }
+.f-arc { display: none; }
+.f-step { overflow: hidden; width: 100%; max-width: 336px; margin-inline: auto; border-radius: 16px; background: #fff; }
+.f-step .f-list { padding: 1rem 1.75rem 1.25rem; }
+.f-num { position: relative; display: flex; justify-content: center; height: 200px; overflow: hidden; background: var(--c); color: #fff; }
+.f-num > span { font-size: 285px; font-weight: 700; line-height: 200px; letter-spacing: -.07em; }
+.f-num h3.lp-hand { position: absolute; right: 1rem; bottom: 1.5rem; padding: .15rem .9rem .25rem; border-radius: 99px; background: #fff; color: var(--lp-ink); font-family: var(--font-hand), cursive; font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
+
+@media (min-width: 720px) {
+  .f-group ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .f-wheel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 960px) {
+  .f-stack, .f-tiles { padding-inline: 1.75rem; }
+  .f-card { grid-template-columns: 1fr 1fr; height: 450px; border-radius: 44px; }
+  .f-copy { display: flex; flex-direction: column; padding: 3rem 3.5rem 2.25rem; }
+  .f-copy .f-list { margin-top: auto; }
+  .f-side { height: 450px; padding: 2.5rem; }
+  .f-group { grid-template-columns: 1fr 2fr; }
+  .f-lead { position: sticky; top: 6.5rem; align-self: start; padding-top: 2.5rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .f-tile:not([data-in]) { transform: translateY(50px) rotateX(-14deg); }
+  .f-tile:not([data-in]) svg > * { transform: var(--from); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) { .f-tile:hover svg > * { transform: var(--from); } }
+
+@media (min-width: 960px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+  /* every card stops at the same line; the ones underneath shrink and rise into view above it */
+  .f-stack > ol { gap: 28px; }
+  .f-stack > ol > li { --sweep: var(--away, 0); position: sticky; top: clamp(112px, 50svh - 235px, 260px); }
+  .f-card { transform-origin: 50% 0; filter: brightness(calc(1 - var(--depth, 0) * .06));
+    transform: perspective(1600px) translateY(calc(var(--depth, 0) * -19px)) scale(calc(1 - var(--depth, 0) * .055)) rotateX(calc(var(--away, 0) * -5deg)); }
+
+  .f-loop { height: 380vh; }
+  .f-pin { position: sticky; top: 0; height: 100vh; padding: 0; overflow: hidden; }
+  .f-pin > .f-h2 { padding-top: clamp(76px, 11vh, 130px); }
+  .f-wheel { --r: clamp(700px, 72vw, 1400px); --a: 40deg; display: block; position: absolute; left: 50%; top: max(170px, 29vh); width: 0; margin: 0; }
+  .f-step { position: absolute; left: -168px; width: 336px; transform-origin: 50% calc(200px + var(--r)); transform: rotate(calc((var(--n) - var(--turn, 0)) * var(--a))); will-change: transform; }
+  .f-arc { display: block; position: absolute; top: 200px; left: calc(var(--r) * -1); width: calc(var(--r) * 2); transform: rotate(calc(var(--turn, 0) * var(--a) * -1)); }
+  .f-arc svg { display: block; width: 100%; overflow: visible; }
+  .f-arc circle { fill: none; stroke: var(--lp-ink); stroke-width: 18; stroke-dasharray: .16 .84; }
+}

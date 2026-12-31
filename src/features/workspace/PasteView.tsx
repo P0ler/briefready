@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { MAX_INPUT } from '@/lib/limits';
+import { ImportMessage } from './ImportMessage';
 
 type Props = { busy: boolean; onAnalyse: (text: string) => void; onCancel: () => void; onExample: () => void };
 
@@ -13,6 +14,7 @@ export function PasteView({ busy, onAnalyse, onCancel, onExample }: Props) {
         <p className="soft">Email, chat or enquiry. Every claim without a matching quote is set aside.</p>
       </div>
       <form className="panel space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); onAnalyse(text); }}>
+        <ImportMessage disabled={busy} onText={setText} />
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="msg" className="display text-base">Client message</label>
           <span className="num soft">{text.length} / {MAX_INPUT}</span>

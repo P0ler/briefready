@@ -4,7 +4,7 @@
 
 1. [CONTEXT.md](CONTEXT.md): deadline and current state
 2. [PRODUCT.md](PRODUCT.md): what we are building and for whom
-3. [ARCHITECTURE.md](ARCHITECTURE.md): folders, data model, rules
+3. [ARCHITECTURE.md](ARCHITECTURE.md): folders and rules; [docs/CONTRACTS.md](docs/CONTRACTS.md): data model and API
 4. [FLOW.md](FLOW.md) and [DESIGN.md](DESIGN.md): behaviour and screens
 5. [PLAN.md](PLAN.md): order of work and who owns what
 
@@ -30,7 +30,8 @@ This repository is public.
 
 - TypeScript strict. No `any` without a comment saying why.
 - Validate everything from outside with Zod: request bodies, AI output, imported files.
-- `lib/engine` stays pure: no React, network, storage or current time.
+- Code lives in `src/`. Shared schemas are in `src/lib/contracts`; change them together with `docs/CONTRACTS.md`.
+- `src/lib/engine` stays pure: no React, network, storage or current time.
 - Add or update a test when you change the engine.
 - Ask before adding a dependency.
 - Keep to your owner's folders in [PLAN.md](PLAN.md). Two agents never edit the same file.
@@ -39,12 +40,13 @@ This repository is public.
 
 ## Commands
 
-Nothing is scaffolded yet. Once it is, these must work:
+These must work:
 
 ```
 npm install
 npm run dev
 npm test
+npm run typecheck
 npm run build
 ```
 

@@ -34,7 +34,7 @@ Proof before promise: a point is Confirmed only when code finds the client's exa
 
 ## Capabilities and Constraints
 
-Nothing is built yet. Everything below is committed for Round 2, not finished.
+Scope committed for Round 2. For what is built, see [README.md](README.md).
 
 Core:
 

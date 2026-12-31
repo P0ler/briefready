@@ -1,24 +1,25 @@
 # Flow
 
-Planned behaviour. Data names match [ARCHITECTURE.md](ARCHITECTURE.md); screens match [DESIGN.md](DESIGN.md).
+What the app does. Data names match [docs/CONTRACTS.md](docs/CONTRACTS.md); screens match [DESIGN.md](DESIGN.md).
 
 ## Main flow
 
 ```mermaid
 flowchart TD
-  A["Paste the client's message"] --> B["Pick project type: website, design or video"]
-  B --> C["Analyse"]
+  A["Paste the client's message"] --> C["Extract and check quotes"]
   C --> D["Review points against the quotes"]
-  D --> E["Accept, edit or reject"]
-  E --> F["Ask the open questions, most blocking first"]
+  D --> E["Accept, mark confirmed, edit or remove"]
+  E --> F["Answer or send the open questions, most blocking first"]
   F --> G["Copy brief, checklist or questions"]
   G --> H{"Client replied?"}
   H -- yes --> I["Paste the reply"]
-  I --> J["Approve or reject each change"]
-  J --> K["Rules turn questions on or off"]
+  I --> J["Tick the changes to apply"]
+  J --> K["Rules turn questions on, off or back open"]
   K --> D
-  H -- no --> L["Done: saved in this browser"]
+  H -- no --> L["Saved in this browser"]
 ```
+
+The AI picks the project type: website, design or video.
 
 ## Analysis
 
@@ -27,38 +28,34 @@ flowchart TD
   A["Request text"] --> B{"Empty or too long?"}
   B -- yes --> X["Say why, keep the text"]
   B -- no --> C["AI proposes points with quotes"]
-  C --> D{"Valid JSON?"}
-  D -- no --> R["Retry once"]
-  R --> D2{"Valid now?"}
-  D2 -- no --> Y["Show error, keep the text"]
-  D2 -- yes --> E
-  D -- yes --> E["Check every quote"]
-  E --> F{"Quote found?"}
-  F -- no --> G["Unclear, flagged quote-not-found"]
+  C --> D{"Fits the schema?"}
+  D -- no --> R["Retry once, then show an error"]
+  D -- yes --> P{"A project request?"}
+  P -- no --> Y["Say none was found"]
+  P -- yes --> F{"Quote found?"}
+  F -- no --> G["Set aside"]
   F -- yes --> H{"Hedge words?"}
-  H -- yes --> I["Unclear, needs review"]
-  H -- no --> J["Keep the proposed category"]
-  G --> K["Add missing decisions from the checklist"]
-  I --> K
+  H -- yes --> I["Unclear, flagged"]
+  H -- no --> J["Keep the proposed commitment"]
+  I --> K["Add checklist questions, apply rules"]
   J --> K
-  K --> L["Project"]
+  K --> L["Project, every point pending"]
 ```
 
 ## How a point can change
 
-| From | To | Allowed when |
-|---|---|---|
-| Unclear | Confirmed | It has a valid quote and the freelancer accepts it |
-| Unclear | Excluded | It has a valid quote and the freelancer accepts it |
-| Missing | Confirmed | An approved client reply provides a quote |
-| Suggested | Confirmed | An approved client reply provides a quote |
-| Excluded | Confirmed | An approved client reply provides a quote |
-| Confirmed | Excluded | An approved client reply withdraws it |
-| Any | Removed from view | The freelancer rejects an AI or checklist point |
+| Change | Allowed when |
+|---|---|
+| Pending to reviewed | The freelancer accepts it. "Accept quoted" skips flagged points |
+| Unclear to Confirmed | It has a quote and the freelancer presses "Mark confirmed", or an approved reply replaces it |
+| Missing or suggested to a client point | An approved client reply provides a quote |
+| Excluded to Confirmed | An approved client reply provides a quote |
+| Confirmed to Excluded | An approved client reply withdraws it |
+| Any point to removed | The freelancer removes it. It is kept as superseded |
 
-The freelancer's own notes stay marked as theirs. They never count as client evidence.
+An accepted suggestion appears in the brief as "My additions". Answered questions without a quote appear as "My notes". Neither counts as agreed by the client.
 
-## Client reply (ClarifyLoop)
+## Client reply
 
 ```mermaid
 sequenceDiagram
@@ -68,13 +65,13 @@ sequenceDiagram
   participant M as AI
   F->>B: Paste the reply
   B->>S: project + reply
-  S->>M: ask for changes with quotes
-  M-->>S: add, revise, remove
-  S->>S: drop changes whose quote is not in the reply
-  S-->>B: proposed changes
-  F->>B: approve or reject each one
-  B->>B: apply approved changes, keep history
-  B->>B: run question rules, reorder, rebuild outputs
+  S->>M: points, questions and reply
+  M-->>S: add, revise, withdraw with quotes
+  S->>S: set aside changes whose quote is not in the reply
+  S-->>B: change proposal
+  F->>B: tick what to apply
+  B->>B: apply together, record a revision
+  B->>B: run question rules, rebuild outputs
 ```
 
 ## When things go wrong
@@ -82,10 +79,11 @@ sequenceDiagram
 | Case | What the user sees |
 |---|---|
 | Nothing pasted | "Paste the client's message first." |
-| Message too long | The limit and the current length. Text stays. |
-| Message is not a project request | "We couldn't find a project request in this." No invented brief. |
-| AI slow or unavailable | "The AI didn't answer. Try again." Text stays. An example is offered, labelled as a saved example. |
-| Too many requests | Ask to wait a minute. |
-| Instructions hidden in the message | Treated as part of the message. Never followed. |
-| Bad JSON file on import | Say it can't be opened. Current project is untouched. |
-| Browser storage blocked | The app works for this visit and says it won't be saved. |
+| Message too long | The box stops at 5,000 characters; the server also refuses longer text |
+| Not a project request | "We couldn't find a project request in this." No invented brief |
+| AI slow, unavailable or unusable | A short message. The text stays. The paste screen also offers the saved example |
+| Too many requests | Asked to wait a minute |
+| Cancelled | "Request cancelled. Your text is still here." |
+| Instructions hidden in the message | Sent as data, with an instruction not to obey them. Quote and review rules still apply |
+| Bad JSON file on import | Says it cannot be read. The current project is unchanged |
+| Browser storage blocked | Says the project was not saved and offers "Save file" |

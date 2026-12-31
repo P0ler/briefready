@@ -24,12 +24,13 @@ A step is done when it works on the live URL, not only on one laptop.
 
 Cut in this order, and say so in the form:
 
-1. Second AI check of flagged points
-2. JSON import and export
-3. Design and video checklists (keep website)
-4. DecisionGraph
-5. ScopeGuard
-6. ClarifyLoop
+1. JSON import and export
+2. Design and video checklists (keep website)
+3. DecisionGraph
+4. ScopeGuard
+5. ClarifyLoop
+
+The second AI check of flagged points is not built.
 
 Never cut: the quote check, the five categories, edit, copy, and a working public link. List a feature in the form only if it works on the live URL.
 
@@ -37,11 +38,11 @@ Never cut: the quote check, the five categories, edit, copy, and a working publi
 
 | Area | Owner |
 |---|---|
-| `lib/ai`, `app/api`, prompts | Ashutosh |
-| `lib/engine`, `lib/checklists`, `tests` | Aditya |
-| `app` screens, `components`, state | Khyati |
+| `src/lib/ai`, `src/lib/server`, `src/app/api`, prompts | Ashutosh |
+| `src/lib/engine`, `tests` | Aditya |
+| `src/app` page, `src/features`, `src/components`, `src/lib/storage` | Khyati |
 | Styling, responsive layout, accessibility | Sukrit |
-| `lib/schema.ts` | Agreed together first |
+| `src/lib/contracts` | Agreed together first |
 | Testing, PDF, deployment | Everyone |
 
 One person edits a file at a time. If an owner is not available, whoever is free takes the area and says so.
@@ -50,7 +51,7 @@ One person edits a file at a time. If an owner is not available, whoever is free
 
 - [ ] Groq API key, put in `.env.local` and in Vercel (never committed)
 - [ ] Vercel account linked to this repository
-- [ ] Choose the visual look
+- [x] Choose the visual look
 - [ ] Team leader: the Round 2 form
 
 ## Before submitting

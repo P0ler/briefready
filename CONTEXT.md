@@ -26,10 +26,12 @@ The submission asks for:
 
 ## Where things stand
 
-- App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live Groq analysis works locally with made-up website, design and video messages. Pushed to GitHub; not deployed yet.
-- Project documents written: PRODUCT, ARCHITECTURE, FLOW, DESIGN, PLAN, AGENTS.
+- The app is built under `src/` with the data model and API in [docs/CONTRACTS.md](docs/CONTRACTS.md): paste, quote check, review, brief, questions, client reply and question rules. A saved example works without AI.
+- Automated tests cover the engine, API routes (AI faked) and project files. The screens have none.
+- Since the restructure, the browser flow and live Groq analysis have not been recorded as checked.
+- Not deployed. No Vercel project yet.
+- No second AI check of points, and the AI supplies no question rules.
 - Visual look: the Stitch "proof workbench" design (see DESIGN.md).
-- Not yet set up: Vercel project.
 
 ## Decisions
 
@@ -39,13 +41,14 @@ The submission asks for:
 | 31 Dec | Keep the Round 1 stack | No database or accounts to set up |
 | 31 Dec | Support website, design and video requests | Freelancers in all three paste requests |
 | 31 Dec | The browser holds the project; the server is stateless | Less to build, less client data kept |
+| 31 Dec | Use Groq, not the Gemini named in the plan | Provider switch made during the build |
+| 31 Dec | Move code under `src/` with shared contracts | One data model for browser and server |
 
 ## Open questions
 
 - Is `openai/gpt-oss-120b` accurate enough on real messages?
 - What rate limiting does the Vercel plan allow?
 - What is the public URL?
-- Which visual look?
 
 ## Care needed
 

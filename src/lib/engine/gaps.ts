@@ -71,6 +71,30 @@ function extractMoneyAmounts(text: string): string[] {
   return [...new Set(matches.map((m) => m.toLowerCase().replace(/\s+/g, " ").trim()))];
 }
 
+const EXPLICIT_ORDERING_METHOD =
+  /\b(?:online\s+payment\s+checkout|online\s+checkout|website\s+checkout|in-?site\s+checkout|whatsapp\s+(?:ordering|orders?)|(?:orders?|bookings?)\s+(?:handled\s+)?(?:via|through|over|by)\s+(?:whatsapp|phone(?:\s+call)?|telephone|online\s+payment\s+checkout|online\s+checkout|website\s+checkout|email)|phone\s+call\s+order(?:ing)?|telephone\s+order(?:ing)?)\b/i;
+const NEGATED_ORDERING_PHRASE =
+  /\b(?:no|not|without|don'?t\s+need|exclude[ds]?)\s+(?:online\s+payment\s+checkout|online\s+checkout|website\s+checkout|whatsapp\s+(?:ordering|orders?)|phone(?:\s+call)?\s+order(?:ing)?)\b/i;
+const HISTORICAL_OR_UNCERTAIN_ORDER =
+  /\b(?:was|previously|used\s+to\s+be|maybe|might|considering|could)\b/i;
+
+function hasEstablishedOrderingMethodInItems(project: ProjectState): boolean {
+  return project.items.some((item) => {
+    if (
+      item.lifecycle !== "active" ||
+      item.commitment !== "confirmed" ||
+      item.evidence.length === 0
+    ) {
+      return false;
+    }
+    const text = itemText(item);
+    if (!EXPLICIT_ORDERING_METHOD.test(text)) return false;
+    if (NEGATED_ORDERING_PHRASE.test(text)) return false;
+    if (HISTORICAL_OR_UNCERTAIN_ORDER.test(text)) return false;
+    return true;
+  });
+}
+
 function hasExplicitDeadlineInItems(project: ProjectState): boolean {
   return project.items.some((item) => {
     if (!isEstablishedConfirmedItem(item)) return false;
@@ -154,6 +178,7 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
   const domain = inferProjectDomain(context);
   const templates = getTemplatesForDomain(domain);
   const explicitDeadline = hasExplicitDeadlineInItems(project);
+  const explicitOrderingMethod = hasEstablishedOrderingMethodInItems(project);
   const budget = assessBudgetInItems(project);
 
   return templates
@@ -165,6 +190,12 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
         return false;
       }
       if (decisionCoveredByExisting(template, project.decisions)) {
+        return false;
+      }
+      if (
+        template.key === "website.ordering_method" &&
+        explicitOrderingMethod
+      ) {
         return false;
       }
       if (

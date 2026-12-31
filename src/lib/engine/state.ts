@@ -15,7 +15,13 @@ import { verifyEvidence } from "./evidence";
 import { validateExtraction } from "./extraction";
 import { buildMissingDecisionsFromTemplates } from "./gaps";
 import { validateProjectState } from "./integrity";
-import { createSequentialIdFactory, fail, ok, unique } from "./shared";
+import {
+  createSequentialIdFactory,
+  fail,
+  isBlockedByUnresolvedBudgetConflict,
+  ok,
+  unique,
+} from "./shared";
 
 /**
  * Constructs an authoritative ProjectState from a verified ExtractionDraft.
@@ -226,9 +232,25 @@ export function createProjectState(
 
   // Append domain-aware missing decisions idempotently (never duplicating AI decisions).
   const missingDecisions = buildMissingDecisionsFromTemplates(state);
+  const conflictFlags: ReviewFlag[] = [];
+  let flagIdx = reviewFlags.length + 1;
+  for (const item of items) {
+    if (isBlockedByUnresolvedBudgetConflict(item, state)) {
+      conflictFlags.push({
+        id: `flag_conflict_${flagIdx++}`,
+        itemId: item.id,
+        reason: `Conflicting budget commitment "${item.title}" is linked to an open ambiguity/tension decision over competing amounts. Resolve the conflict before treating as finalized scope.`,
+        status: "open",
+      });
+    }
+  }
   const enrichedState: ProjectState =
-    missingDecisions.length > 0
-      ? { ...state, decisions: [...state.decisions, ...missingDecisions] }
+    missingDecisions.length > 0 || conflictFlags.length > 0
+      ? {
+          ...state,
+          decisions: [...state.decisions, ...missingDecisions],
+          reviewFlags: [...state.reviewFlags, ...conflictFlags],
+        }
       : state;
 
   const integrity = validateProjectState(enrichedState);

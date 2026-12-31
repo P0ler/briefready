@@ -81,8 +81,7 @@ export const WEBSITE_TEMPLATES: readonly DecisionTemplate[] = [
   {
     key: "website.content_source",
     title: "Copy and media ownership",
-    question:
-      "Who will provide the final website copy, logos, and photography?",
+    question: "Who will provide the final website copy and visual assets?",
     impact: "effort-shaping",
     options: [
       { label: "Client provides final assets" },
@@ -94,8 +93,7 @@ export const WEBSITE_TEMPLATES: readonly DecisionTemplate[] = [
   {
     key: "website.hosting_domain",
     title: "Domain and hosting setup",
-    question:
-      "Do you already own a domain and hosting account, or should deployment setup be included?",
+    question: "Do you already own a domain and hosting account?",
     impact: "detail",
     options: [
       { label: "Client already has domain and hosting" },
@@ -109,8 +107,7 @@ export const DESIGN_TEMPLATES: readonly DecisionTemplate[] = [
   {
     key: "design.deliverable_formats",
     title: "Final deliverable file formats",
-    question:
-      "Which final file formats do you need (for example, SVG, PNG, PDF, or editable source files)?",
+    question: "Which final deliverable package do you need?",
     impact: "effort-shaping",
     options: [
       { label: "Digital package (SVG, PNG)" },
@@ -120,15 +117,26 @@ export const DESIGN_TEMPLATES: readonly DecisionTemplate[] = [
   },
   {
     key: "design.revision_rounds",
-    title: "Concept and revision limits",
-    question:
-      "How many initial concepts and revision rounds should be included in scope?",
+    title: "Revision limits",
+    question: "How many revision rounds should be included in scope?",
     impact: "effort-shaping",
     options: [
-      { label: "2 concepts, 2 revision rounds" },
-      { label: "3 concepts, 3 revision rounds" },
+      { label: "2 revision rounds" },
+      { label: "3 revision rounds" },
     ],
-    coveredBy: /\b(?:revision|concept|iteration|feedback\s+round)\b/i,
+    coveredBy: /\b(?:revision|iteration|feedback\s+round)\b/i,
+  },
+  {
+    key: "design.initial_concepts",
+    title: "Initial concept count",
+    question: "How many initial design concepts should be presented?",
+    impact: "effort-shaping",
+    options: [
+      { label: "2 initial concepts" },
+      { label: "3 initial concepts" },
+    ],
+    coveredBy: /\b(?:initial\s+concepts?|concepts?|directions?)\b/i,
+    contextRequired: /\b(?:logo|brand\s+identity|visual\s+identity|concept)\b/i,
   },
   {
     key: "design.print_specs",
@@ -179,15 +187,26 @@ export const VIDEO_TEMPLATES: readonly DecisionTemplate[] = [
   {
     key: "video.footage_ownership",
     title: "Footage and asset ownership",
-    question:
-      "Who supplies the raw footage, music, and stock assets, and who holds usage licenses?",
+    question: "Who will supply the raw footage and music assets?",
     impact: "quote-blocking",
     options: [
-      { label: "Client supplies all footage and licenses" },
+      { label: "Client supplies raw footage and music" },
       { label: "Editor sources licensed stock/music" },
       { label: "Mixed responsibility" },
     ],
-    coveredBy: /\b(?:raw\s+footage|footage\s+ownership|stock|music\s+licen[sc]e|assets?)\b/i,
+    coveredBy: /\b(?:raw\s+footage|footage\s+ownership|stock|assets?)\b/i,
+  },
+  {
+    key: "video.licensing_ownership",
+    title: "Usage license ownership",
+    question: "Who will hold the usage licenses for music or stock assets?",
+    impact: "quote-blocking",
+    options: [
+      { label: "Client holds usage licenses" },
+      { label: "Editor purchases commercial licenses" },
+    ],
+    coveredBy: /\b(?:usage\s+licen[sc]e|music\s+licen[sc]e|stock\s+licen[sc]e|licensing)\b/i,
+    contextRequired: /\b(?:stock|music|third[- ]?party|licen[sc]e|royalty)\b/i,
   },
   {
     key: "video.turnaround",
@@ -204,16 +223,27 @@ export const VIDEO_TEMPLATES: readonly DecisionTemplate[] = [
   },
   {
     key: "video.aspect_ratios",
-    title: "Output formats and aspect ratios",
-    question:
-      "Which aspect ratios and resolution formats are needed (for example, 16:9 horizontal, 9:16 vertical, 4K/1080p)?",
+    title: "Output aspect ratios",
+    question: "Which output aspect ratio is required for delivery?",
     impact: "detail",
     options: [
-      { label: "16:9 (1080p)" },
-      { label: "9:16 vertical (1080p)" },
+      { label: "16:9 horizontal" },
+      { label: "9:16 vertical" },
       { label: "Both 16:9 and 9:16" },
     ],
-    coveredBy: /\b(?:aspect\s+ratio|16:9|9:16|vertical|horizontal|4k|1080p|resolution)\b/i,
+    coveredBy: /\b(?:aspect\s+ratio|16:9|9:16|vertical|horizontal)\b/i,
+  },
+  {
+    key: "video.resolution",
+    title: "Output resolution",
+    question: "Which output resolution is required for delivery?",
+    impact: "detail",
+    options: [
+      { label: "1080p HD" },
+      { label: "4K UHD" },
+    ],
+    coveredBy: /\b(?:4k|1080p|uhd|resolution)\b/i,
+    contextRequired: /\b(?:4k|1080p|uhd|hd|resolution|youtube|cinema|broadcast)\b/i,
   },
 ];
 
@@ -251,12 +281,19 @@ export const GENERAL_TEMPLATES: readonly DecisionTemplate[] = [
   BUDGET_TEMPLATE,
   {
     key: "general.responsibilities",
-    title: "Client and builder responsibilities",
-    question:
-      "Which inputs, approvals, or tasks are the client's responsibility versus the builder's?",
+    title: "Client responsibilities",
+    question: "Which client inputs are required before work can be finalized?",
     impact: "effort-shaping",
     options: [],
-    coveredBy: /\b(?:responsibilit|who\s+will|client\s+provides|owner(?:ship)?)\b/i,
+    coveredBy: /\b(?:client\s+inputs?|client\s+provides|responsibilit|who\s+will|owner(?:ship)?)\b/i,
+  },
+  {
+    key: "general.builder_responsibilities",
+    title: "Builder responsibilities",
+    question: "Which delivery or approval tasks are the builder's responsibility?",
+    impact: "effort-shaping",
+    options: [],
+    coveredBy: /\b(?:builder\s+responsibilit|handoff\s+tasks?|approval\s+tasks?|who\s+will\s+handle)\b/i,
   },
   {
     key: "general.acceptance",

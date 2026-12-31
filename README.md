@@ -12,7 +12,7 @@ Paste a vague client message. Get a brief where every agreed point has the clien
 ![Zod](https://img.shields.io/badge/Zod-4-3E67B1?logo=zod&logoColor=white)
 ![Groq](https://img.shields.io/badge/AI-Groq-9B4500)
 
-[🎬 Demo](#-demo) · [⚡ Quick start](#-quick-start) · [🔁 Flow](#-how-it-works) · [💡 Features](#-three-ideas) · [🏗️ Architecture](#️-architecture) · [🗂️ Files](#️-how-the-files-connect) · [🎨 Theme](#-theme) · [⚠️ Limits](#️-limits)
+[🎬 Demo](#-demo) · [✨ Features](#-what-you-can-do) · [⚡ Quick start](#-quick-start) · [🔁 Flow](#-how-it-works) · [💡 Three ideas](#-three-ideas) · [🏗️ Architecture](#️-architecture) · [🗂️ Files](#️-how-the-files-connect) · [🎨 Theme](#-theme) · [⚠️ Limits](#️-limits)
 
 <img src="docs/assets/quote-check.svg" alt="A client message with each proven phrase highlighted" width="800">
 
@@ -33,7 +33,19 @@ Built for the **BuildWithBold** hackathon by team **Goated**.
 
 <div align="center"><img src="docs/assets/demo.gif" alt="BriefReady walking through the built-in example: message, brief, questions and client reply" width="900"></div>
 
-This is the built-in example (a made-up client, no AI call) on the current front end, which is a temporary first version.
+This is the built-in example (a made-up client, no AI call).
+
+## ✨ What you can do
+
+| | Feature | In plain words |
+| :-: | --- | --- |
+| 🔍 | **Quote check** | Every point shows the client's exact words. No quote, no point. |
+| 📝 | **Brief** | An editable brief, deliverables checklist, questions and exclusions, ready to copy. |
+| 💬 | **Reply check** | Paste the client's answer and approve each change. |
+| ⏳ | **Unsure changes wait** | "Maybe 25,000" is held as a question. The agreed amount stays until the client says yes. |
+| 🗂️ | **Projects and clients** | Each project is saved separately. Name the client and filter by client. |
+| 📥 | **Import** | Load an exported WhatsApp chat (.txt) or a saved email (.eml) and pick the client's messages. |
+| 📤 | **Send questions** | Opens WhatsApp or your email app with the questions filled in. You press send. |
 
 ## ⚡ Quick start
 
@@ -61,7 +73,7 @@ npm start           # serve the build
 ```
 
 > [!TIP]
-> No key yet? Start the app and press **Try the full example**. It runs the whole flow on a made-up restaurant message.
+> No key yet? Start the app and press **See an example**. It runs the whole flow on a made-up restaurant message.
 
 ## 🔁 How it works
 
@@ -72,6 +84,7 @@ npm start           # serve the build
 
 ```mermaid
 flowchart TD
+    Z["Import a chat or email file (optional)"] --> A
     A["1. Paste the client's message"] --> B["POST /api/analyse"]
     B --> C["AI proposes points and questions, each with a quote"]
     C --> D{"Is the quote really in the message?"}
@@ -84,6 +97,8 @@ flowchart TD
     J --> K["Proposed changes with quotes"]
     K --> L{"Do you approve?"}
     L -- Ticked --> F
+    L -- "Client was unsure" --> W["Held as a question until they confirm"]
+    W --> I
     L -- Unticked --> M["Nothing changes"]
 ```
 
@@ -158,6 +173,9 @@ flowchart LR
     WS --> PASTE["PasteView.tsx"]
     WS --> BRIEF["BriefView.tsx"]
     WS --> ASK["QuestionsView.tsx"]
+    WS --> PROJ["ProjectsView.tsx"]
+    PASTE --> IMP["ImportMessage.tsx"] --> FILES["messageFiles.ts"]
+    LAND --> HOME["home/ sections"]
     BRIEF --> POINTS["PointList.tsx"]
     ASK --> REPLY["ReplyPanel.tsx"]
     HOOK --> PERSIST["persistence.ts"] --> STORAGE["lib/storage"]
@@ -170,7 +188,7 @@ flowchart LR
     H2 --> GROQ
     GROQ --> PROMPT["ai/prompts.ts"]
     H1 --> ENGINE
-    H2 --> ENGINE
+    H2 --> PROPOSE["ai/propose.ts and tidy.ts"] --> ENGINE
 ```
 
 <details>
@@ -181,7 +199,11 @@ src/
   app/                     page, layout and the two API routes
   features/workspace/      screens and browser state
     useWorkspace.ts          state and every action the screens can take
-    persistence.ts           save, load, import and export one project
+    persistence.ts           saved projects, client names, import and export
+    ProjectsView.tsx         the projects and clients list
+    ImportMessage.tsx        chat and email import
+    messageFiles.ts          reads WhatsApp exports and .eml files
+    Landing.tsx, home/       the home page and its scroll sections
     selectors.ts             sorts points into the five categories
     example.ts               the made-up saved example
   components/ui/           Tag, CopyButton, SourceSheet (the highlighted message)
@@ -200,7 +222,7 @@ src/
       transaction.ts         one change, one revision, one version
       integrity.ts           validates a whole project
       compiler.ts            brief, checklist, questions, exclusions
-    ai/                    adapter, Groq client, prompts
+    ai/                    adapter, Groq client, prompts, reply clean-up
     server/                request checks, rate limit, safe errors
     storage/               localStorage and JSON files
 tests/                     Vitest tests and fixtures
@@ -210,7 +232,9 @@ tests/                     Vitest tests and fixtures
 
 ## 🎨 Theme
 
-The look is called the **proof workbench**: a light desk where the client's message is the thing being marked up. The controls stay quiet so the highlighted words stand out.
+**Home page.** A light page in its own style: a loading screen, a mosaic of shapes, a dark scene of client worries, stacking feature cards and a rotating three-step wheel. Its colours and fonts (Instrument Sans, with Caveat for handwritten notes) live in `src/features/workspace/home/`. Scroll effects are simplified on small screens and when reduced motion is on.
+
+**App screens.** The look is called the **proof workbench**: a light desk where the client's message is the thing being marked up. The controls stay quiet so the highlighted words stand out.
 
 **How it works.** Each category sets three CSS variables: fill, text and underline. A label or highlighted phrase only takes a class such as `cat-confirmed`, so its colours change in one place, `src/styles/globals.css`. Every colour is paired with a written label, so meaning never depends on colour alone.
 
@@ -236,8 +260,6 @@ Fonts: **Archivo** for headings, **Reddit Sans** for body text, **Spline Sans Mo
 
 **Motion.** One moment is animated on purpose: proven phrases are underlined left to right, as if being checked. Screens fade in quickly, and points changed by a reply glow once. All motion turns off when the device asks for reduced motion.
 
-The current screens are a working first version and may be redesigned.
-
 ## 🧰 Stack
 
 | Layer | Choice |
@@ -252,6 +274,8 @@ The current screens are a working first version and may be redesigned.
 
 ## 🔒 Privacy
 
+Imported chat and email files are read in your browser; only the text you then submit is sent. Client names and projects stay in your browser.
+
 The message or reply you paste is sent to an external AI provider (Groq). With a reply, the current points and questions are sent too. Remove names and phone numbers first. The app's code does not log request or reply text. localStorage is not encrypted.
 
 ## ⚠️ Limits
@@ -259,11 +283,12 @@ The message or reply you paste is sent to an external AI provider (Groq). With a
 - Not deployed yet.
 - A matching quote only shows that the words exist, not that they were understood correctly. Check the brief before relying on it.
 - The AI can miss a point, and the app can miss a follow-up question, such as the deadline for a website.
-- You cannot yet remove a point or reopen an answered question.
+- The screens do not yet offer removing a point or reopening an answered question.
 - The screens have no automated tests, and there are no end-to-end tests.
 - The request limit (10 per minute per IP address) is held in memory, so each server instance counts separately.
 - The free Groq quota is small, and back-to-back requests can be refused.
-- There are no accounts, database or collaboration, and BriefReady does not read WhatsApp or email.
+- There are no accounts, database or collaboration. Projects stay in one browser unless you save them to a file.
+- Import uses files you export yourself. There is no live WhatsApp or Gmail connection.
 
 See also [SUBMISSION.md](SUBMISSION.md), the notes for the hackathon form.
 

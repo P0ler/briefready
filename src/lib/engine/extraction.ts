@@ -16,6 +16,7 @@ import {
   createSequentialIdFactory,
   detectContextualSignals,
   fail,
+  isAdequateItemEvidence,
   ok,
   sentenceContextAround,
   unique,
@@ -164,6 +165,17 @@ export function validateExtraction(
       warnings,
       { isExcluded: item.commitment === "excluded" }
     );
+
+    if (
+      item.commitment !== "excluded" &&
+      !evResult.value.verified.some((ev) =>
+        isAdequateItemEvidence(ev, originalSource)
+      )
+    ) {
+      const msg = `Evidence quote for "${item.title}" is too short or non-informative to support an agreed requirement. Provide a more specific client quote.`;
+      pushFlag(item.tempId, msg);
+      warnings.push(msg);
+    }
 
     validItems.push({
       tempId: item.tempId,

@@ -21,9 +21,11 @@ import { verifyEvidence } from "./evidence";
 import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
+  checkPendingChangeAuthorization,
   detectContextualSignals,
   fail,
   hasExactEvidenceSpan,
+  isAdequateItemEvidence,
   ok,
   resolveEditedProvenance,
   sentenceContextAround,
@@ -172,6 +174,11 @@ export function buildProposalFromReply({
     }
     if (signals.length > 0) {
       const msg = `Contextual signal (${signals.join(", ")}) detected for reply item "${candidate.title}". Review before confirming.`;
+      pushFlag(itemId, msg);
+      warnings.push(msg);
+    }
+    if (!evResult.value.verified.some((ev) => isAdequateItemEvidence(ev, replySource))) {
+      const msg = `Evidence quote for "${candidate.title}" is too short or non-informative to support an agreed requirement. Provide a more specific client quote.`;
       pushFlag(itemId, msg);
       warnings.push(msg);
     }
@@ -480,6 +487,31 @@ export function buildProposalFromReply({
       res.customAnswerText?.trim() ||
       validOption?.label ||
       evResult.value.verified[0]!.quote;
+
+    // Unified authorization check for accepting a deferred pendingChange.
+    if (
+      decision.pendingChange?.status === "pending" &&
+      res.selectedOptionId === decision.pendingChange.acceptOptionId
+    ) {
+      const auth = checkPendingChangeAuthorization({
+        pendingChange: decision.pendingChange,
+        answerText,
+        evidence: evResult.value.verified,
+        sourceMap: new Map([
+          ...state.sources.map((s) => [s.id, s] as const),
+          [replySource.id, replySource],
+        ]),
+        projectSources: [...state.sources, replySource],
+      });
+      if (!auth.authorized) {
+        const msg =
+          auth.reason ??
+          `Decision "${decision.title}" stays open: acceptance is not definitively authorized.`;
+        pushFlag(decision.pendingChange.targetItemId, msg);
+        warnings.push(msg);
+        continue;
+      }
+    }
 
     changes.push({
       type: "resolve_decision",
@@ -995,6 +1027,25 @@ export function validateProposal({
           `Decision "${change.decisionId}" answer`
         );
         if (!answerEvCheck.ok) return answerEvCheck;
+        if (
+          current.pendingChange?.status === "pending" &&
+          change.nextAnswer.optionId === current.pendingChange.acceptOptionId
+        ) {
+          const auth = checkPendingChangeAuthorization({
+            pendingChange: current.pendingChange,
+            answerText: change.nextAnswer.text,
+            evidence: change.nextAnswer.evidence,
+            sourceMap,
+            projectSources: [...state.sources, prop.source],
+          });
+          if (!auth.authorized) {
+            return fail(
+              auth.errorCode ?? "INVALID_TRANSITION",
+              auth.reason ??
+                `Deferred change "${current.pendingChange.id}" is not authorized by the supplied evidence.`
+            );
+          }
+        }
         break;
       }
 

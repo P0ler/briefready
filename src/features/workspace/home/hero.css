@@ -2,15 +2,16 @@
 body:has(.lp) .topbar { padding: 14px clamp(12px, 2.2vw, 30px); border: 0; background: none; pointer-events: none; font-family: var(--font-lp), sans-serif; transition: translate .45s var(--ease); }
 body:has(.lp) .topbar > div { max-width: none; padding: 7px 10px 7px 16px; border: 1px solid #b4b4b0; border-radius: 30px; background: rgb(240 240 238 / .94); pointer-events: auto; }
 body:has(.lp) .topbar .display { font-family: inherit; font-stretch: 100%; font-size: 18px; font-weight: 700; letter-spacing: -.04em; }
-body:has(.lp) .topbar .segment { gap: clamp(0px, 1vw, 14px); padding: 0; border: 0; background: none; }
-body:has(.lp) .topbar .tab { border-radius: 999px; color: #0b0b0b; font-size: 15px; letter-spacing: -.02em; }
-body:has(.lp) .topbar .tab:disabled { opacity: 1; color: #63635f; }
-body:has(.lp) .topbar .tab:hover:not(:disabled), body:has(.lp) .topbar .quiet:hover { background: #dededa; }
-body:has(.lp) .topbar .quiet { padding-inline: .85rem; border-radius: 999px; color: #0b0b0b; font-size: 14px; }
-body:has(.lp) .topbar .file-picker { padding-inline: 1.25rem; background: #0b0b0b; color: #fff; cursor: pointer; }
-body:has(.lp) .topbar .file-picker:hover { background: #3a3a38; }
+/* the header sits outside .lp, so the button needs the ink colour here */
+body:has(.lp) .topbar { --lp-ink: #0b0b0b; }
+.lp-nav { display: none; }
+.lp-nav a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px; color: #0b0b0b; font-size: 15px; font-weight: 500; letter-spacing: -.02em; transition: background-color .15s ease-out; }
+.lp-nav a:hover { background: #dededa; }
+/* a jump from the header lands with the heading clear of the top edge */
+.lp h2[id] { scroll-margin-top: 7rem; }
 @media (min-width: 1000px) {
   body:has(.lp) .topbar > div { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .lp-nav { display: flex; gap: clamp(0px, 1vw, 14px); }
   body:has(.lp) .topbar > div > :first-child { justify-self: start; }
   body:has(.lp) .topbar > div > :last-child { justify-self: end; }
 }
@@ -18,9 +19,6 @@ body:has(.lp) .topbar .file-picker:hover { background: #3a3a38; }
 @media (max-width: 639px) {
   body:has(.lp) .topbar { padding: 10px 12px 0; }
   body:has(.lp) .topbar > div { gap: 0 .25rem; padding: 5px 8px; border-radius: 26px; }
-  body:has(.lp) .topbar .tab { padding-inline: .3rem; font-size: 14px; }
-  body:has(.lp) .topbar .quiet { padding-inline: .6rem; font-size: 13px; }
-  body:has(.lp) .topbar .file-picker { padding-inline: 1rem; }
 }
 
 /* Intro: lines draw out from the middle, dots settle on the corners, then the sheet lifts */

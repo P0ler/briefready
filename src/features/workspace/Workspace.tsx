@@ -33,7 +33,12 @@ function WorkspaceRouter() {
               <Image src={mark} alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
               <span className="display text-base">BriefReady</span>
             </span>
-            <button type="button" className="btn btn-ink" onClick={openNewAnalysisFromLanding}>Open the tool</button>
+            <nav aria-label="On this page" className="lp-nav">
+              <a href="#f-stack-title">What you get</a>
+              <a href="#f-loop-title">How it works</a>
+              <a href="#o-faq-title">Questions</a>
+            </nav>
+            <button type="button" className="lp-cta" onClick={openNewAnalysisFromLanding}><i aria-hidden>↗</i><span>Open the tool</span></button>
           </div>
         </header>
         <Landing onPaste={openNewAnalysisFromLanding} onExample={openSampleFromLanding} />

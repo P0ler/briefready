@@ -31,7 +31,8 @@ export function useWorkspace(ready: boolean) {
   const [kept, setKept] = useState(true);
   const [projects, setProjects] = useState(() => (ready ? list() : []));
   const [clients, setClients] = useState(() => (ready ? savedClients() : {}));
-  const [view, setView] = useState<View>(project ? 'brief' : 'home');
+  // the site always opens on the landing page; a saved project is one click away in the tabs
+  const [view, setView] = useState<View>('home');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<ChangeProposal | null>(null);

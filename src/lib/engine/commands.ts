@@ -12,12 +12,11 @@ import {
 import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
-  detectContextualSignals,
+  checkPendingChangeAuthorization,
   fail,
   hasExactEvidenceSpan,
   ok,
   resolveEditedProvenance,
-  sentenceContextAround,
 } from "./shared";
 import { commitTransaction } from "./transaction";
 
@@ -113,38 +112,18 @@ export function resolveDecision({
         );
       }
 
-      // Reject reusing the original uncertain proposal evidence as confirmation.
-      const isSameAsProposal = (ev: (typeof nextAnswer.evidence)[number]) =>
-        pc.proposalEvidence.some(
-          (p) =>
-            p.sourceId === ev.sourceId &&
-            p.start === ev.start &&
-            p.end === ev.end &&
-            p.quote === ev.quote
-        );
-      const distinctEvidence = nextAnswer.evidence.filter(
-        (ev) => !isSameAsProposal(ev)
-      );
-      if (distinctEvidence.length === 0) {
-        return fail(
-          "EVIDENCE_NOT_FOUND",
-          `Original uncertain proposal evidence for "${pc.id}" cannot authorize its own confirmation.`
-        );
-      }
-
-      // Reject uncertain/conditional confirmation wording.
-      const hasUncertainConfirm = distinctEvidence.some((ev) => {
-        const src = sourceMap.get(ev.sourceId);
-        if (!src) return false;
-        const ctx = sentenceContextAround(src.text, ev.start, ev.end);
-        return detectContextualSignals(ctx).some(
-          (s) => s.kind === "uncertainty" || s.kind === "conditional"
-        );
+      const auth = checkPendingChangeAuthorization({
+        pendingChange: pc,
+        answerText: nextAnswer.text,
+        evidence: nextAnswer.evidence,
+        sourceMap,
+        projectSources: state.sources,
       });
-      if (hasUncertainConfirm) {
+      if (!auth.authorized) {
         return fail(
-          "INVALID_TRANSITION",
-          `Confirmation evidence for deferred change "${pc.id}" still contains uncertainty or conditional language.`
+          auth.errorCode ?? "INVALID_TRANSITION",
+          auth.reason ??
+            `Deferred change "${pc.id}" could not be authorized by the supplied evidence.`
         );
       }
 

@@ -11,7 +11,10 @@ import {
   extractNormalizedAmounts,
   getBudgetConflictStatus,
   hasExactEvidenceSpan,
+  isAdequateItemEvidence,
+  isScopeGatingConditionalSentence,
   ok,
+  sentenceContextAround,
 } from "./shared";
 
 function formatBriefSection(heading: string, lines: readonly string[]): string[] {
@@ -126,10 +129,54 @@ export function compileArtifacts(
     .filter((e) => e.conflict === "superseded")
     .map((e) => e.item);
 
+  // Evidence-adequacy gate: items backed ONLY by non-informative evidence
+  // (e.g., single-letter "a", punctuation, stopwords, mid-word fragments)
+  // cannot become client-confirmed deliverables even after ordinary review.
+  const hasAdequateEvidence = (item: Item): boolean =>
+    item.evidence.some((ev) => {
+      const source = sourceMap.get(ev.sourceId);
+      return source !== undefined && isAdequateItemEvidence(ev, source);
+    });
+  const inadequateEvidenceItems = activeItems.filter(
+    (item) =>
+      !conflictingIds.has(item.id) &&
+      item.reviewStatus === "reviewed" &&
+      item.commitment === "confirmed" &&
+      item.provenance === "client-quoted" &&
+      canBeClientConfirmed(item, sourceMap) &&
+      !hasAdequateEvidence(item)
+  );
+  const inadequateIds = new Set(inadequateEvidenceItems.map((i) => i.id));
+
+  // Scope-gating conditional gate: items whose latest supporting client sentence
+  // is a scope-gating condition (e.g., "If sales go well, add online ordering")
+  // cannot become agreed commitments via ordinary review alone.
+  const hasUnresolvedScopeCondition = (item: Item): boolean => {
+    const latestEv = item.evidence[item.evidence.length - 1];
+    if (!latestEv) return false;
+    const source = sourceMap.get(latestEv.sourceId);
+    if (!source) return false;
+    const ctx = sentenceContextAround(source.text, latestEv.start, latestEv.end);
+    return isScopeGatingConditionalSentence(ctx);
+  };
+  const conditionalScopeItems = activeItems.filter(
+    (item) =>
+      !conflictingIds.has(item.id) &&
+      !inadequateIds.has(item.id) &&
+      item.reviewStatus === "reviewed" &&
+      item.commitment === "confirmed" &&
+      item.provenance === "client-quoted" &&
+      canBeClientConfirmed(item, sourceMap) &&
+      hasUnresolvedScopeCondition(item)
+  );
+  const conditionalIds = new Set(conditionalScopeItems.map((i) => i.id));
+
   // Eligible client-confirmed deliverables
   const confirmedClientItems = activeItems.filter(
     (item) =>
       !conflictingIds.has(item.id) &&
+      !inadequateIds.has(item.id) &&
+      !conditionalIds.has(item.id) &&
       item.reviewStatus === "reviewed" &&
       item.commitment === "confirmed" &&
       item.provenance === "client-quoted" &&
@@ -220,6 +267,14 @@ export function compileArtifacts(
     ...formatBriefSection(
       "Pending client confirmation (resolved without client evidence)",
       manualBudgetDecisionsPendingClient
+    ),
+    ...formatBriefSection(
+      "Conditional scope (pending confirmation)",
+      conditionalScopeItems.map((item) => `${item.title} [conditional scope]`)
+    ),
+    ...formatBriefSection(
+      "Pending adequate client evidence (not agreed)",
+      inadequateEvidenceItems.map((item) => `${item.title} [insufficient evidence quote]`)
     ),
     ...formatBriefSection(
       "Conflicting commitments (pending resolution)",

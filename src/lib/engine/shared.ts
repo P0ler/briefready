@@ -159,6 +159,173 @@ export function canBeClientConfirmed(
   });
 }
 
+const DEFERRAL_QUALIFIER_PATTERN =
+  /\b(?:not\s+now|not\s+yet|hold\s+off|pause\s+for\s+now|wait\s+until|for\s+now|later|next\s+(?:quarter|month|year)|after\s+launch|in\s+phase\s*(?:2|two)|phase\s*(?:2|two)|once\s+we|down\s+the\s+road|someday|eventually)\b/i;
+
+export interface PendingChangeAuthResult {
+  authorized: boolean;
+  errorCode?: "EVIDENCE_NOT_FOUND" | "INVALID_TRANSITION";
+  reason?: string;
+}
+
+/**
+ * Shared deferred-change authorization check used identically by
+ * `buildProposalFromReply` and direct `resolveDecision`.
+ *
+ * Rejects:
+ * - Reuse of the original tentative proposal evidence.
+ * - Unrelated historical evidence from sources strictly earlier than the
+ *   pending change's proposal source.
+ * - Surrounding client context containing uncertainty, conditional,
+ *   retraction, negation, or temporal-deferral qualifiers.
+ *
+ * Does NOT block concrete future delivery dates (e.g., "by March 15",
+ * "within 2 weeks").
+ */
+export function checkPendingChangeAuthorization(input: {
+  pendingChange: NonNullable<import("@/lib/contracts").Decision["pendingChange"]>;
+  answerText: string;
+  evidence: readonly Evidence[];
+  sourceMap: ReadonlyMap<string, Source>;
+  projectSources: readonly Source[];
+}): PendingChangeAuthResult {
+  const { pendingChange, answerText, evidence, sourceMap, projectSources } = input;
+
+  const isSameAsProposal = (ev: Evidence) =>
+    pendingChange.proposalEvidence.some(
+      (p) =>
+        p.sourceId === ev.sourceId &&
+        p.start === ev.start &&
+        p.end === ev.end &&
+        p.quote === ev.quote
+    );
+
+  const distinctEvidence = evidence.filter((ev) => !isSameAsProposal(ev));
+  if (distinctEvidence.length === 0) {
+    return {
+      authorized: false,
+      errorCode: "EVIDENCE_NOT_FOUND",
+      reason: `Original uncertain proposal evidence for "${pendingChange.id}" cannot authorize its own confirmation.`,
+    };
+  }
+
+  // Reject unrelated historical evidence from sources created strictly before
+  // the tentative proposal source.
+  const proposalSourceIds = new Set(
+    pendingChange.proposalEvidence.map((p) => p.sourceId)
+  );
+  let proposalSourceIdx = -1;
+  for (let i = 0; i < projectSources.length; i++) {
+    if (proposalSourceIds.has(projectSources[i]!.id)) {
+      proposalSourceIdx = Math.max(proposalSourceIdx, i);
+    }
+  }
+  if (proposalSourceIdx >= 0) {
+    for (const ev of distinctEvidence) {
+      const idx = projectSources.findIndex((s) => s.id === ev.sourceId);
+      if (idx >= 0 && idx < proposalSourceIdx) {
+        return {
+          authorized: false,
+          reason: `Historical evidence from an earlier message cannot authorize deferred change "${pendingChange.id}".`,
+        };
+      }
+    }
+  }
+
+  const contextsToCheck: string[] = [answerText];
+  for (const ev of distinctEvidence) {
+    const src = sourceMap.get(ev.sourceId);
+    if (!src) continue;
+    contextsToCheck.push(sentenceContextAround(src.text, ev.start, ev.end));
+  }
+
+  for (const ctx of contextsToCheck) {
+    if (DEFERRAL_QUALIFIER_PATTERN.test(ctx)) {
+      return {
+        authorized: false,
+        reason: `Deferred change "${pendingChange.id}" stays open: acceptance is qualified or deferred to a later time.`,
+      };
+    }
+    const signals = detectContextualSignals(ctx);
+    const blocking = signals.find(
+      (s) =>
+        s.kind === "uncertainty" ||
+        s.kind === "conditional" ||
+        s.kind === "retraction" ||
+        s.kind === "negation"
+    );
+    if (blocking) {
+      return {
+        authorized: false,
+        reason: `Deferred change "${pendingChange.id}" stays open: acceptance contains ${blocking.kind} wording ("${blocking.match}").`,
+      };
+    }
+  }
+
+  return { authorized: true };
+}
+
+const STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "to", "of", "in", "on", "at", "by",
+  "for", "with", "is", "are", "was", "were", "be", "been", "it", "this", "that",
+  "these", "those", "we", "i", "you", "they", "our", "your", "my", "as", "so",
+  "if", "not", "no", "yes", "ok", "need", "want", "please", "also", "just",
+]);
+
+/**
+ * Conservative evidence-adequacy check for **item/requirement claims**.
+ * Intentionally NOT applied to direct short decision replies (e.g., "Yes", "No", "2").
+ *
+ * Rejects punctuation-only, whitespace-only, single-character, stopword-only,
+ * and unrelated short mid-word substring matches (e.g. "a" inside "bakery"),
+ * while allowing meaningful short technical terms (e.g. "UI", "4K", "SEO", "API").
+ *
+ * NOTE: Lexical adequacy does NOT establish semantic entailment.
+ */
+export function isAdequateItemEvidence(
+  ev: Evidence,
+  source: Source
+): boolean {
+  if (!hasExactEvidenceSpan(source, ev)) return false;
+  const trimmed = ev.quote.trim();
+  if (trimmed.length < 2) return false;
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return false;
+
+  const words = trimmed.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (words.length === 0) return false;
+  if (words.every((w) => STOPWORDS.has(w))) return false;
+
+  // Reject short fragments buried mid-word inside an unrelated token.
+  if (trimmed.length <= 3) {
+    const prev = ev.start > 0 ? source.text.charAt(ev.start - 1) : "";
+    const next = ev.end < source.text.length ? source.text.charAt(ev.end) : "";
+    if (/[\p{L}\p{N}]/u.test(prev) || /[\p{L}\p{N}]/u.test(next)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+const SCOPE_GATING_LEADING_CLAUSE =
+  /^\s*(?:depending\s+on|assuming|provided\s+that|subject\s+to)\b/i;
+const SCOPE_GATING_BUSINESS_CONDITION =
+  /\b(?:if|unless|only\s+if|depending\s+on|assuming|provided\s+that|in\s+case)\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team\s+expands?|we\s+grow|go(?:es)?\s+well|picks?\s+up|works?\s+out|phase\s*(?:2|two)|next\s+(?:quarter|month|year)|after\s+launch|traffic\s+grows?|approv(?:ed|al)|if\s+needed|if\s+required|if\s+time\s+allows?|if\s+possible|later)\b/i;
+const BEHAVIORAL_UX_CONDITION =
+  /\b(?:if|when)\s+(?:a\s+|the\s+)?(?:login|password|form|payment|request|upload|search|user|order|session|photo|image|link|api|server|email)\b[^.!?\n]{0,50}\b(?:fails?|wrong|invalid|empty|missing|times?\s+out|errors?|submitted?|placed|succeeds?|expires?)\b/i;
+
+/**
+ * Distinguishes **scope-gating conditions** (conditions governing *whether* a
+ * requirement is authorized to be built) from **behavioral/UX conditions**
+ * (conditions describing *how* confirmed functionality should behave).
+ */
+export function isScopeGatingConditionalSentence(text: string): boolean {
+  if (SCOPE_GATING_LEADING_CLAUSE.test(text)) return true;
+  if (SCOPE_GATING_BUSINESS_CONDITION.test(text)) return true;
+  if (BEHAVIORAL_UX_CONDITION.test(text)) return false;
+  return false;
+}
+
 const BUDGET_CONFLICT_CUE =
   /\b(?:budget|price\s+cap|fixed\s+price|quote\s+cap|max(?:imum)?\s+spend|cost\s+cap)\b/i;
 const CONFLICT_MONEY_AMOUNT =

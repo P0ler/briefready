@@ -18,15 +18,15 @@ export function Draft({ project }: { project: Project }) {
         {chosen.length > 0 && <CopyButton text={`${intro}\n\n${lines.join('\n')}`} label="Copy questions" className="btn btn-ink btn-small" />}
       </div>
       {open.length === 0 ? (
-        <p className="soft mt-3">No open questions left.</p>
+        <p className="soft mt-3">No open questions left</p>
       ) : (
         <div className="recess mt-3 space-y-3 p-4">
           <p className="text-base">{intro}</p>
           <ul className="space-y-1.5">
             {open.map((q) => (
               <li key={q.id}>
-                <label className={`flex cursor-pointer gap-2.5 ${skip.includes(q.id) ? 'soft line-through' : ''}`}>
-                  <input type="checkbox" className="mt-1 accent-[#18181b]" checked={!skip.includes(q.id)} onChange={() => setSkip((s) => (s.includes(q.id) ? s.filter((x) => x !== q.id) : [...s, q.id]))} />
+                <label className={`flex min-h-11 cursor-pointer gap-2.5 ${skip.includes(q.id) ? 'soft line-through' : ''}`}>
+                  <input type="checkbox" className="size-5 shrink-0 accent-[#18181b]" checked={!skip.includes(q.id)} onChange={() => setSkip((s) => (s.includes(q.id) ? s.filter((x) => x !== q.id) : [...s, q.id]))} />
                   <span>{q.text}</span>
                 </label>
               </li>

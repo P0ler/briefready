@@ -1,4 +1,4 @@
-import type { Decision, Item, Question, Source } from '../schema';
+import type { Checklist, Decision, Item, Question, Source } from '../schema';
 
 export type Span = { start: number; end: number };
 
@@ -39,7 +39,7 @@ export function findQuote(text: string, quote: string): Span | null {
   return findAll(text, quote)[0] ?? null;
 }
 
-const HEDGE = /(?<![\p{L}\p{N}_])(?:might|maybe|later|optional|if|not\s+sure)(?![\p{L}\p{N}_])/iu;
+const HEDGE = /(?<![\p{L}\p{N}_])(?:might|maybe|later|optional|if|not\s+sure|shayad|baad\s+mein)(?![\p{L}\p{N}_])/iu;
 
 /** A sentence ends at . ! ? or a line break. A line ending in "," or ":" carries on. */
 function isBoundary(text: string, i: number): boolean {
@@ -115,9 +115,95 @@ export function enforce(item: Item, sources: Source[]): Item {
 
 export const addFlag = (flags: string[], flag: string) => (flags.includes(flag) ? flags : [...flags, flag]);
 
-/** A decision is settled once the client's own words confirm or exclude it. */
+/** A decision is settled once the client's own words confirm or exclude it without pending review. */
 export const isSettled = (items: Item[], key: string) =>
-  items.some((i) => i.decisionKey === key && isFirm(i.category) && i.evidence.length > 0);
+  items.some((i) => i.decisionKey === key && isFirm(i.category) && i.evidence.length > 0 && !i.needsReview);
+
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function matchSingleOption(options: string[], haystack: string): string | undefined {
+  const hits = options.filter((opt) => {
+    const trimmed = opt.trim();
+    if (!trimmed) return false;
+    const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegex(trimmed)}(?![\\p{L}\\p{N}_])`, 'iu');
+    return re.test(haystack);
+  });
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+/** Resolves a canonical option from an explicit AI answer or unambiguous wording in text/quotes. */
+export function resolveOptionAnswer(
+  decision: Decision,
+  text: string,
+  quotes: string[],
+  category: Item['category'],
+  explicit?: string | null,
+): string | undefined {
+  const direct = explicit?.trim();
+  if (direct) {
+    const exact = decision.options.find((opt) => opt.trim().toLowerCase() === direct.toLowerCase());
+    if (exact) return exact;
+  }
+  const fromText = matchSingleOption(decision.options, text);
+  if (fromText) return fromText;
+  const fromQuote = matchSingleOption(decision.options, quotes.join(' '));
+  if (fromQuote) return fromQuote;
+  if (category === 'excluded' && decision.options.length === 2 && decision.options.includes('Yes') && decision.options.includes('No')) {
+    return 'No';
+  }
+  return undefined;
+}
+
+const SPECIFIC_MUSIC = /\b(?:trendy|upbeat|lofi|lo-fi|chill|energetic|cinematic|acoustic|pop|hip[- ]?hop|rap|rock|jazz|electronic|edm|classical|instrumental|royalty[- ]?free|copyright[- ]?free|viral|trending|catchy|fast[- ]?paced|slow|dramatic|ambient|background|no)\s+(?:music|audio|track|soundtrack|bgm)\b|\b(?:music|soundtrack|bgm)\b.*\b(?:i\s+will|you\s+will|you\s+pick|you\s+choose|trendy|upbeat|lofi|lo-fi|no\s+music)\b/i;
+
+/** Infers a checklist decisionKey only for clear, verified points where the AI omitted the key. */
+export function inferDecisionKey(item: Item, checklist: Checklist, takenKeys: Set<string>): string | undefined {
+  if (!isFirm(item.category) || item.evidence.length === 0 || item.needsReview || item.decisionKey) return undefined;
+  const combined = `${item.text} ${item.evidence.map((e) => e.quote).join(' ')}`;
+  const available = (key: string) => checklist.decisions.some((d) => d.key === key) && !takenKeys.has(key);
+
+  if (
+    available('order_method') &&
+    /\b(?:orders?|ordering)\b.*\b(?:whatsapp|online\s+cart|phone\s+call)\b|\b(?:whatsapp|online\s+cart|phone\s+call)\b.*\b(?:orders?|ordering)\b|\bno\s+(?:online\s+)?ordering\b/i.test(
+      combined,
+    )
+  ) {
+    return 'order_method';
+  }
+  if (
+    available('music') &&
+    ((item.category === 'excluded' && /\b(?:music|soundtrack|bgm|background\s+audio)\b/i.test(combined)) ||
+      SPECIFIC_MUSIC.test(combined))
+  ) {
+    return 'music';
+  }
+  if (
+    available('branding') &&
+    /\b(?:brand\s+colou?rs?|colou?r\s+palette|brand\s+fonts?|typography|brand\s+guidelines|logo\s+and\s+(?:brand\s+)?colou?rs?|colou?rs?\s+and\s+fonts?)\b/i.test(
+      combined,
+    )
+  ) {
+    return 'branding';
+  }
+  if (
+    available('references') &&
+    /\b(?:style\s+(?:reference|example)s?|references?\s+for\s+(?:the\s+)?style|examples?\s+of\s+(?:a\s+)?style|inspired\s+by)\b/i.test(
+      combined,
+    )
+  ) {
+    return 'references';
+  }
+  if (available('usage') && /\b(?:online\s+only|print\s+only|both\s+online\s+and\s+print)\b/i.test(combined)) {
+    return 'usage';
+  }
+  if (available('voiceover') && /\b(?:voice[- ]?over|narration)\b/i.test(combined)) {
+    return 'voiceover';
+  }
+  if (available('footage') && /\b(?:animation\s+only|need\s+to\s+film|send\s+(?:the\s+)?(?:clips|footage))\b/i.test(combined)) {
+    return 'footage';
+  }
+  return undefined;
+}
 
 export function uniqueId(items: Item[], wanted: string): string {
   let id = wanted;

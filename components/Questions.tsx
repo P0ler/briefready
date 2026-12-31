@@ -28,14 +28,14 @@ export function Questions({ project, onAnswer }: { project: Project; onAnswer: (
         <div>
           <h3 className="mb-2 mt-6 text-lg font-semibold">Answered</h3>
           <ul className="space-y-2">
-            {done.map((q) => <li key={q.id} className="border border-[var(--desk-line)] px-4 py-3"><p className="text-[var(--on-desk-soft)]">{q.text}</p><p className="font-semibold">{q.answer}</p></li>)}
+            {done.map((q) => <li key={q.id} className="paper px-4 py-3"><p className="soft">{q.text}</p><p className="font-semibold">{q.answer}</p></li>)}
           </ul>
         </div>
       )}
       {off.length > 0 && (
         <div>
           <h3 className="mb-2 mt-6 text-lg font-semibold">No longer needed</h3>
-          <ul className="space-y-1 text-[var(--on-desk-soft)]">{off.map((q) => <li key={q.id} className="line-through">{q.text}</li>)}</ul>
+          <ul className="space-y-2">{off.map((q) => <li key={q.id} className="paper px-4 py-3 soft line-through">{q.text}</li>)}</ul>
         </div>
       )}
     </div>

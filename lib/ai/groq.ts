@@ -17,7 +17,7 @@ const choice = (values: readonly string[]) => ({ type: 'string', enum: values })
 // JSON Schema mirrors of AiProposal and AiChanges. Zod still checks the answer.
 const proposalSchema = object({
   isProjectRequest: { type: 'boolean' },
-  points: list(object({ category: choice(Category.options), text: str, quote: optionalStr, decisionKey: optionalStr })),
+  points: list(object({ category: choice(Category.options), text: str, quote: optionalStr, decisionKey: optionalStr, answer: optionalStr })),
   extraDecisions: list(object({ key: str, question: str, options: list(str), impact: choice(Impact.options) })),
 });
 

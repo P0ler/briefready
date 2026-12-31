@@ -24,11 +24,12 @@ ${SAFETY}
 
 Return JSON only.
 - isProjectRequest: false if the text does not ask for any work. Then return empty points and extraDecisions.
-- points: one short plain-English statement per requirement or open matter found in the text.
-  - category "confirmed": the client clearly asks for it. "excluded": the client clearly says they do not want it. "unclear": vague, tentative, conditional or contradictory. "suggested": your own helpful idea, with no quote. Do not use "missing"; the app adds those.
+- points: one short plain-English statement per requirement or open matter found in the text. Go through the text sentence by sentence and leave nothing out: every request, preference, refusal, date, amount and tentative idea ("maybe", "later") needs its own point, including style or taste wishes. Write each statement in plain English in your own words; only the quote copies the client.
+  - category "confirmed": the client clearly asks for it or states a clear preference or direction (for example "trendy music", "blue and white brand colours", "orders on WhatsApp"). "excluded": the client clearly says they do not want it (for example "no music", "no online payments"). "unclear": vague taste words with no clear direction (for example "modern", "cool look", "good music", "nice colours"), or tentative, conditional or contradictory wishes ("maybe", "might", "later", "if", "not sure"). "suggested": your own helpful idea, with no quote. Do not use "missing"; the app adds those.
   - quote: required for confirmed, excluded and unclear.
-  - decisionKey: set it only when the point is about one of the decisions below, using that exact key. When the client's answer matches one of the listed options, include that option's words exactly in the point text.
-- extraDecisions: at most 8 important decisions the freelancer must still ask about that the list below does not cover. Short snake_case key, simple question, up to 5 short options, and impact: "blocker" (cannot price without it), "effort" (changes the work) or "detail". Usually fewer than 3, often none.
+  - decisionKey: set it whenever the point is about or settles one of the decisions below, using that exact key — even when the client states a clear choice in their own words instead of using the listed option wording (for example, specifying a music direction like "trendy music" or "no music" for "music", stating brand colours/fonts/logo for "branding", naming style examples for "references", or saying "orders on WhatsApp" for "order_method"). When the client's answer matches one of the listed options, include that option's words exactly in the point text.
+  - answer: only when the client clearly chooses or implies one of a decision's listed options (for example "orders on WhatsApp" -> "WhatsApp", or "you pick trendy music" -> "You will"), set decisionKey and copy that option exactly. Otherwise null.
+- extraDecisions: at most 8 important decisions the freelancer must still ask about that the list below does not cover. Never add an extraDecision for something already settled by a confirmed or excluded point or already in the list below. Short snake_case key, simple question, up to 5 short options, and impact: "blocker" (cannot price without it), "effort" (changes the work) or "detail". Usually fewer than 3, often none.
 
 ${QUOTES}
 

@@ -1,5 +1,16 @@
+import { getChecklist } from '../checklists';
 import type { AiProposal, Checklist, Item, Project, ProjectType, Question, Source } from '../schema';
-import { checklistQuestion, enforce, isFirm, isSettled, missingItem, syncQuestions } from './shared';
+import { evaluateRules, syncRules } from './rules';
+import {
+  checklistQuestion,
+  enforce,
+  inferDecisionKey,
+  isFirm,
+  isSettled,
+  missingItem,
+  resolveOptionAnswer,
+  syncQuestions,
+} from './shared';
 
 export function buildProject(input: {
   type: ProjectType;
@@ -20,6 +31,7 @@ export function buildProject(input: {
 
   const items: Item[] = [];
   const missingText = new Map<string, string>();
+  const pointAnswers = new Map<string, string | null | undefined>();
   proposal.points.forEach((point, i) => {
     const text = point.text.trim();
     if (!text) return;
@@ -30,36 +42,69 @@ export function buildProject(input: {
       return;
     }
     const quote = point.quote?.trim();
-    items.push(
-      enforce(
-        {
-          id: `${source.id}-p${i + 1}`,
-          category: point.category,
-          text,
-          ...(decisionKey ? { decisionKey } : {}),
-          evidence: quote ? [{ sourceId: source.id, quote, start: 0, end: 0 }] : [],
-          origin: 'ai',
-          editedByUser: false,
-          needsReview: false,
-          proposed: point.category,
-          flags: [],
-        },
-        [source],
-      ),
+    const enforced = enforce(
+      {
+        id: `${source.id}-p${i + 1}`,
+        category: point.category,
+        text,
+        ...(decisionKey ? { decisionKey } : {}),
+        evidence: quote ? [{ sourceId: source.id, quote, start: 0, end: 0 }] : [],
+        origin: 'ai',
+        editedByUser: false,
+        needsReview: false,
+        proposed: point.category,
+        flags: [],
+      },
+      [source],
     );
+    pointAnswers.set(enforced.id, point.answer);
+    items.push(enforced);
   });
+
+  // Infer missing checklist decisionKeys for clear, verified firm points and resolve canonical answers.
+  const takenKeys = new Set(items.flatMap((item) => (item.decisionKey ? [item.decisionKey] : [])));
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    const inferred = item.decisionKey ? undefined : inferDecisionKey(item, checklist, takenKeys);
+    const key = item.decisionKey ?? inferred;
+    if (inferred) takenKeys.add(inferred);
+    const decision = key ? decisions.get(key) : undefined;
+    const answer = decision
+      ? resolveOptionAnswer(
+          decision,
+          item.text,
+          item.evidence.map((e) => e.quote),
+          item.category,
+          pointAnswers.get(item.id),
+        )
+      : undefined;
+    if (inferred || answer) {
+      items[i] = {
+        ...item,
+        ...(inferred ? { decisionKey: inferred } : {}),
+        ...(answer ? { answer } : {}),
+      };
+    }
+  }
+
+  // Evaluate conditional question rules from choices backed by verified quotes.
+  const { active } = evaluateRules([], checklist, items);
 
   const questions: Question[] = [];
   for (const decision of checklist.decisions) {
     const { key } = decision;
     if (isSettled(items, key)) continue;
-    questions.push(checklistQuestion(decision, decision.active ? 'open' : 'off'));
-    if (decision.active && !items.some((i) => i.decisionKey === key)) {
+    const on = active.has(key);
+    questions.push(checklistQuestion(decision, on ? 'open' : 'off'));
+    if (on && !items.some((i) => i.decisionKey === key)) {
       items.push(missingItem(items, key, missingText.get(key) ?? decision.label));
     }
   }
+
+  const settledChecklistKeys = checklist.decisions.filter((d) => isSettled(items, d.key)).map((d) => d.key);
   for (const extra of extras) {
     if (isSettled(items, extra.key)) continue;
+    if (settledChecklistKeys.some((k) => extra.key === k || extra.key.startsWith(`${k}_`))) continue;
     questions.push({
       id: `q-${extra.key}`,
       decisionKey: extra.key,
@@ -74,17 +119,29 @@ export function buildProject(input: {
   return { ...project, items, questions };
 }
 
-export function acceptItem(project: Project, id: string): Project {
+export function acceptItem(project: Project, id: string, checklist: Checklist = getChecklist(project.type)): Project {
   const item = project.items.find((i) => i.id === id);
   if (!item) return project;
   const wanted = item.proposed ?? item.category;
   const unproven = isFirm(wanted) && (item.evidence.length === 0 || item.origin === 'freelancer');
-  const accepted: Item = { ...item, category: unproven ? 'unclear' : wanted, needsReview: false };
+  const category = unproven ? 'unclear' : wanted;
+  const decision = item.decisionKey ? checklist.decisions.find((d) => d.key === item.decisionKey) : undefined;
+  const answer =
+    item.answer ??
+    (decision && isFirm(category) && item.evidence.length > 0
+      ? resolveOptionAnswer(
+          decision,
+          item.text,
+          item.evidence.map((e) => e.quote),
+          category,
+        )
+      : undefined);
+  const accepted: Item = { ...item, category, needsReview: false, ...(answer ? { answer } : {}) };
   const items = project.items.map((i) => (i.id === id ? accepted : i));
   const questions = item.decisionKey
     ? syncQuestions(project.questions, project.items, items, item.decisionKey)
     : project.questions;
-  return { ...project, items, questions };
+  return syncRules(project, { ...project, items, questions }, checklist);
 }
 
 export function editItem(project: Project, id: string, text: string): Project {
@@ -97,7 +154,7 @@ export function editItem(project: Project, id: string, text: string): Project {
   };
 }
 
-export function rejectItem(project: Project, id: string): Project {
+export function rejectItem(project: Project, id: string, checklist: Checklist = getChecklist(project.type)): Project {
   const item = project.items.find((i) => i.id === id);
   if (!item) return project;
   const items = project.items.filter((i) => i.id !== id);
@@ -108,5 +165,5 @@ export function rejectItem(project: Project, id: string): Project {
   if (item.origin === 'checklist' && item.category === 'missing' && !items.some((i) => i.decisionKey === key)) {
     questions = questions.filter((q) => q.decisionKey !== key || q.answer !== undefined);
   }
-  return { ...project, items, questions };
+  return syncRules(project, { ...project, items, questions }, checklist);
 }

@@ -21,9 +21,8 @@ These run locally and can be tried with the built-in saved example (a made-up cl
 
 ## What does not work yet
 
-- **Live AI analysis is untested.** The code for analysing your own message and reply is written, and the API routes are tested with a fake adapter, but it has not been run against the real Groq API with a key.
+- Live AI analysis has only been tried with a few made-up messages, and can miss a point. Check the result against the message.
 - **Not deployed.** There is no public URL yet.
-- The new interface has been checked with the saved example only, not with live AI results.
 - The request limit (10 per minute per IP address) is held in memory, so each server instance counts separately.
 - There are no accounts, database or collaboration, and BriefReady does not read WhatsApp or email. These are out of scope.
 

@@ -7,7 +7,7 @@ const head = Archivo({ subsets: ['latin'], variable: '--font-head' });
 const mono = Spline_Sans_Mono({ subsets: ['latin'], variable: '--font-num' });
 
 export const metadata: Metadata = {
-  title: 'BriefReady: proof before promise',
+  title: 'BriefReady: what your client actually agreed to',
   description: "Turn a vague client message into an editable brief, with the client's exact words as proof.",
 };
 export const viewport: Viewport = { themeColor: '#f4f6f8' };

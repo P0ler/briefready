@@ -1,9 +1,23 @@
-import type { AiChanges, Item, Project, ProposedChange, Source } from '../schema';
-import { enforce, findQuote, isFirm, syncQuestions, uniqueId } from './shared';
+import { getChecklist } from '../checklists';
+import type { AiChanges, Checklist, Item, Project, ProposedChange, Source } from '../schema';
+import { syncRules } from './rules';
+import {
+  checklistQuestion,
+  enforce,
+  findQuote,
+  isFirm,
+  isSettled,
+  resolveOptionAnswer,
+  syncQuestions,
+  uniqueId,
+} from './shared';
 
 /** Keeps only the changes whose quote is in the reply and whose target exists. */
 export function checkChanges(project: Project, reply: Source, proposed: AiChanges): ProposedChange[] {
+  const checklist = getChecklist(project.type);
+  const decisions = new Map(checklist.decisions.map((d) => [d.key, d]));
   const keys = new Set([
+    ...checklist.decisions.map((d) => d.key),
     ...project.questions.map((q) => q.decisionKey),
     ...project.items.flatMap((i) => (i.decisionKey ? [i.decisionKey] : [])),
   ]);
@@ -35,8 +49,9 @@ export function checkChanges(project: Project, reply: Source, proposed: AiChange
       if (!before) return [];
       const unbacked = before.category === 'missing' || before.category === 'suggested';
       const rewritten = change.op === 'revise' && !!text && text !== before.text;
+      const { answer: _oldAnswer, ...rest } = before;
       draft = {
-        ...before,
+        ...rest,
         category: change.op === 'remove' ? 'excluded' : (change.category ?? (unbacked ? 'unclear' : before.category)),
         ...(rewritten ? { text, editedByUser: false } : {}),
         ...(change.op === 'revise' && decisionKey ? { decisionKey } : {}),
@@ -46,8 +61,28 @@ export function checkChanges(project: Project, reply: Source, proposed: AiChange
       };
     }
 
+    const activeKey = draft.decisionKey;
+    const decision = activeKey ? decisions.get(activeKey) : undefined;
+    const resolvedAnswer =
+      decision && change.op !== 'remove'
+        ? resolveOptionAnswer(decision, draft.text, [evidence.quote], draft.category, change.answer)
+        : decision && change.op === 'remove' && decision.options.length === 2 && decision.options.includes('Yes') && decision.options.includes('No')
+          ? 'No'
+          : undefined;
+    if (resolvedAnswer) draft = { ...draft, answer: resolvedAnswer };
+
     const after = enforce({ ...draft, proposed: draft.category, evidence: [evidence] }, [reply]);
-    return [{ id, op: change.op, ...(before && change.op !== 'add' ? { itemId: before.id, before } : {}), after, evidence, ...(change.answer && decisionKey ? { answer: change.answer } : {}) }];
+    const finalAnswer = resolvedAnswer ?? change.answer ?? undefined;
+    return [
+      {
+        id,
+        op: change.op,
+        ...(before && change.op !== 'add' ? { itemId: before.id, before } : {}),
+        after,
+        evidence,
+        ...(finalAnswer && activeKey ? { answer: finalAnswer } : {}),
+      },
+    ];
   });
 }
 
@@ -57,11 +92,13 @@ export function applyChanges(
   reply: Source,
   approved: ProposedChange[],
   approvedAt: string,
+  checklist: Checklist = getChecklist(project.type),
 ): Project {
   const sources = project.sources.some((s) => s.id === reply.id) ? project.sources : [...project.sources, { ...reply }];
   let items = project.items;
   let questions = project.questions;
   let history = project.history;
+  const decisions = new Map(checklist.decisions.map((d) => [d.key, d]));
 
   for (const change of approved) {
     const span = findQuote(reply.text, change.evidence.quote);
@@ -71,13 +108,26 @@ export function applyChanges(
     if (change.op !== 'add' && !current) continue;
 
     const { category, proposed, needsReview, flags } = change.after;
-    const draft: Item =
-      change.op === 'add'
-        ? { ...change.after, id: uniqueId(items, change.after.id) }
-        : change.op === 'remove'
-          ? // Keep the current wording, which may have been edited since the change was proposed.
-            { ...current!, category, proposed, needsReview, flags }
-          : { ...change.after, id: current!.id };
+    let draft: Item;
+    if (change.op === 'add') {
+      draft = { ...change.after, id: uniqueId(items, change.after.id) };
+    } else if (change.op === 'remove') {
+      // Keep the current wording, which may have been edited since the change was proposed.
+      const { answer: _oldAnswer, ...rest } = current!;
+      draft = {
+        ...rest,
+        category,
+        proposed,
+        needsReview,
+        flags,
+        ...(change.after.answer ? { answer: change.after.answer } : {}),
+      };
+    } else {
+      draft = { ...change.after, id: current!.id };
+    }
+    if (change.answer && !draft.answer && change.op !== 'remove') {
+      draft = { ...draft, answer: change.answer };
+    }
     const after = enforce({ ...draft, evidence: [evidence] }, sources);
 
     const previous = items;
@@ -87,10 +137,17 @@ export function applyChanges(
       items = items.filter((i) => i.id === after.id || i.decisionKey !== key || i.category !== 'missing');
     }
     for (const touched of new Set([current?.decisionKey, key])) {
-      if (touched) questions = syncQuestions(questions, previous, items, touched);
+      if (!touched) continue;
+      const was = isSettled(previous, touched);
+      const now = isSettled(items, touched);
+      questions = syncQuestions(questions, previous, items, touched);
+      if (was && !now && !questions.some((q) => q.decisionKey === touched)) {
+        const decision = decisions.get(touched);
+        if (decision) questions = [...questions, checklistQuestion(decision, 'open')];
+      }
     }
     // The client has now settled it, even if it was already settled or reopened before.
-    if (key && isFirm(after.category)) {
+    if (key && isFirm(after.category) && !after.needsReview) {
       questions = questions.map((q) =>
         q.decisionKey === key && q.status === 'open' ? { ...q, status: 'answered' as const } : q,
       );
@@ -110,5 +167,5 @@ export function applyChanges(
   }
 
   if (history === project.history) return project;
-  return { ...project, sources, items, questions, history };
+  return syncRules(project, { ...project, sources, items, questions, history }, checklist);
 }

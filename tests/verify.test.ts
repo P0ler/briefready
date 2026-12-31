@@ -9,11 +9,31 @@ describe('findQuote', () => {
     const span = findQuote(text, 'need a "menu" page, it\'s')!;
     expect(text.slice(span.start, span.end)).toBe('need a\n\u201Cmenu\u201D page, it\u2019s');
   });
-  it('tolerates nothing else', () => {
+  it('tolerates CRLF, tabs, and Hinglish text with curly apostrophes', () => {
+    const text = 'Bhai\twebsite\r\nchahiye,\t\u2018WhatsApp\u2019 pe\u2019s orders.';
+    const span = findQuote(text, "website chahiye, 'WhatsApp' pe's")!;
+    expect(text.slice(span.start, span.end)).toBe('website\r\nchahiye,\t\u2018WhatsApp\u2019 pe\u2019s');
+  });
+  it('tolerates nothing else (punctuation, case, or word-split differences fail)', () => {
     expect(findQuote('A Menu page', 'a menu page')).toBeNull();
     expect(findQuote('menu, page', 'menu page')).toBeNull();
+    expect(findQuote('menu page.', 'menu page!')).toBeNull();
+    expect(findQuote('menu, page', 'menu , page')).toBeNull();
     expect(findQuote('menupage', 'menu page')).toBeNull();
     expect(findQuote('abc', '  ')).toBeNull();
+  });
+});
+
+describe('Hinglish and hedge detection', () => {
+  it('keeps verified Hinglish quotes as confirmed and holds Hinglish hedges for review', () => {
+    const p = build('Bhai bakery site chahiye. Shayad blog add karein. Table booking baad mein.', [
+      { category: 'confirmed', text: 'Website for bakery', quote: 'bakery site chahiye' },
+      { category: 'confirmed', text: 'Add a blog', quote: 'blog add karein' },
+      { category: 'confirmed', text: 'Table booking', quote: 'Table booking' },
+    ]);
+    expect(p.items.find((i) => i.id === 's1-p1')).toMatchObject({ category: 'confirmed' });
+    expect(p.items.find((i) => i.id === 's1-p2')).toMatchObject({ category: 'unclear', needsReview: true, flags: ['hedged'] });
+    expect(p.items.find((i) => i.id === 's1-p3')).toMatchObject({ category: 'unclear', needsReview: true, flags: ['hedged'] });
   });
 });
 

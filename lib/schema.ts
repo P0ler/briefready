@@ -6,14 +6,28 @@ export const Category = z.enum(['confirmed', 'unclear', 'missing', 'excluded', '
 export const ProjectType = z.enum(['website', 'design', 'video']);
 export const Impact = z.enum(['blocker', 'effort', 'detail']);
 
-export const Source = z.object({ id: z.string(), kind: z.enum(['request', 'reply']), text: z.string().max(MAX_INPUT), addedAt: z.string() });
-export const Evidence = z.object({ sourceId: z.string(), quote: z.string(), start: z.number().int(), end: z.number().int() });
+export const Source = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['request', 'reply']),
+  text: z.string().min(1).max(MAX_INPUT).refine((s) => s.trim().length > 0, 'Source text cannot be blank'),
+  addedAt: z.string(),
+});
+export const Evidence = z
+  .object({
+    sourceId: z.string().min(1),
+    quote: z.string().min(1),
+    start: z.number().int().nonnegative(),
+    end: z.number().int().nonnegative(),
+  })
+  .refine((e) => e.end >= e.start, 'Evidence end must not precede start');
 
 export const Item = z.object({
-  id: z.string(),
+  id: z.string().min(1),
   category: Category,
-  text: z.string(),
+  text: z.string().min(1).max(MAX_INPUT),
   decisionKey: z.string().optional(),
+  /** Canonical checklist option chosen by the client, when settled by a verified quote. */
+  answer: z.string().optional(),
   evidence: z.array(Evidence),
   origin: z.enum(['ai', 'freelancer', 'checklist']),
   editedByUser: z.boolean(),
@@ -24,9 +38,9 @@ export const Item = z.object({
 });
 
 export const Question = z.object({
-  id: z.string(),
-  decisionKey: z.string(),
-  text: z.string(),
+  id: z.string().min(1),
+  decisionKey: z.string().min(1),
+  text: z.string().min(1).max(MAX_INPUT),
   options: z.array(z.string()),
   impact: Impact,
   status: z.enum(['open', 'answered', 'off']),
@@ -36,7 +50,7 @@ export const Question = z.object({
 });
 
 export const Change = z.object({
-  id: z.string(),
+  id: z.string().min(1),
   op: z.enum(['add', 'revise', 'remove']),
   itemId: z.string().optional(),
   before: Item.optional(),
@@ -45,14 +59,19 @@ export const Change = z.object({
   approvedAt: z.string(),
 });
 
-export const Project = z.object({
-  version: z.literal(1),
-  type: ProjectType,
-  sources: z.array(Source),
-  items: z.array(Item),
-  questions: z.array(Question),
-  history: z.array(Change),
-});
+const uniqueIds = <T extends { id: string }>(list: T[]) => new Set(list.map((entry) => entry.id)).size === list.length;
+
+export const Project = z
+  .object({
+    version: z.literal(1),
+    type: ProjectType,
+    sources: z.array(Source).min(1).max(100),
+    items: z.array(Item).max(300),
+    questions: z.array(Question).max(100),
+    history: z.array(Change).max(500),
+  })
+  .refine((p) => p.sources.some((s) => s.kind === 'request'), 'Project must include a request source')
+  .refine((p) => uniqueIds(p.sources) && uniqueIds(p.items) && uniqueIds(p.questions), 'Duplicate IDs in project');
 
 /** What the model returns for a first analysis. */
 export const AiProposal = z.object({
@@ -62,6 +81,8 @@ export const AiProposal = z.object({
     text: z.string(),
     quote: z.string().nullish(),
     decisionKey: z.string().nullish(),
+    /** The listed option the request chooses for that decision, so question rules can run. */
+    answer: z.string().nullish(),
   })).max(60),
   extraDecisions: z.array(z.object({
     key: z.string(),

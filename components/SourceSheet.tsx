@@ -8,6 +8,7 @@ export function SourceSheet({ source, items, active, focus, onPick }: Props) {
   const spans = items.flatMap((item) => item.evidence.filter((e) => e.sourceId === source.id).map((e) => ({ ...e, item })));
   const cuts = [...new Set([0, source.text.length, ...spans.flatMap((s) => [s.start, s.end])])].sort((a, b) => a - b);
   const big = source.kind === 'request';
+  const starts = [...new Set(spans.map((s) => s.start))].sort((a, b) => a - b);
   return (
     <section className="recess p-5" aria-label={big ? "Your client's message" : "Your client's reply"} onMouseLeave={() => onPick(null)}>
       <h2 className="mb-3 flex justify-between gap-3 border-b border-[var(--line)] pb-3 text-base">
@@ -24,6 +25,8 @@ export function SourceSheet({ source, items, active, focus, onPick }: Props) {
             <mark
               key={from}
               className={`phrase cat-${hit.item.category}`}
+              // inked in reading order; the total wait is capped
+              style={{ '--d': `${150 + Math.min(starts.indexOf(hit.start), 7) * 110}ms` } as React.CSSProperties}
               data-on={active === hit.item.id}
               data-dim={focus !== null && focus !== hit.item.category}
               tabIndex={0}

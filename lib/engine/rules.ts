@@ -1,13 +1,33 @@
-import type { Checklist, Project, Question, Rule } from '../schema';
-import { checklistQuestion, isSettled, missingItem } from './shared';
+import type { Checklist, Item, Project, Question, Rule } from '../schema';
+import { checklistQuestion, isFirm, isSettled, missingItem, resolveOptionAnswer } from './shared';
 
 const norm = (value: string) => value.trim().toLowerCase();
 
-/** Which decisions apply, and which rules fire, given only the current answers. */
-function evaluate(questions: Question[], checklist: Checklist) {
-  const answers = new Map(
-    questions.flatMap((q) => (q.answer === undefined ? [] : [[q.decisionKey, norm(q.answer)] as const])),
-  );
+/** Which decisions apply, and which rules fire, given answered questions and verified settled items. */
+export function evaluateRules(questions: Question[], checklist: Checklist, items: Item[] = []) {
+  const answers = new Map<string, string>();
+  const decisions = new Map(checklist.decisions.map((d) => [d.key, d]));
+
+  for (const item of items) {
+    const key = item.decisionKey;
+    if (!key || !isFirm(item.category) || item.evidence.length === 0 || item.needsReview) continue;
+    const decision = decisions.get(key);
+    if (!decision) continue;
+    const resolved =
+      item.answer ??
+      resolveOptionAnswer(
+        decision,
+        item.text,
+        item.evidence.map((e) => e.quote),
+        item.category,
+      );
+    if (resolved) answers.set(key, norm(resolved));
+  }
+
+  for (const q of questions) {
+    if (q.answer !== undefined) answers.set(q.decisionKey, norm(q.answer));
+  }
+
   const defaults = checklist.decisions.filter((d) => d.active).map((d) => d.key);
   let active = new Set(defaults);
   const fires = (rule: Rule) => active.has(rule.when.key) && answers.get(rule.when.key) === norm(rule.when.answer);
@@ -26,24 +46,18 @@ function evaluate(questions: Question[], checklist: Checklist) {
   return { active, fired: checklist.rules.filter(fires) };
 }
 
-/**
- * Records the freelancer's own note and applies the checklist rules. An empty answer clears it.
- * Items are never confirmed here.
- */
-export function answerQuestion(project: Project, questionId: string, answer: string, checklist: Checklist): Project {
-  const target = project.questions.find((q) => q.id === questionId);
-  if (!target || target.status === 'off') return project;
+/** Syncs conditional questions and missing gaps when settled items or answers change. */
+export function syncRules(
+  previous: Pick<Project, 'questions' | 'items'>,
+  next: Project,
+  checklist: Checklist,
+  skipReopenQuestionId?: string,
+): Project {
+  const before = evaluateRules(previous.questions, checklist, previous.items);
+  const after = evaluateRules(next.questions, checklist, next.items);
 
-  const value = answer.trim();
-  const { answer: _previous, ...bare } = target;
-  const updated: Question = value
-    ? { ...bare, status: 'answered', answer: value }
-    : { ...bare, status: isSettled(project.items, target.decisionKey) ? 'answered' : 'open' };
-
-  let questions = project.questions.map((q) => (q.id === questionId ? updated : q));
-  let items = project.items;
-  const before = evaluate(project.questions, checklist);
-  const after = evaluate(questions, checklist);
+  let questions = next.questions;
+  let items = next.items;
 
   // Only decisions whose on/off state changed are touched, so earlier rejections stay rejected.
   for (const decision of checklist.decisions) {
@@ -69,7 +83,7 @@ export function answerQuestion(project: Project, questionId: string, answer: str
   const lapsed = reopenedBy(before.fired.filter((r) => !after.fired.includes(r)));
   const still = reopenedBy(after.fired);
   questions = questions.map((q): Question => {
-    if (q.id === questionId) return q;
+    if (q.id === skipReopenQuestionId) return q;
     if (newly.has(q.decisionKey) && q.status === 'answered') return { ...q, status: 'open' };
     const restorable = q.answer !== undefined || isSettled(items, q.decisionKey);
     if (lapsed.has(q.decisionKey) && !still.has(q.decisionKey) && q.status === 'open' && restorable) {
@@ -78,5 +92,24 @@ export function answerQuestion(project: Project, questionId: string, answer: str
     return q;
   });
 
-  return { ...project, items, questions };
+  if (items === next.items && questions === next.questions) return next;
+  return { ...next, items, questions };
+}
+
+/**
+ * Records the freelancer's own note and applies the checklist rules. An empty answer clears it.
+ * Items are never confirmed here.
+ */
+export function answerQuestion(project: Project, questionId: string, answer: string, checklist: Checklist): Project {
+  const target = project.questions.find((q) => q.id === questionId);
+  if (!target || target.status === 'off') return project;
+
+  const value = answer.trim();
+  const { answer: _previous, ...bare } = target;
+  const updated: Question = value
+    ? { ...bare, status: 'answered', answer: value }
+    : { ...bare, status: isSettled(project.items, target.decisionKey) ? 'answered' : 'open' };
+
+  const questions = project.questions.map((q) => (q.id === questionId ? updated : q));
+  return syncRules(project, { ...project, questions }, checklist, questionId);
 }

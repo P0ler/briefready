@@ -14,9 +14,10 @@ type Props = {
   onRead: (reply: string) => void;
   onApply: (approved: ProposedChange[]) => void;
   onDiscard: () => void;
+  onCancel: () => void;
 };
 
-export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onApply, onDiscard }: Props) {
+export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onApply, onDiscard, onCancel }: Props) {
   const [reply, setReply] = useState(isExample ? exampleReply : '');
   const [skip, setSkip] = useState<string[]>([]);
   if (changes) {
@@ -27,13 +28,13 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
         <ul className="space-y-2.5">
           {changes.map((c) => (
             <li key={c.id} className="paper p-4">
-              <label className="flex cursor-pointer gap-3">
-                <input type="checkbox" className="mt-1 size-5 accent-[#18181b]" checked={!skip.includes(c.id)} onChange={() => setSkip((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
+              <label className="flex min-h-11 cursor-pointer gap-3">
+                <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#18181b]" checked={!skip.includes(c.id)} onChange={() => setSkip((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
                 <span className="min-w-0">
                   <span className="mb-1.5 flex flex-wrap items-center gap-2"><strong>{OP[c.op]}</strong><Tag category={c.after.category} /></span>
                   {c.before && c.before.text !== c.after.text && <span className="soft block line-through">{c.before.text}</span>}
                   <span className="block font-semibold">{c.after.text}</span>
-                  <span className="voice soft block italic">“{c.evidence.quote}”</span>
+                  <span className="recess num soft mt-2 block !rounded-md px-3 py-2">Quote: “{c.evidence.quote}”</span>
                 </span>
               </label>
             </li>
@@ -53,7 +54,10 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
       <label className="sr-only" htmlFor="reply">Client reply</label>
       <textarea id="reply" rows={6} maxLength={MAX_INPUT} value={reply} readOnly={isExample} onChange={(e) => setReply(e.target.value)} className="field w-full p-3 text-base" />
       {isExample && <p className="text-sm soft">Saved example reply. No AI is used for it.</p>}
-      <button className="btn btn-go" disabled={busy || !reply.trim()}>{busy ? 'Reading the reply…' : 'Find the changes'}</button>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn btn-go" disabled={busy || !reply.trim()}>{busy ? 'Reading the reply…' : 'Find the changes'}</button>
+        {busy && <button type="button" className="btn btn-line" onClick={onCancel}>Cancel</button>}
+      </div>
     </form>
   );
 }

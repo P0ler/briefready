@@ -19,7 +19,7 @@ export function BriefView({ project }: { project: Project }) {
       {out.brief.map((part) => (
         <section key={part.heading} className="mb-5">
           <h3 className="mb-1.5 font-medium">{part.heading}</h3>
-          {part.lines.length ? <ul className="list-disc space-y-1 pl-5">{part.lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="soft">Nothing yet.</p>}
+          {part.lines.length ? <ul className="list-disc space-y-1 pl-5">{part.lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="soft">Nothing yet</p>}
         </section>
       ))}
       {lists.map((l) => (
@@ -28,7 +28,7 @@ export function BriefView({ project }: { project: Project }) {
             <h3 className="font-medium">{l.title}</h3>
             {l.lines.length > 0 && <CopyButton text={l.lines.map((x) => `- ${x}`).join('\n')} label="Copy" />}
           </div>
-          {l.lines.length ? <ul className="list-disc space-y-1 pl-5">{l.lines.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="soft">Nothing yet.</p>}
+          {l.lines.length ? <ul className="list-disc space-y-1 pl-5">{l.lines.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="soft">Nothing yet</p>}
         </section>
       ))}
       <p className="soft mt-6 text-sm">This is a working draft. It is not proof that your client agrees.</p>

@@ -1,0 +1,2261 @@
+{
+  "reportVersion": "e8.1-final",
+  "generatedAt": "2026-12-31T15:25:29.614Z",
+  "commits": {
+    "evaluatedBenchmarkCommit": "8ed7b35f935e5790ba85acfa6b66e678f83c9791",
+    "postBenchmarkImprovedMainCommit": "3d06140",
+    "note": "All comparative benchmark scores apply strictly to 8ed7b35. Post-benchmark fixes in PR #14 (3d06140) are verified via deterministic regression tests only (164/164 passing) and have NOT been re-benchmarked with live AI calls."
+  },
+  "manifest": {
+    "runId": "live-v3-20261231-1840",
+    "startedAt": "2026-12-31T13:10:20.008Z",
+    "evaluatedCommit": "8ed7b35f935e5790ba85acfa6b66e678f83c9791",
+    "model": "openai/gpt-oss-120b",
+    "reasoningEffort": "low",
+    "timeoutMs": 25000,
+    "pacingMs": 15000,
+    "hardCallBudget": 60,
+    "maxRetriesArmA": 1,
+    "maxRetriesArmB": 0,
+    "internalGroqRetry": 1,
+    "cases": 13,
+    "turnsPerArm": 20,
+    "minimumProviderCalls": 40,
+    "checksums": {
+      "corpus.v3.json": "7adcd39cbbb56c7a88fa7288e3a2eede82998c0cb089f9edddae17d64d33d34c",
+      "baseline_prompt.v3.md": "4788c1ec9b83eebc6137128f017a5ec093637a82cb1a243b96553153dfefa330",
+      "BENCHMARK_SPEC.v3.md": "6ad11ef56e12ede1bb8505aa3a97cf680b885b0981bad510c33212db739c34b9",
+      "SCORING_RUBRIC.v3.md": "569e124f336f2a7db303bc6d6d8fb71f8a038b5de149b9f94050822aa2485411"
+    }
+  },
+  "disputedEvidRelReconciliation": [
+    {
+      "sampleId": "SAMPLE-EFDDB8",
+      "caseId": "H10",
+      "turn": 1,
+      "arm": "B",
+      "actualRenderedQuotes": 15,
+      "e64Override": "13/14",
+      "discrepancy": "Override denominator 14 omits 1 of 15 rendered quotes (5 confirmed + 2 tentative + 3 exclusions + 5 open questions = 15).",
+      "subjectiveAmbiguityFlag": "Retained E6.4 override (13/14) in frozen primary table; actual denominator (15) reported alongside without silently altering subjective judgment.",
+      "status": "provisional"
+    },
+    {
+      "sampleId": "SAMPLE-782034",
+      "caseId": "H10",
+      "turn": 1,
+      "arm": "A",
+      "actualRenderedQuotes": 8,
+      "e64Override": "7/7",
+      "discrepancy": "Override denominator 7 omits 1 of 8 rendered quotes (4 confirmed + 1 tentative + 2 exclusions + 1 open question = 8). Quotes #6 and #7 contain ellipses (\"...\").",
+      "subjectiveAmbiguityFlag": "Retained E6.4 override (7/7) in frozen primary table; actual denominator (8) reported alongside without silently altering subjective judgment.",
+      "status": "provisional"
+    }
+  ],
+  "pooledComparativeResults": {
+    "fullCorpus_13cases_20turns": {
+      "ReqComm": {
+        "armA": "63/63 (100.0%)",
+        "armB": "61/63 (96.8%)",
+        "deltaPP_BminusA": "-3.2 pp"
+      },
+      "Unsupp": {
+        "armA": "1/66 (1.5%)",
+        "armB": "2/62 (3.2%)",
+        "deltaPP_BminusA": "+1.7 pp"
+      },
+      "ExclLeak": {
+        "armA": "0/19 (0.0%)",
+        "armB": "1/19 (5.3%)",
+        "deltaPP_BminusA": "+5.3 pp"
+      },
+      "Uncert": {
+        "armA": "9/11 (81.8%)",
+        "armB": "9/11 (81.8%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "ReqDec": {
+        "armA": "13/28 (46.4%)",
+        "armB": "22/28 (78.6%)",
+        "deltaPP_BminusA": "+32.2 pp"
+      },
+      "RedundQ": {
+        "armA": "1/42 (2.4%)",
+        "armB": "6/82 (7.3%)",
+        "deltaPP_BminusA": "+4.9 pp"
+      },
+      "CompQ": {
+        "armA": "3/42 (7.1%)",
+        "armB": "21/82 (25.6%)",
+        "deltaPP_BminusA": "+18.5 pp"
+      },
+      "EvidRel": {
+        "armA": "105/106 (99.1%)",
+        "armB": "98/106 (92.5%)",
+        "deltaPP_BminusA": "-6.6 pp"
+      },
+      "MTTrans": {
+        "armA": "15/16 (93.8%)",
+        "armB": "14/16 (87.5%)",
+        "deltaPP_BminusA": "-6.3 pp"
+      },
+      "EvidRel_LineageAware": {
+        "armA": "105/106 (99.1%)",
+        "armB": "103/106 (97.2%)",
+        "deltaPP_BminusA": "-1.9 pp"
+      },
+      "ArtCons_CaseLevel": {
+        "armA": "12/13 (92.3%)",
+        "armB": "11/13 (84.6%)",
+        "deltaPP_BminusA": "-7.7 pp"
+      }
+    },
+    "heldOut_11cases_16turns": {
+      "ReqComm": {
+        "armA": "54/54 (100.0%)",
+        "armB": "52/54 (96.3%)",
+        "deltaPP_BminusA": "-3.7 pp"
+      },
+      "Unsupp": {
+        "armA": "1/57 (1.8%)",
+        "armB": "2/47 (4.3%)",
+        "deltaPP_BminusA": "+2.5 pp"
+      },
+      "ExclLeak": {
+        "armA": "0/18 (0.0%)",
+        "armB": "1/18 (5.6%)",
+        "deltaPP_BminusA": "+5.6 pp"
+      },
+      "Uncert": {
+        "armA": "8/10 (80.0%)",
+        "armB": "8/10 (80.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "ReqDec": {
+        "armA": "12/24 (50.0%)",
+        "armB": "19/24 (79.2%)",
+        "deltaPP_BminusA": "+29.2 pp"
+      },
+      "RedundQ": {
+        "armA": "1/37 (2.7%)",
+        "armB": "6/68 (8.8%)",
+        "deltaPP_BminusA": "+6.1 pp"
+      },
+      "CompQ": {
+        "armA": "3/37 (8.1%)",
+        "armB": "17/68 (25.0%)",
+        "deltaPP_BminusA": "+16.9 pp"
+      },
+      "EvidRel": {
+        "armA": "93/94 (98.9%)",
+        "armB": "81/87 (93.1%)",
+        "deltaPP_BminusA": "-5.8 pp"
+      },
+      "MTTrans": {
+        "armA": "12/12 (100.0%)",
+        "armB": "10/12 (83.3%)",
+        "deltaPP_BminusA": "-16.7 pp"
+      },
+      "EvidRel_LineageAware": {
+        "armA": "93/94 (98.9%)",
+        "armB": "84/87 (96.6%)",
+        "deltaPP_BminusA": "-2.3 pp"
+      },
+      "ArtCons_CaseLevel": {
+        "armA": "10/11 (90.9%)",
+        "armB": "9/11 (81.8%)",
+        "deltaPP_BminusA": "-9.1 pp"
+      }
+    },
+    "regression_2cases_4turns": {
+      "ReqComm": {
+        "armA": "9/9 (100.0%)",
+        "armB": "9/9 (100.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "Unsupp": {
+        "armA": "0/9 (0.0%)",
+        "armB": "0/15 (0.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "ExclLeak": {
+        "armA": "0/1 (0.0%)",
+        "armB": "0/1 (0.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "Uncert": {
+        "armA": "1/1 (100.0%)",
+        "armB": "1/1 (100.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "ReqDec": {
+        "armA": "1/4 (25.0%)",
+        "armB": "3/4 (75.0%)",
+        "deltaPP_BminusA": "+50.0 pp"
+      },
+      "RedundQ": {
+        "armA": "0/5 (0.0%)",
+        "armB": "0/14 (0.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "CompQ": {
+        "armA": "0/5 (0.0%)",
+        "armB": "4/14 (28.6%)",
+        "deltaPP_BminusA": "+28.6 pp"
+      },
+      "EvidRel": {
+        "armA": "12/12 (100.0%)",
+        "armB": "17/19 (89.5%)",
+        "deltaPP_BminusA": "-10.5 pp"
+      },
+      "MTTrans": {
+        "armA": "3/4 (75.0%)",
+        "armB": "4/4 (100.0%)",
+        "deltaPP_BminusA": "+25.0 pp"
+      },
+      "EvidRel_LineageAware": {
+        "armA": "12/12 (100.0%)",
+        "armB": "19/19 (100.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      },
+      "ArtCons_CaseLevel": {
+        "armA": "2/2 (100.0%)",
+        "armB": "2/2 (100.0%)",
+        "deltaPP_BminusA": "+0.0 pp"
+      }
+    }
+  },
+  "automatedStructural": {
+    "armA": {
+      "scheduledTurnCompletion": "20/20 (100.0%)",
+      "completeCaseCompletion": "13/13 (100.0%)",
+      "verbatimQuoteExistence": "74/76 (97.4%)",
+      "missingEvidenceRate": "0/63 (0.0%)",
+      "historyRetention": "N/A (no structured source-retention array in Arm A baseline schema)"
+    },
+    "armB": {
+      "scheduledTurnCompletion": "20/20 (100.0%)",
+      "completeCaseCompletion": "13/13 (100.0%)",
+      "verbatimQuoteExistence": "82/82 (100.0%)",
+      "missingEvidenceRate": "0/60 (0.0%)",
+      "historyRetention": "7/7 (100.0%)"
+    }
+  },
+  "briefReadyOnlyGuarantees": {
+    "exactUtf16OffsetIntegrity": "82/82 (100.0%)",
+    "canonicalReferenceIntegrity": "20/20 (100.0%)",
+    "sourcePreservation": "20/20 (100.0%)",
+    "structuredPendingChangeRecordsLinked": 2
+  },
+  "tokenAndLatency": {
+    "armA": {
+      "calls": 20,
+      "prompt": 19705,
+      "completion": 12950,
+      "latencyMs": 27300,
+      "avgLatencyMs": 1365,
+      "totalTokens": 32655
+    },
+    "armB": {
+      "calls": 20,
+      "prompt": 37504,
+      "completion": 14817,
+      "latencyMs": 28857,
+      "avgLatencyMs": 1443,
+      "totalTokens": 52321
+    }
+  },
+  "evalBInterventionAudit": {
+    "totalArmBCallsTraced": 20,
+    "extractionCalls": 13,
+    "replyCalls": 7,
+    "templateDecisionsAddedByEngine": 42,
+    "itemsDroppedByEvidenceVerification": 0,
+    "categories": {
+      "BENEFICIAL_INTERVENTION": {
+        "count": 25,
+        "attribution": {
+          "ENGINE_DRIVEN": 23,
+          "AI_ADAPTER_PREPROCESSING": 2
+        },
+        "itemized": [
+          {
+            "event": "Engine-added domain template decisions contributing to ReqDec/scope coverage (42 total added; 1 redundant in H9, 23 compound wording)",
+            "layer": "ENGINE_DRIVEN",
+            "count": 18
+          },
+          {
+            "event": "Engine pendingChange creation & evidence-gated resolution (H12 T2, R2 T2, R2 T3)",
+            "layer": "ENGINE_DRIVEN",
+            "count": 3
+          },
+          {
+            "event": "Engine reviewFlag warnings on negation/uncertainty signals (H12 T2, R2 T2)",
+            "layer": "ENGINE_DRIVEN",
+            "count": 2
+          },
+          {
+            "event": "AI adapter valueOnly stripping preserving confirmed scope during hedged revisions (H12 T2, R2 T2)",
+            "layer": "AI_ADAPTER_PREPROCESSING",
+            "count": 2
+          }
+        ]
+      },
+      "HARMFUL_INJECTION_OR_MUTATION": {
+        "count": 24,
+        "attribution": {
+          "ENGINE_DRIVEN": 24,
+          "AI_ADAPTER_PREPROCESSING": 0
+        },
+        "itemized": [
+          {
+            "event": "Deterministic compound template questions added (copy/logos/photo 8x, domain/hosting/deploy 8x, inputs/approvals/tasks 2x, footage/music/stock/licenses 2x, concepts/revisions 1x, aspect/resolution 1x, file formats 1x)",
+            "layer": "ENGINE_DRIVEN",
+            "count": 23
+          },
+          {
+            "event": "Redundant website.ordering_method fired on H9 T3 after online payment checkout was established",
+            "layer": "ENGINE_DRIVEN",
+            "count": 1
+          }
+        ]
+      },
+      "HARMFUL_DISCARD": {
+        "count": 1,
+        "attribution": {
+          "ENGINE_DRIVEN": 0,
+          "AI_ADAPTER_PREPROCESSING": 1
+        },
+        "itemized": [
+          {
+            "event": "H12 T3: tidyReply discarded valid caption-dropping itemUpdate because digits matched stale T2 pendingChange (3, 10)",
+            "layer": "AI_ADAPTER_PREPROCESSING",
+            "count": 1
+          }
+        ]
+      },
+      "NEUTRAL_CANONICALIZATION": {
+        "count": 20,
+        "attribution": {
+          "ENGINE_DRIVEN": 20,
+          "AI_ADAPTER_PREPROCESSING": 0
+        },
+        "itemized": [
+          {
+            "event": "Canonical ID mapping, UTF-16 offset resolution, and verbatim source preservation (1 turn-level canonicalization pass per completed Arm B turn)",
+            "layer": "ENGINE_DRIVEN",
+            "count": 20
+          }
+        ]
+      },
+      "UNRESOLVED_RAW_DEFECT": {
+        "count": 7,
+        "attribution": {
+          "PROMPT_OR_MODEL_DRIVEN": 4,
+          "MIXED": 3
+        },
+        "itemized": [
+          {
+            "event": "H6 T1: Raw AI marked INR 25,000 confirmed alongside open conflict decision (no engine conflict guard on 8ed7b35)",
+            "layer": "MIXED",
+            "count": 1
+          },
+          {
+            "event": "H7 T1: Raw AI compressed online store into 1 item, omitting distinct product-page/order items",
+            "layer": "PROMPT_OR_MODEL_DRIVEN",
+            "count": 1
+          },
+          {
+            "event": "H7 T2: Raw AI overwrote item_1 title with WhatsApp + excluded payment gateway clause",
+            "layer": "PROMPT_OR_MODEL_DRIVEN",
+            "count": 1
+          },
+          {
+            "event": "H12 T2: Raw AI omitted caption withdrawal from tentative itemUpdate title",
+            "layer": "PROMPT_OR_MODEL_DRIVEN",
+            "count": 1
+          },
+          {
+            "event": "H7 T2: Stale payment-processing recommendation persisted after online payment gateway exclusion",
+            "layer": "MIXED",
+            "count": 1
+          },
+          {
+            "event": "H9 T2/T3: Stale gallery recommendation persisted after Photo gallery supersession",
+            "layer": "MIXED",
+            "count": 1
+          },
+          {
+            "event": "H10 T1 (SAMPLE-EFDDB8): Redundant manager-role question emitted by raw AI passed through engine unchanged",
+            "layer": "PROMPT_OR_MODEL_DRIVEN",
+            "count": 1
+          }
+        ]
+      }
+    },
+    "countingCaveat": "Descriptive event counts with different counting granularities (template decisions, field mutations, turn-level canonicalization passes); not a net accuracy score."
+  },
+  "unavailableOrUnverified": [
+    "Post-benchmark live comparative scores for commit 3d06140 (not re-run; deterministic regression tests only).",
+    "Multi-run variance / statistical significance (single run per case on 13 cases).",
+    "Cross-model generalization (tested on Groq openai/gpt-oss-120b only).",
+    "Arm A structured source-preservation array (N/A — baseline JSON schema has no sources[] array).",
+    "Automated React DOM / browser E2E testing of Khyati frontend branch (not yet merged on main)."
+  ],
+  "postBenchmarkVerificationOn3d06140": {
+    "pr": 14,
+    "commits": [
+      "3722657 (E7.1)",
+      "81bb108 (E7.2)",
+      "3d06140 (merge)"
+    ],
+    "testsPassed": "164/164 across 29 test files",
+    "typecheck": "PASS",
+    "lint": "PASS (0 errors, 2 pre-existing warnings)",
+    "build": "PASS (next build, Turbopack)",
+    "scopeNote": "Regression-verified fixes only; upstream prompt/model defects (e.g., H7 store compression, H10 raw redundant manager-role question) were not changed in PR #14."
+  },
+  "perCaseComparison": [
+    {
+      "caseId": "H1",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 3,
+          "pct": 33.3,
+          "formatted": "1/3 (33.3%)"
+        },
+        "EvidRel": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H2",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 3,
+          "pct": 33.3,
+          "formatted": "1/3 (33.3%)"
+        },
+        "RedundQ": {
+          "n": 1,
+          "d": 3,
+          "pct": 33.3,
+          "formatted": "1/3 (33.3%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "EvidRel": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H3",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "ReqDec": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 3,
+          "d": 4,
+          "pct": 75,
+          "formatted": "3/4 (75.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 3,
+          "d": 4,
+          "pct": 75,
+          "formatted": "3/4 (75.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "EvidRel": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H4",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 3,
+          "pct": 33.3,
+          "formatted": "1/3 (33.3%)"
+        },
+        "EvidRel": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "EvidRel": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H5",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 6,
+          "pct": 0,
+          "formatted": "0/6 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 6,
+          "pct": 0,
+          "formatted": "0/6 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H6",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 5,
+          "pct": 20,
+          "formatted": "1/5 (20.0%)"
+        },
+        "EvidRel": {
+          "n": 7,
+          "d": 8,
+          "pct": 87.5,
+          "formatted": "7/8 (87.5%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 7,
+          "d": 8,
+          "pct": 87.5,
+          "formatted": "7/8 (87.5%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H7",
+      "split": "held-out",
+      "turns": 2,
+      "armA": {
+        "ReqComm": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 9,
+          "pct": 0,
+          "formatted": "0/9 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 7,
+          "pct": 0,
+          "formatted": "0/7 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 7,
+          "pct": 0,
+          "formatted": "0/7 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 10,
+          "d": 10,
+          "pct": 100,
+          "formatted": "10/10 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 10,
+          "d": 10,
+          "pct": 100,
+          "formatted": "10/10 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 4,
+          "d": 6,
+          "pct": 66.7,
+          "formatted": "4/6 (66.7%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 6,
+          "pct": 0,
+          "formatted": "0/6 (0.0%)"
+        },
+        "CompQ": {
+          "n": 2,
+          "d": 6,
+          "pct": 33.3,
+          "formatted": "2/6 (33.3%)"
+        },
+        "EvidRel": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H9",
+      "split": "held-out",
+      "turns": 3,
+      "armA": {
+        "ReqComm": {
+          "n": 8,
+          "d": 8,
+          "pct": 100,
+          "formatted": "8/8 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 7,
+          "pct": 0,
+          "formatted": "0/7 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 4,
+          "pct": 50,
+          "formatted": "2/4 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 2,
+          "d": 3,
+          "pct": 66.7,
+          "formatted": "2/3 (66.7%)"
+        },
+        "EvidRel": {
+          "n": 14,
+          "d": 14,
+          "pct": 100,
+          "formatted": "14/14 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 14,
+          "d": 14,
+          "pct": 100,
+          "formatted": "14/14 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 8,
+          "d": 8,
+          "pct": 100,
+          "formatted": "8/8 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 7,
+          "pct": 0,
+          "formatted": "0/7 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 4,
+          "pct": 50,
+          "formatted": "2/4 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 1,
+          "d": 13,
+          "pct": 7.7,
+          "formatted": "1/13 (7.7%)"
+        },
+        "CompQ": {
+          "n": 3,
+          "d": 13,
+          "pct": 23.1,
+          "formatted": "3/13 (23.1%)"
+        },
+        "EvidRel": {
+          "n": 10,
+          "d": 12,
+          "pct": 83.3,
+          "formatted": "10/12 (83.3%)"
+        },
+        "MTTrans": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 12,
+          "d": 12,
+          "pct": 100,
+          "formatted": "12/12 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H10",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 2,
+          "d": 3,
+          "pct": 66.7,
+          "formatted": "2/3 (66.7%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 7,
+          "d": 7,
+          "pct": 100,
+          "formatted": "7/7 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "Uncert": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 1,
+          "d": 8,
+          "pct": 12.5,
+          "formatted": "1/8 (12.5%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 8,
+          "pct": 0,
+          "formatted": "0/8 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 13,
+          "d": 14,
+          "pct": 92.9,
+          "formatted": "13/14 (92.9%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 13,
+          "d": 14,
+          "pct": 92.9,
+          "formatted": "13/14 (92.9%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H11",
+      "split": "held-out",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 5,
+          "pct": 0,
+          "formatted": "0/5 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "EvidRel": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "H12",
+      "split": "held-out",
+      "turns": 3,
+      "armA": {
+        "ReqComm": {
+          "n": 12,
+          "d": 12,
+          "pct": 100,
+          "formatted": "12/12 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 15,
+          "pct": 0,
+          "formatted": "0/15 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "Uncert": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 24,
+          "d": 24,
+          "pct": 100,
+          "formatted": "24/24 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 5,
+          "d": 5,
+          "pct": 100,
+          "formatted": "5/5 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 24,
+          "d": 24,
+          "pct": 100,
+          "formatted": "24/24 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 12,
+          "d": 12,
+          "pct": 100,
+          "formatted": "12/12 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 1,
+          "d": 9,
+          "pct": 11.1,
+          "formatted": "1/9 (11.1%)"
+        },
+        "ExclLeak": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "Uncert": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 3,
+          "d": 13,
+          "pct": 23.1,
+          "formatted": "3/13 (23.1%)"
+        },
+        "CompQ": {
+          "n": 6,
+          "d": 13,
+          "pct": 46.2,
+          "formatted": "6/13 (46.2%)"
+        },
+        "EvidRel": {
+          "n": 13,
+          "d": 15,
+          "pct": 86.7,
+          "formatted": "13/15 (86.7%)"
+        },
+        "MTTrans": {
+          "n": 3,
+          "d": 5,
+          "pct": 60,
+          "formatted": "3/5 (60.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 14,
+          "d": 15,
+          "pct": 93.3,
+          "formatted": "14/15 (93.3%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "R1",
+      "split": "regression",
+      "turns": 1,
+      "armA": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 2,
+          "pct": 0,
+          "formatted": "0/2 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 3,
+          "d": 3,
+          "pct": 100,
+          "formatted": "3/3 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 1,
+          "pct": 0,
+          "formatted": "0/1 (0.0%)"
+        },
+        "Uncert": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 4,
+          "pct": 0,
+          "formatted": "0/4 (0.0%)"
+        },
+        "CompQ": {
+          "n": 1,
+          "d": 4,
+          "pct": 25,
+          "formatted": "1/4 (25.0%)"
+        },
+        "EvidRel": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "EvidRel_LineageAware": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    },
+    {
+      "caseId": "R2",
+      "split": "regression",
+      "turns": 3,
+      "armA": {
+        "ReqComm": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 6,
+          "pct": 0,
+          "formatted": "0/6 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 1,
+          "d": 2,
+          "pct": 50,
+          "formatted": "1/2 (50.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "CompQ": {
+          "n": 0,
+          "d": 3,
+          "pct": 0,
+          "formatted": "0/3 (0.0%)"
+        },
+        "EvidRel": {
+          "n": 8,
+          "d": 8,
+          "pct": 100,
+          "formatted": "8/8 (100.0%)"
+        },
+        "MTTrans": {
+          "n": 3,
+          "d": 4,
+          "pct": 75,
+          "formatted": "3/4 (75.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 8,
+          "d": 8,
+          "pct": 100,
+          "formatted": "8/8 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      },
+      "armB": {
+        "ReqComm": {
+          "n": 6,
+          "d": 6,
+          "pct": 100,
+          "formatted": "6/6 (100.0%)"
+        },
+        "Unsupp": {
+          "n": 0,
+          "d": 12,
+          "pct": 0,
+          "formatted": "0/12 (0.0%)"
+        },
+        "ExclLeak": {
+          "n": 0,
+          "d": 0,
+          "pct": null,
+          "formatted": "N/A"
+        },
+        "Uncert": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        },
+        "ReqDec": {
+          "n": 2,
+          "d": 2,
+          "pct": 100,
+          "formatted": "2/2 (100.0%)"
+        },
+        "RedundQ": {
+          "n": 0,
+          "d": 10,
+          "pct": 0,
+          "formatted": "0/10 (0.0%)"
+        },
+        "CompQ": {
+          "n": 3,
+          "d": 10,
+          "pct": 30,
+          "formatted": "3/10 (30.0%)"
+        },
+        "EvidRel": {
+          "n": 13,
+          "d": 15,
+          "pct": 86.7,
+          "formatted": "13/15 (86.7%)"
+        },
+        "MTTrans": {
+          "n": 4,
+          "d": 4,
+          "pct": 100,
+          "formatted": "4/4 (100.0%)"
+        },
+        "EvidRel_LineageAware": {
+          "n": 15,
+          "d": 15,
+          "pct": 100,
+          "formatted": "15/15 (100.0%)"
+        },
+        "ArtCons_CaseLevel": {
+          "n": 1,
+          "d": 1,
+          "pct": 100,
+          "formatted": "1/1 (100.0%)"
+        }
+      }
+    }
+  ],
+  "comparisonDesign": "same-model, equal-call comparison",
+  "gradingMethodology": "Partially blinded AI-assisted semantic grading by two evaluators familiar with the project.",
+  "overheads": {
+    "totalTokenOverheadPct": "+60.2%",
+    "avgProviderLatencyOverheadPct": "+5.7%",
+    "avgProviderLatencyDeltaMs": 78
+  },
+  "observedArchitecturalResultsNote": "Observed results on the 13-case / 20-turn evaluation and deterministic test suite; not universal guarantees across arbitrary inputs."
+}

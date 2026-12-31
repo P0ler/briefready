@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseEmail, parseWhatsApp, senders, textFrom } from '@/features/workspace/messageFiles';
+import { looksLikeEmail, parseEmail, parseWhatsApp, senders, textFrom } from '@/features/workspace/messageFiles';
 
 describe('WhatsApp export', () => {
   const chat = [
@@ -37,5 +37,25 @@ describe('saved email', () => {
       '--b1', 'Content-Type: text/html', '', '<p>ignored</p>', '--b1--',
     ].join('\r\n');
     expect(parseEmail(eml)).toBe('I need a logo – maybe blue.');
+  });
+  const mail = (type: string, ...body: string[]) => ['From: c@x.com', `Content-Type: ${type}`, ...body].join('\n');
+  it('drops an Outlook thread, so your own words are not read as the client’s', () => {
+    expect(parseEmail(mail('text/plain', '', 'Yes go ahead.', '', '________________________________', 'From: me@y.com', 'Sent: Monday', '', 'I will add a blog.'))).toBe('Yes go ahead.');
+    expect(parseEmail(mail('text/plain', '', 'Yes.', 'From: me@y.com', 'Sent: Monday', 'I will add a blog.'))).toBe('Yes.');
+  });
+  it('cleans an HTML message and its quoted history', () => {
+    const html = '<head><title>x</title></head><div>Yes, it&#39;s fine</div><ul><li>one</li><li>two</li></ul><div class="gmail_quote"><blockquote>Old: add payments</blockquote></div>';
+    expect(parseEmail(mail('text/html', '', html))).toBe("Yes, it's fine\none\ntwo");
+  });
+  it('reads each part in its own character set, from the bytes of the file', () => {
+    const qp = mail('text/plain; charset=windows-1252', 'Content-Transfer-Encoding: quoted-printable', '', 'Budget is =A3500');
+    expect(parseEmail(qp)).toBe('Budget is £500');
+    const eightBit = mail('text/plain; charset=windows-1252', '', 'Budget is \u00a3500');
+    expect(parseEmail(Uint8Array.from(eightBit, (ch) => ch.charCodeAt(0)))).toBe('Budget is £500');
+    expect(parseEmail(new TextEncoder().encode(mail('text/plain; charset=utf-8', '', 'Budget is ₹500')))).toBe('Budget is ₹500');
+  });
+  it('does not mistake a note that starts with "To:" for an email', () => {
+    expect(looksLikeEmail('To: build\nwebsite for bakery\n\nBudget 10k')).toBe(false);
+    expect(looksLikeEmail('From: a@x.com\nSubject: Logo\n\nHi')).toBe(true);
   });
 });

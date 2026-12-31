@@ -51,9 +51,10 @@ describe("E5.6B live smoke test engine corrections", () => {
     expect(
       checked.value.reviewFlags.some((f) => f.itemId === "item_budget")
     ).toBe(false);
+    // E9.2: expected negation on an explicitly excluded item does not emit a noisy warning.
     expect(
       checked.value.reviewFlags.some((f) => f.itemId === "item_payments")
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("does not split sentence context on decimal numbers", () => {

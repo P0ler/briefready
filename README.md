@@ -31,19 +31,27 @@ Built for the **BuildWithBold** hackathon by team **Goated**.
 
 ## 🎬 Demo
 
-<div align="center"><img src="docs/assets/demo.gif" alt="BriefReady walking through the built-in example: message, brief, questions and client reply" width="900"></div>
+<div align="center">
 
-This is the built-in example (a made-up client, no AI call).
+<a href="docs/assets/ad.mp4"><img src="docs/assets/demo.gif" alt="BriefReady ad: a vague client message becomes a quote-checked brief" width="800"></a>
+
+**[▶️ Watch the ad with voiceover (38 s)](docs/assets/ad.mp4)** · **[🎥 Watch the full walkthrough (2 min 30 s)](docs/assets/demo.mp4)**
+
+</div>
+
+The walkthrough scrolls the whole home page, then uses the tool with a made-up client and real AI calls: paste, check and approve, questions, client reply, checklist, brief and copy. The voiceover in the ad was generated with a text-to-speech AI (Google Gemini).
 
 ## ✨ What you can do
 
 | | Feature | In plain words |
 | :-: | --- | --- |
 | 🔍 | **Quote check** | Every point shows the client's exact words. No quote, no point. |
-| 📝 | **Brief** | An editable brief, deliverables checklist, questions and exclusions, ready to copy. |
-| 💬 | **Reply check** | Paste the client's answer and approve each change. |
-| ⏳ | **Unsure changes wait** | "Maybe 25,000" is held as a question. The agreed amount stays until the client says yes. |
-| 🗂️ | **Projects and clients** | Each project is saved separately. Name the client and filter by client. |
+| 🗂️ | **Client dashboard** | Folders for each client, with their projects inside. |
+| ✅ | **Review** | Approve, edit or remove each point. |
+| 💬 | **Questions and replies** | Sorted by priority. Paste the client's answer and approve each change. |
+| ⏳ | **Unsure changes wait** | "Maybe 25,000" is held as a question. The agreed amount stays until it is confirmed. |
+| 📝 | **Checklist and brief** | Built from agreed points, editable and ready to copy. |
+| 📊 | **Readiness and history** | What still blocks a price, and every change that was made. |
 | 📥 | **Import** | Load an exported WhatsApp chat (.txt) or a saved email (.eml) and pick the client's messages. |
 | 📤 | **Send questions** | Opens WhatsApp or your email app with the questions filled in. You press send. |
 
@@ -89,7 +97,7 @@ flowchart TD
     B --> C["AI proposes points and questions, each with a quote"]
     C --> D{"Is the quote really in the message?"}
     D -- No --> E["Set aside and shown as a warning"]
-    D -- Yes --> F["2. Quote-checked brief: you review each point"]
+    D -- Yes --> F["2. Requirement analysis: you review each point"]
     F --> G["3. Follow-up questions, most urgent first"]
     G --> H["Copy the questions and send them yourself"]
     H --> I["Paste the client's reply"]
@@ -168,20 +176,18 @@ Data model and API shapes: [docs/contracts.md](docs/contracts.md).
 ```mermaid
 flowchart LR
     PAGE["app/page.tsx"] --> WS["Workspace.tsx"]
-    WS --> HOOK["useWorkspace.ts"]
-    WS --> LAND["Landing.tsx"]
-    WS --> PASTE["PasteView.tsx"]
-    WS --> BRIEF["BriefView.tsx"]
-    WS --> ASK["QuestionsView.tsx"]
-    WS --> PROJ["ProjectsView.tsx"]
-    PASTE --> IMP["ImportMessage.tsx"] --> FILES["messageFiles.ts"]
-    LAND --> HOME["home/ sections"]
-    BRIEF --> POINTS["PointList.tsx"]
-    ASK --> REPLY["ReplyPanel.tsx"]
-    HOOK --> PERSIST["persistence.ts"] --> STORAGE["lib/storage"]
-    HOOK --> EXAMPLE["example.ts"] --> ENGINE["lib/engine"]
-    HOOK -- "analyse" --> R1["api/analyse/route.ts"] --> H1["server/analyse.ts"]
-    HOOK -- "reply" --> R2["api/reply/route.ts"] --> H2["server/reply.ts"]
+    WS --> LAND["Landing.tsx"] --> HOME["home/ sections"]
+    WS --> CTX["WorkspaceContext.tsx"]
+    WS --> DASH["DashboardView.tsx"]
+    WS --> PROJ["ProjectWorkspace.tsx"]
+    PROJ --> SECTIONS["Request, Analysis, Questions,<br/>Checklist, Brief, Readiness, History"]
+    SECTIONS --> CTX
+    SECTIONS --> IMP["ImportMessage.tsx"] --> FILES["messageFiles.ts"]
+    CTX --> PERSIST["persistence.ts"] --> STORAGE["lib/storage"]
+    CTX --> ENGINE["lib/engine"]
+    CTX --> API["api.ts"]
+    API -- "analyse" --> R1["api/analyse/route.ts"] --> H1["server/analyse.ts"]
+    API -- "reply" --> R2["api/reply/route.ts"] --> H2["server/reply.ts"]
     H1 --> GUARD["server/guards.ts"]
     H2 --> GUARD
     H1 --> GROQ["ai/groq.ts"]
@@ -192,36 +198,24 @@ flowchart LR
 ```
 
 <details>
-<summary><b>📁 Open the full folder tree</b></summary>
+<summary><b>📁 Open the folder tree</b></summary>
 
 ```text
 src/
   app/                     page, layout and the two API routes
   features/workspace/      screens and browser state
-    useWorkspace.ts          state and every action the screens can take
-    persistence.ts           saved projects, client names, import and export
-    ProjectsView.tsx         the projects and clients list
+    Landing.tsx, home/       the home page and its scroll sections
+    DashboardView.tsx        clients and project folders
+    ProjectWorkspace.tsx     one project and its tabs
+    WorkspaceContext.tsx     state and every action the screens can take
+    persistence.ts           saved projects, import and export
     ImportMessage.tsx        chat and email import
     messageFiles.ts          reads WhatsApp exports and .eml files
-    Landing.tsx, home/       the home page and its scroll sections
-    selectors.ts             sorts points into the five categories
-    example.ts               the made-up saved example
-  components/ui/           Tag, CopyButton, SourceSheet (the highlighted message)
-  styles/globals.css       theme tokens, components and motion
+    selectors.ts             what each screen shows, including the brief text
+  styles/globals.css       shared styles
   lib/
     contracts/             Zod schemas and types shared by all layers
-    engine/
-      evidence.ts            finds the exact quote in the message
-      extraction.ts          checks the AI's draft
-      state.ts               builds a project from a checked draft
-      gaps.ts, templates/    questions the message did not answer
-      scopeguard.ts          question order
-      dependencies.ts        conditional rules
-      proposal.ts            client replies: propose, validate, apply
-      commands.ts            your answers, edits and reviews
-      transaction.ts         one change, one revision, one version
-      integrity.ts           validates a whole project
-      compiler.ts            brief, checklist, questions, exclusions
+    engine/                quote check, questions, client replies, history
     ai/                    adapter, Groq client, prompts, reply clean-up
     server/                request checks, rate limit, safe errors
     storage/               localStorage and JSON files
@@ -232,33 +226,9 @@ tests/                     Vitest tests and fixtures
 
 ## 🎨 Theme
 
-**Home page.** A light page in its own style: a loading screen, a mosaic of shapes, a dark scene of client worries, stacking feature cards and a rotating three-step wheel. Its colours and fonts (Instrument Sans, with Caveat for handwritten notes) live in `src/features/workspace/home/`. Scroll effects are simplified on small screens and when reduced motion is on.
+**Home page.** A light page with a loading screen, a mosaic of shapes, a dark scene of client worries, stacking feature cards and a rotating three-step wheel. Fonts: Instrument Sans, with Caveat for handwritten notes. Its styles are in `src/features/workspace/home/`.
 
-**App screens.** The look is called the **proof workbench**: a light desk where the client's message is the thing being marked up. The controls stay quiet so the highlighted words stand out.
-
-**How it works.** Each category sets three CSS variables: fill, text and underline. A label or highlighted phrase only takes a class such as `cat-confirmed`, so its colours change in one place, `src/styles/globals.css`. Every colour is paired with a written label, so meaning never depends on colour alone.
-
-| Category | Class | Fill | Underline |
-|---|---|---|---|
-| 🟢 Confirmed | `cat-confirmed` | `#DCFCE7` | `#006D30` |
-| 🟡 Unclear | `cat-unclear` | `#FEF3C7` | `#9B4500` |
-| 🔴 Missing | `cat-missing` | `#FFE4E6` | `#BC103B` |
-| ⚪ Excluded | `cat-excluded` | `#E4E4E7` | `#52525B` |
-| 🔵 Suggested | `cat-suggested` | `#CCFBF1` | `#006B63` |
-
-**Surfaces and type**
-
-| Token | Value | Use |
-|---|---|---|
-| `--canvas` | `#F4F6F8` | Page background |
-| `--surface` | `#FFFFFF` | Panels |
-| `--low` | `#EDF0F3` | Recessed areas and inputs |
-| `--line` | `#D4D4D8` | 1px borders, no shadows |
-| `--ink` | `#18181B` | Text and primary buttons |
-
-Fonts: **Archivo** for headings, **Reddit Sans** for body text, **Spline Sans Mono** for labels and counts. Panels have 8px corners and controls 6px.
-
-**Motion.** One moment is animated on purpose: proven phrases are underlined left to right, as if being checked. Screens fade in quickly, and points changed by a reply glow once. All motion turns off when the device asks for reduced motion.
+**The tool.** A calm workspace with navy actions and coloured project folders. Fonts: Archivo for headings and Reddit Sans for text. Its styles are in `src/features/workspace/briefready.css`. Green marks confirmed points, amber unclear and red missing, always with a written label.
 
 ## 🧰 Stack
 
@@ -283,8 +253,8 @@ The message or reply you paste is sent to an external AI provider (Groq). With a
 - Not deployed yet.
 - A matching quote only shows that the words exist, not that they were understood correctly. Check the brief before relying on it.
 - The AI can miss a point, and the app can miss a follow-up question, such as the deadline for a website.
-- The screens do not yet offer removing a point or reopening an answered question.
-- The screens have no automated tests, and there are no end-to-end tests.
+- Some engine warnings use technical wording.
+- There are no end-to-end browser tests.
 - The request limit (10 per minute per IP address) is held in memory, so each server instance counts separately.
 - The free Groq quota is small, and back-to-back requests can be refused.
 - There are no accounts, database or collaboration. Projects stay in one browser unless you save them to a file.

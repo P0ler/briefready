@@ -83,7 +83,13 @@ export function hasExactEvidenceSpan(
 
 function isSentenceBoundary(text: string, index: number): boolean {
   const ch = text.charAt(index);
-  return ch === "\n" || ch === "." || ch === "!" || ch === "?";
+  if (ch === "\n" || ch === "!" || ch === "?") return true;
+  if (ch === ".") {
+    // Do not split on decimals (e.g., 1,250.50) or abbreviations lacking following space/end.
+    const next = text.charAt(index + 1);
+    return next === "" || /\s/.test(next);
+  }
+  return false;
 }
 
 /**
@@ -95,11 +101,17 @@ export function sentenceContextAround(
   start: number,
   end: number
 ): string {
-  let from = Math.max(0, start);
+  const safeStart = Math.max(0, start);
+  const safeEnd = Math.min(text.length, Math.max(safeStart, end));
+  let from = safeStart;
   while (from > 0 && !isSentenceBoundary(text, from - 1)) {
     from--;
   }
-  let to = Math.min(text.length, end);
+  // If the quote itself ends with sentence punctuation, stop before crossing into the next sentence.
+  if (safeEnd > safeStart && isSentenceBoundary(text, safeEnd - 1)) {
+    return text.slice(from, safeEnd);
+  }
+  let to = safeEnd;
   while (to < text.length && !isSentenceBoundary(text, to)) {
     to++;
   }

@@ -223,7 +223,76 @@ export function buildProposalFromReply({
       continue;
     }
 
+    const signals = hasStrongUncertaintyOrConditional(
+      replySource.text,
+      evResult.value.verified
+    );
+    const isUncertainOrConditional =
+      signals.includes("uncertainty") || signals.includes("conditional");
+
+    if (evResult.warnings.length > 0) {
+      warnings.push(...evResult.warnings);
+      for (const w of evResult.warnings) pushFlag(existing.id, w);
+    }
+
     if (update.supersede) {
+      if (isUncertainOrConditional) {
+        const duplicatePending = state.decisions.some(
+          (d) =>
+            d.status === "open" &&
+            d.pendingChange?.status === "pending" &&
+            d.pendingChange.targetItemId === existing.id &&
+            d.pendingChange.operation.kind === "supersede"
+        );
+        if (duplicatePending) {
+          const msg = `Skipped duplicate pending withdrawal for "${existing.title}"; an open clarification decision already exists.`;
+          pushFlag(existing.id, msg);
+          warnings.push(msg);
+          continue;
+        }
+        const msg = `Withdrawal of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Item remains active pending clarification.`;
+        pushFlag(existing.id, msg);
+        warnings.push(msg);
+        const keepOptId = nextUniqueId(allIds, "opt_reply");
+        const acceptOptId = nextUniqueId(allIds, "opt_reply");
+        changes.push({
+          type: "add_decision",
+          decision: {
+            id: nextUniqueId(allIds, "dec_reply"),
+            title: `Confirm withdrawal of "${existing.title}"`,
+            question: `Should "${existing.title}" be kept in scope or removed?`,
+            linkedItemIds: [existing.id],
+            evidence: evResult.value.verified,
+            origin: "ambiguity",
+            impact: "effort-shaping",
+            status: "open",
+            options: [
+              { id: keepOptId, label: "Keep requirement" },
+              { id: acceptOptId, label: "Remove requirement" },
+            ],
+            answer: null,
+            pendingChange: {
+              id: nextUniqueId(allIds, "pchg"),
+              targetItemId: existing.id,
+              acceptOptionId: acceptOptId,
+              operation: {
+                kind: "supersede",
+                previousLifecycle: existing.lifecycle,
+              },
+              proposalEvidence: evResult.value.verified,
+              status: "pending",
+            },
+          },
+        });
+        continue;
+      }
+
+      if (signals.length > 0) {
+        const msg = `Contextual signal (${signals.join(", ")}) detected on withdrawal of "${existing.title}". Verify before applying.`;
+        pushFlag(existing.id, msg);
+        warnings.push(msg);
+      }
+
       changes.push({
         type: "supersede_item",
         itemId: existing.id,
@@ -232,6 +301,92 @@ export function buildProposalFromReply({
         nextLifecycle: "superseded",
       });
       continue;
+    }
+
+    if (isUncertainOrConditional) {
+      const duplicatePending = state.decisions.some(
+        (d) =>
+          d.status === "open" &&
+          d.pendingChange?.status === "pending" &&
+          d.pendingChange.targetItemId === existing.id &&
+          d.pendingChange.operation.kind === "revise" &&
+          d.pendingChange.operation.next.title === update.title
+      );
+      if (duplicatePending) {
+        const msg = `Skipped duplicate pending revision for "${existing.title}"; an open clarification decision already exists.`;
+        pushFlag(existing.id, msg);
+        warnings.push(msg);
+        continue;
+      }
+      const msg = `Revision of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Existing requirement remains unchanged pending confirmation.`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
+      const keepOptId = nextUniqueId(allIds, "opt_reply");
+      const acceptOptId = nextUniqueId(allIds, "opt_reply");
+      const prevFields: Record<string, unknown> = {};
+      const nextFields: Record<string, unknown> = {};
+      if (update.title !== undefined && update.title !== existing.title) {
+        prevFields.title = existing.title;
+        nextFields.title = update.title;
+      }
+      if (
+        update.description !== undefined &&
+        update.description !== existing.description
+      ) {
+        prevFields.description = existing.description;
+        nextFields.description = update.description;
+      }
+      if (
+        update.commitment !== undefined &&
+        update.commitment !== existing.commitment
+      ) {
+        prevFields.commitment = existing.commitment;
+        nextFields.commitment = update.commitment;
+      }
+      if (
+        update.specStatus !== undefined &&
+        update.specStatus !== existing.specStatus
+      ) {
+        prevFields.specStatus = existing.specStatus;
+        nextFields.specStatus = update.specStatus;
+      }
+      changes.push({
+        type: "add_decision",
+        decision: {
+          id: nextUniqueId(allIds, "dec_reply"),
+          title: `Confirm proposed revision to "${existing.title}"`,
+          question: `Should "${existing.title}" stay as agreed or be updated${update.title ? ` to "${update.title}"` : ""}?`,
+          linkedItemIds: [existing.id],
+          evidence: evResult.value.verified,
+          origin: "ambiguity",
+          impact: "effort-shaping",
+          status: "open",
+          options: [
+            { id: keepOptId, label: "Keep current requirement" },
+            { id: acceptOptId, label: "Apply proposed revision" },
+          ],
+          answer: null,
+          pendingChange: {
+            id: nextUniqueId(allIds, "pchg"),
+            targetItemId: existing.id,
+            acceptOptionId: acceptOptId,
+            operation: {
+              kind: "revise",
+              previous: prevFields,
+              next: nextFields,
+            },
+            proposalEvidence: evResult.value.verified,
+            status: "pending",
+          },
+        },
+      });
+      continue;
+    }
+
+    if (signals.length > 0) {
+      const msg = `Contextual signal (${signals.join(", ")}) detected for reply update on "${existing.title}". Review before confirming.`;
+      pushFlag(existing.id, msg);
+      warnings.push(msg);
     }
 
     const previous: Record<string, unknown> = {};
@@ -266,6 +421,10 @@ export function buildProposalFromReply({
     if (Object.keys(next).length > 0) {
       previous.evidence = existing.evidence;
       next.evidence = [...existing.evidence, ...evResult.value.verified];
+      previous.provenance = existing.provenance;
+      next.provenance = "client-quoted";
+      previous.reviewStatus = existing.reviewStatus;
+      next.reviewStatus = "pending";
       changes.push({
         type: "update_item",
         itemId: existing.id,
@@ -334,6 +493,90 @@ export function buildProposalFromReply({
         evidence: evResult.value.verified,
       },
     });
+
+    // Complete deferred scope change lifecycle when a reply resolves a pendingChange decision.
+    if (decision.pendingChange && decision.pendingChange.status === "pending") {
+      const pc = decision.pendingChange;
+      if (validOption && validOption.id === pc.acceptOptionId) {
+        const target = state.items.find((i) => i.id === pc.targetItemId);
+        const isStale =
+          !target ||
+          target.lifecycle === "superseded" ||
+          (pc.operation.kind === "supersede" &&
+            target.lifecycle !== pc.operation.previousLifecycle) ||
+          (pc.operation.kind === "revise" &&
+            Object.entries(pc.operation.previous).some(
+              ([k, v]) => v !== undefined && target[k as keyof Item] !== v
+            ));
+
+        if (isStale || !target) {
+          const invalidatedPc = {
+            ...pc,
+            status: "invalidated" as const,
+            confirmationEvidence: evResult.value.verified,
+          };
+          changes.push({
+            type: "update_decision",
+            decisionId: decision.id,
+            previous: { pendingChange: pc },
+            next: { pendingChange: invalidatedPc },
+          });
+          const msg = `Deferred change "${pc.id}" invalidated because target item "${pc.targetItemId}" changed or was superseded.`;
+          pushFlag(target ? target.id : null, msg);
+          warnings.push(msg);
+        } else {
+          const appliedPc = {
+            ...pc,
+            status: "applied" as const,
+            confirmationEvidence: evResult.value.verified,
+          };
+          changes.push({
+            type: "update_decision",
+            decisionId: decision.id,
+            previous: { pendingChange: pc },
+            next: { pendingChange: appliedPc },
+          });
+          if (pc.operation.kind === "supersede") {
+            changes.push({
+              type: "supersede_item",
+              itemId: target.id,
+              supersededByItemId: null,
+              previousLifecycle: target.lifecycle,
+              nextLifecycle: "superseded",
+            });
+          } else {
+            changes.push({
+              type: "update_item",
+              itemId: target.id,
+              previous: {
+                ...pc.operation.previous,
+                provenance: target.provenance,
+                reviewStatus: target.reviewStatus,
+                evidence: target.evidence,
+              },
+              next: {
+                ...pc.operation.next,
+                provenance: "client-quoted",
+                reviewStatus: "pending",
+                evidence: [
+                  ...target.evidence,
+                  ...pc.proposalEvidence,
+                  ...evResult.value.verified,
+                ],
+              },
+            });
+          }
+        }
+      } else if (validOption && validOption.id !== pc.acceptOptionId) {
+        changes.push({
+          type: "update_decision",
+          decisionId: decision.id,
+          previous: { pendingChange: pc },
+          next: { pendingChange: { ...pc, status: "rejected" } },
+        });
+      }
+      // Custom/partial answers (validOption === undefined) leave pendingChange.status === "pending".
+    }
   }
 
   // 4. New decisions from reply
@@ -432,12 +675,20 @@ function applyProposalChanges(
       case "update_item":
         items = items.map((item) => {
           if (item.id !== change.itemId) return item;
+          const hasReplyEvidence = (change.next.evidence ?? []).some(
+            (ev) =>
+              ev.sourceId === prop.source.id &&
+              hasExactEvidenceSpan(prop.source, ev)
+          );
           const provenance =
-            change.next.provenance ??
-            resolveEditedProvenance(item, {
-              title: change.next.title,
-              description: change.next.description,
-            });
+            change.next.provenance === "client-quoted" && hasReplyEvidence
+              ? "client-quoted"
+              : change.next.provenance === "builder-edited"
+                ? "builder-edited"
+                : resolveEditedProvenance(item, {
+                    title: change.next.title,
+                    description: change.next.description,
+                  });
           return { ...item, ...change.next, provenance };
         });
         break;

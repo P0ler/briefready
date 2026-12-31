@@ -12,10 +12,12 @@ import {
 import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
+  detectContextualSignals,
   fail,
   hasExactEvidenceSpan,
   ok,
   resolveEditedProvenance,
+  sentenceContextAround,
 } from "./shared";
 import { commitTransaction } from "./transaction";
 
@@ -74,10 +76,194 @@ export function resolveDecision({
     }
   }
 
+  let items = state.items;
+  let reviewFlags = state.reviewFlags;
+  let updatedDecision: Decision = {
+    ...decision,
+    status: "resolved" as const,
+    answer: nextAnswer,
+  };
+  const extraChanges: StateChange[] = [];
+  const warnings: string[] = [];
+
+  if (decision.pendingChange && decision.pendingChange.status === "pending") {
+    const pc = decision.pendingChange;
+    const isAccepted = nextAnswer.optionId === pc.acceptOptionId;
+    const isExplicitReject =
+      nextAnswer.optionId !== null && nextAnswer.optionId !== pc.acceptOptionId;
+
+    if (isExplicitReject) {
+      updatedDecision = {
+        ...updatedDecision,
+        pendingChange: { ...pc, status: "rejected" },
+      };
+      extraChanges.push({
+        type: "update_decision",
+        decisionId,
+        previous: { pendingChange: pc },
+        next: { pendingChange: updatedDecision.pendingChange },
+      });
+    } else if (isAccepted) {
+      // Selecting acceptance without client confirmation evidence must not
+      // silently establish a client-confirmed revision or withdrawal.
+      if (nextAnswer.evidence.length === 0) {
+        return fail(
+          "EVIDENCE_NOT_FOUND",
+          `Decision "${decisionId}" has a deferred scope change; valid client confirmation evidence is required to apply it.`
+        );
+      }
+
+      // Reject reusing the original uncertain proposal evidence as confirmation.
+      const isSameAsProposal = (ev: (typeof nextAnswer.evidence)[number]) =>
+        pc.proposalEvidence.some(
+          (p) =>
+            p.sourceId === ev.sourceId &&
+            p.start === ev.start &&
+            p.end === ev.end &&
+            p.quote === ev.quote
+        );
+      const distinctEvidence = nextAnswer.evidence.filter(
+        (ev) => !isSameAsProposal(ev)
+      );
+      if (distinctEvidence.length === 0) {
+        return fail(
+          "EVIDENCE_NOT_FOUND",
+          `Original uncertain proposal evidence for "${pc.id}" cannot authorize its own confirmation.`
+        );
+      }
+
+      // Reject uncertain/conditional confirmation wording.
+      const hasUncertainConfirm = distinctEvidence.some((ev) => {
+        const src = sourceMap.get(ev.sourceId);
+        if (!src) return false;
+        const ctx = sentenceContextAround(src.text, ev.start, ev.end);
+        return detectContextualSignals(ctx).some(
+          (s) => s.kind === "uncertainty" || s.kind === "conditional"
+        );
+      });
+      if (hasUncertainConfirm) {
+        return fail(
+          "INVALID_TRANSITION",
+          `Confirmation evidence for deferred change "${pc.id}" still contains uncertainty or conditional language.`
+        );
+      }
+
+      const target = state.items.find((i) => i.id === pc.targetItemId);
+      const isStale =
+        !target ||
+        target.lifecycle === "superseded" ||
+        (pc.operation.kind === "supersede" &&
+          target.lifecycle !== pc.operation.previousLifecycle) ||
+        (pc.operation.kind === "revise" &&
+          Object.entries(pc.operation.previous).some(
+            ([k, v]) =>
+              v !== undefined &&
+              target[k as keyof Item] !== v
+          ));
+
+      if (isStale || !target) {
+        const invalidatedPc = {
+          ...pc,
+          status: "invalidated" as const,
+          confirmationEvidence: nextAnswer.evidence,
+        };
+        updatedDecision = { ...updatedDecision, pendingChange: invalidatedPc };
+        extraChanges.push({
+          type: "update_decision",
+          decisionId,
+          previous: { pendingChange: pc },
+          next: { pendingChange: invalidatedPc },
+        });
+        const flagMsg = `Deferred change "${pc.id}" invalidated because target item "${pc.targetItemId}" changed or was superseded.`;
+        warnings.push(flagMsg);
+        reviewFlags = [
+          ...reviewFlags,
+          {
+            id: `flag_inv_${pc.id}`,
+            itemId: target ? target.id : null,
+            reason: flagMsg,
+            status: "open",
+          },
+        ];
+      } else if (pc.operation.kind === "supersede") {
+        const appliedPc = {
+          ...pc,
+          status: "applied" as const,
+          confirmationEvidence: nextAnswer.evidence,
+        };
+        updatedDecision = { ...updatedDecision, pendingChange: appliedPc };
+        items = state.items.map((item) =>
+          item.id === target.id
+            ? { ...item, lifecycle: "superseded" as const }
+            : item
+        );
+        extraChanges.push(
+          {
+            type: "update_decision",
+            decisionId,
+            previous: { pendingChange: pc },
+            next: { pendingChange: appliedPc },
+          },
+          {
+            type: "supersede_item",
+            itemId: target.id,
+            supersededByItemId: null,
+            previousLifecycle: target.lifecycle,
+            nextLifecycle: "superseded",
+          }
+        );
+      } else {
+        const appliedPc = {
+          ...pc,
+          status: "applied" as const,
+          confirmationEvidence: nextAnswer.evidence,
+        };
+        updatedDecision = { ...updatedDecision, pendingChange: appliedPc };
+        const mergedEvidence = [
+          ...target.evidence,
+          ...pc.proposalEvidence,
+          ...nextAnswer.evidence,
+        ];
+        const nextItem: Item = {
+          ...target,
+          ...pc.operation.next,
+          provenance: "client-quoted",
+          reviewStatus: "pending",
+          evidence: mergedEvidence,
+        };
+        items = state.items.map((item) =>
+          item.id === target.id ? nextItem : item
+        );
+        extraChanges.push(
+          {
+            type: "update_decision",
+            decisionId,
+            previous: { pendingChange: pc },
+            next: { pendingChange: appliedPc },
+          },
+          {
+            type: "update_item",
+            itemId: target.id,
+            previous: {
+              ...pc.operation.previous,
+              provenance: target.provenance,
+              reviewStatus: target.reviewStatus,
+              evidence: target.evidence,
+            },
+            next: {
+              ...pc.operation.next,
+              provenance: "client-quoted",
+              reviewStatus: "pending",
+              evidence: mergedEvidence,
+            },
+          }
+        );
+      }
+    }
+  }
+
   const decisions: Decision[] = state.decisions.map((d) =>
-    d.id === decisionId
-      ? { ...d, status: "resolved" as const, answer: nextAnswer }
-      : d
+    d.id === decisionId ? updatedDecision : d
   );
 
   const change: StateChange = {
@@ -89,16 +275,20 @@ export function resolveDecision({
     nextAnswer,
   };
 
-  return commitTransaction(
+  const committed = commitTransaction(
     state,
-    { decisions },
+    { items, decisions, reviewFlags },
     {
-      changes: [change],
+      changes: [change, ...extraChanges],
       summary: `Resolved decision "${decision.title}".`,
       now,
       revisionId,
     }
   );
+  if (!committed.ok) return committed;
+  return warnings.length > 0
+    ? ok(committed.value, [...committed.warnings, ...warnings])
+    : committed;
 }
 
 /**

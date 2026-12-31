@@ -200,6 +200,36 @@ export function validateProjectState(
       );
       if (!answerEvCheck.ok) return answerEvCheck;
     }
+
+    if (decision.pendingChange) {
+      const pc = decision.pendingChange;
+      if (!itemIds.has(pc.targetItemId)) {
+        return fail(
+          "INVALID_REFERENCE",
+          `Decision "${decision.id}" pendingChange references unknown targetItemId "${pc.targetItemId}".`
+        );
+      }
+      if (!decision.options.some((opt) => opt.id === pc.acceptOptionId)) {
+        return fail(
+          "INVALID_REFERENCE",
+          `Decision "${decision.id}" pendingChange references unknown acceptOptionId "${pc.acceptOptionId}".`
+        );
+      }
+      const propEvCheck = validateEvidenceList(
+        sourceMap,
+        pc.proposalEvidence,
+        `Decision "${decision.id}" pendingChange proposal`
+      );
+      if (!propEvCheck.ok) return propEvCheck;
+      if (pc.confirmationEvidence) {
+        const confEvCheck = validateEvidenceList(
+          sourceMap,
+          pc.confirmationEvidence,
+          `Decision "${decision.id}" pendingChange confirmation`
+        );
+        if (!confEvCheck.ok) return confEvCheck;
+      }
+    }
   }
 
   // 4. Validate dependencies: trigger, option, and effect targets.

@@ -36,11 +36,20 @@ const DEADLINE_CUE =
   /\b(?:deadline|launch(?:\s+date)?|due(?:\s+date)?|deliver(?:y|able)?\s+(?:date|by)|turnaround|complete(?:d|ion)?\s+by)\b/i;
 const VAGUE_DEADLINE = /\b(?:asap|as\s+soon\s+as\s+possible|soon|tbd|flexible)\b/i;
 
-const BUDGET_CUE = /\b(?:budget|cost|price\s+cap|fixed\s+price|quote\s+cap)\b/i;
-const MONEY_AMOUNT =
-  /(?:[\$£€₹]\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:usd|eur|gbp|inr|rs\.?|dollars?|rupees?)\b)/i;
-const APPROX_MARKER =
-  /\b(?:around|approx(?:imately)?|roughly|about|maybe|est(?:imated)?\.?)\b|~/i;
+const BUDGET_CUE =
+  /\b(?:budget|price\s+cap|fixed\s+price|quote\s+cap|max(?:imum)?\s+spend|cost\s+cap)\b/i;
+const CURRENCY_PREFIX = /(?:[\$£€₹]|\b(?:inr|usd|eur|gbp|rs\.?))/i;
+const CURRENCY_SUFFIX = /\b(?:inr|usd|eur|gbp|rs\.?|dollars?|rupees?)\b/i;
+const MAGNITUDE = /(?:k|m|lakhs?|lacs?)/i;
+const NUMBER_PART = /\d[\d,]*(?:\.\d+)?/;
+const MONEY_AMOUNT = new RegExp(
+  `(?:${CURRENCY_PREFIX.source}\\s*${NUMBER_PART.source}(?:\\s*${MAGNITUDE.source}\\b)?|${NUMBER_PART.source}(?:\\s*${MAGNITUDE.source})?\\s*${CURRENCY_SUFFIX.source})`,
+  "gi"
+);
+const APPROX_OR_FLEX_MARKER =
+  /\b(?:around|approx(?:imately)?|roughly|about|maybe|est(?:imated)?\.?|may\s+increase|might\s+increase|could\s+increase|stretch|flexible|can\s+go\s+up|open\s+to\s+more)\b|~/i;
+const HISTORICAL_OR_NEGATED_BUDGET =
+  /\b(?:was|previously|used\s+to\s+be|no\s+longer|not\s+decided|undecided|tbd)\b/i;
 
 function itemText(item: ProjectState["items"][number]): string {
   return `${item.title} ${item.description}`;
@@ -57,6 +66,11 @@ function isEstablishedConfirmedItem(
   );
 }
 
+function extractMoneyAmounts(text: string): string[] {
+  const matches = text.match(MONEY_AMOUNT) ?? [];
+  return [...new Set(matches.map((m) => m.toLowerCase().replace(/\s+/g, " ").trim()))];
+}
+
 function hasExplicitDeadlineInItems(project: ProjectState): boolean {
   return project.items.some((item) => {
     if (!isEstablishedConfirmedItem(item)) return false;
@@ -69,34 +83,65 @@ function hasExplicitDeadlineInItems(project: ProjectState): boolean {
   });
 }
 
-function hasExplicitBudgetInItems(project: ProjectState): boolean {
-  return project.items.some((item) => {
-    if (!isEstablishedConfirmedItem(item)) return false;
-    const text = itemText(item);
-    return (
-      BUDGET_CUE.test(text) &&
-      MONEY_AMOUNT.test(text) &&
-      !APPROX_MARKER.test(text)
-    );
-  });
-}
+type BudgetAssessment =
+  | { status: "explicit" }
+  | { status: "explicit-needs-details" }
+  | { status: "conflict" }
+  | { status: "approximate-or-flexible" }
+  | { status: "missing" };
 
-function hasApproximateBudgetInItems(project: ProjectState): boolean {
-  return project.items.some((item) => {
-    if (
-      item.lifecycle !== "active" ||
-      item.commitment === "excluded" ||
-      item.evidence.length === 0
-    ) {
-      return false;
-    }
+function assessBudgetInItems(project: ProjectState): BudgetAssessment {
+  const activeBudgetItems = project.items.filter(
+    (item) =>
+      item.lifecycle === "active" &&
+      item.commitment !== "excluded" &&
+      item.evidence.length > 0 &&
+      BUDGET_CUE.test(itemText(item))
+  );
+
+  const explicitAmounts = new Set<string>();
+  let sawUnderSpecifiedExplicit = false;
+  let sawApproxOrFlex = false;
+  let sawHistoricalWithAmount = false;
+
+  for (const item of activeBudgetItems) {
     const text = itemText(item);
-    return (
-      BUDGET_CUE.test(text) &&
-      MONEY_AMOUNT.test(text) &&
-      APPROX_MARKER.test(text)
-    );
-  });
+    const amounts = extractMoneyAmounts(text);
+    if (amounts.length === 0) continue;
+
+    const isHistorical = HISTORICAL_OR_NEGATED_BUDGET.test(text);
+    const isApproxOrFlex = APPROX_OR_FLEX_MARKER.test(text);
+
+    if (isHistorical) {
+      sawHistoricalWithAmount = true;
+      continue;
+    }
+    if (isApproxOrFlex) {
+      sawApproxOrFlex = true;
+      continue;
+    }
+    if (isEstablishedConfirmedItem(item)) {
+      for (const amount of amounts) explicitAmounts.add(amount);
+    } else if (item.commitment === "confirmed") {
+      for (const amount of amounts) explicitAmounts.add(amount);
+      sawUnderSpecifiedExplicit = true;
+    } else {
+      sawApproxOrFlex = true;
+    }
+  }
+
+  if (explicitAmounts.size > 1) {
+    return { status: "conflict" };
+  }
+  if (explicitAmounts.size === 1 && !sawApproxOrFlex && !sawHistoricalWithAmount) {
+    return sawUnderSpecifiedExplicit
+      ? { status: "explicit-needs-details" }
+      : { status: "explicit" };
+  }
+  if (sawApproxOrFlex || sawHistoricalWithAmount || explicitAmounts.size > 0) {
+    return { status: "approximate-or-flexible" };
+  }
+  return { status: "missing" };
 }
 
 /**
@@ -109,8 +154,7 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
   const domain = inferProjectDomain(context);
   const templates = getTemplatesForDomain(domain);
   const explicitDeadline = hasExplicitDeadlineInItems(project);
-  const explicitBudget = hasExplicitBudgetInItems(project);
-  const approxBudget = !explicitBudget && hasApproximateBudgetInItems(project);
+  const budget = assessBudgetInItems(project);
 
   return templates
     .filter((template) => {
@@ -130,19 +174,37 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
       ) {
         return false;
       }
-      if (template.key === "general.budget" && explicitBudget) {
+      if (template.key === "general.budget" && budget.status === "explicit") {
         return false;
       }
       return true;
     })
     .map((template) => {
-      if (template.key === "general.budget" && approxBudget) {
-        return {
-          ...template,
-          title: "Confirm approximate budget boundary",
-          question:
-            "An approximate budget was mentioned; confirm the exact budget cap and whether it includes taxes or third-party costs.",
-        };
+      if (template.key === "general.budget") {
+        if (budget.status === "conflict") {
+          return {
+            ...template,
+            title: "Resolve conflicting budget amounts",
+            question:
+              "Conflicting budget amounts were mentioned; confirm which budget cap applies and whether it includes taxes or third-party costs.",
+          };
+        }
+        if (budget.status === "explicit-needs-details") {
+          return {
+            ...template,
+            title: "Confirm budget inclusions and scope boundaries",
+            question:
+              "The budget amount is stated; confirm whether it includes taxes, hosting, and third-party costs.",
+          };
+        }
+        if (budget.status === "approximate-or-flexible") {
+          return {
+            ...template,
+            title: "Confirm approximate or flexible budget boundary",
+            question:
+              "An approximate, flexible, or prior budget was mentioned; confirm the current budget cap and whether it includes taxes or third-party costs.",
+          };
+        }
       }
       return template;
     });

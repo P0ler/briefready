@@ -388,7 +388,7 @@ describe("E5.2: cross-domain deadline & budget gap detection", () => {
       (g) => g.recordId === "general.budget"
     );
     expect(budgetGap).toBeDefined();
-    expect(budgetGap?.message).toMatch(/approximate budget/i);
+    expect(budgetGap?.message).toMatch(/approximate.*budget/i);
   });
 
   it("keeps vague deadlines such as ASAP unresolved", () => {

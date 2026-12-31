@@ -14,12 +14,12 @@ export function Questions({ project, onAnswer }: { project: Project; onAnswer: (
   const blocking = blockers(project).length;
   const message = open.map((q, i) => `${i + 1}. ${q.text}${q.options.length ? ` (${q.options.join(' / ')})` : ''}`).join('\n');
   return (
-    <div className="space-y-4 p-4">
+    <div className="recess space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="display text-xl">
+        <h2 className="text-base">
           {blocking ? `${blocking} ${blocking === 1 ? 'thing blocks' : 'things block'} your price quote` : 'Nothing blocks your price quote'}
         </h2>
-        {open.length > 0 && <CopyButton text={message} label="Copy all for the client" className="btn btn-ink btn-small" />}
+        {open.length > 0 && <CopyButton text={message} label="Copy all for the client" className="btn btn-line btn-small" />}
       </div>
       <ul className="space-y-2">
         {open.map((q) => <QuestionCard key={q.id} q={q} onAnswer={onAnswer} />)}
@@ -46,7 +46,7 @@ function QuestionCard({ q, onAnswer }: { q: Question; onAnswer: (id: string, ans
   const [text, setText] = useState('');
   const [label, cls] = IMPACT[q.impact];
   return (
-    <li className="paper pb-4">
+    <li className="paper p-4">
       <span className={`tag ${cls}`}>{label}</span>
       {q.aiFound && <span className="ml-2 text-sm soft">AI’s guess at importance</span>}
       <p className="mt-1.5 font-semibold">{q.text}</p>

@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { Draft } from '@/components/Draft';
 import { MAX_INPUT, type ApiError, type Project, type ProjectType, type ProposedChange, type Source, type AiChanges, type Category } from '@/lib/schema';
 import { buildProject, acceptItem, editItem, rejectItem } from '@/lib/engine/state';
 import { answerQuestion } from '@/lib/engine/rules';
@@ -13,8 +15,10 @@ import { Points } from '@/components/Points';
 import { Questions } from '@/components/Questions';
 import { BriefView } from '@/components/BriefView';
 import { ReplyPanel } from '@/components/ReplyPanel';
+import { Tag } from '@/components/ui';
 
-const TABS = ['Points', 'Questions', 'Brief', 'Client reply'] as const;
+const STEPS = [{ id: 'paste', label: '1. Paste message' }, { id: 'brief', label: '2. Quote-checked brief' }, { id: 'ask', label: '3. Follow-up questions' }] as const;
+type View = 'home' | (typeof STEPS)[number]['id'];
 const TYPES: { id: ProjectType; label: string }[] = [{ id: 'website', label: 'Website' }, { id: 'design', label: 'Design' }, { id: 'video', label: 'Video' }];
 const EXAMPLE_ID = 'example-request';
 
@@ -42,19 +46,20 @@ export default function Home() {
   const [type, setType] = useState<ProjectType>('website');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Points');
+  const [view, setView] = useState<View>('home');
+  const [tab, setTab] = useState<'Points' | 'Brief'>('Points');
   const [active, setActive] = useState<string | null>(null);
   const [pending, setPending] = useState<{ reply: Source; changes: ProposedChange[] } | null>(null);
   const [focus, setFocus] = useState<Category | null>(null);
   const abort = useRef<AbortController | null>(null);
 
-  useEffect(() => { setProject(load()); setReady(true); }, []);
+  useEffect(() => { const saved = load(); setProject(saved); if (saved) setView('brief'); setReady(true); }, []);
   useEffect(() => { if (ready) setKept(save(project)); }, [project, ready]);
 
   const isExample = project?.sources[0]?.id === EXAMPLE_ID;
 
   function open(next: Project) {
-    setProject(next); setTab('Points'); setActive(null); setFocus(null); setPending(null); setError(null);
+    setProject(next); setView('brief'); setTab('Points'); setActive(null); setFocus(null); setPending(null); setError(null);
     window.scrollTo(0, 0);
   }
 
@@ -96,123 +101,197 @@ export default function Home() {
     else setError("That file can't be opened as a BriefReady project.");
   }
 
+  const go = (next: View) => { setView(next); setError(null); window.scrollTo(0, 0); };
+  const openQuestions = project?.questions.filter((q) => q.status === 'open').length ?? 0;
+  const demo = buildDemo();
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+
   const header = (
-    <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-white/70 px-4">
-      <div className="flex items-center gap-3">
-        <p className="flex items-center gap-2 font-bold"><span className="size-2 rounded-full bg-[var(--accent)]" aria-hidden />BriefReady</p>
-        {project && <span className="soft rounded-md bg-[var(--subtle)] px-2 py-1 text-xs capitalize">{project.type} project</span>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {project && (
-          <>
-            <button type="button" className="quiet" onClick={() => download(project)}>Save file</button>
-            <button type="button" className="quiet" onClick={() => { if (window.confirm('Clear this project from this browser?')) { setProject(null); setPending(null); setText(''); setError(null); } }}>New message</button>
-          </>
-        )}
-        <label className="quiet flex items-center focus-within:outline-2">
-          Open file
-          <input type="file" accept="application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
-        </label>
+    <header className="border-b border-[var(--line)] bg-[var(--surface)]">
+      <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-6 py-4">
+        <button type="button" onClick={() => go('home')} className="flex cursor-pointer items-center gap-2 text-left">
+          <Image src="/briefready_mark.jpg" alt="" width={32} height={32} className="rounded-md border border-[var(--line)]" />
+          <span className="display text-base">BriefReady</span>
+          <span className="num soft hidden sm:inline">Proof before promise</span>
+        </button>
+        <nav aria-label="Workflow" className="segment">
+          {STEPS.map((step) => (
+            <button key={step.id} type="button" className="tab" aria-current={view === step.id ? 'step' : undefined} disabled={step.id !== 'paste' && !project} onClick={() => go(step.id)}>{step.label}</button>
+          ))}
+        </nav>
+        <div className="flex flex-wrap items-center gap-1">
+          {project && (
+            <>
+              <button type="button" className="quiet" onClick={() => download(project)}>Save file</button>
+              <button type="button" className="quiet" onClick={() => { if (window.confirm('Clear this project from this browser?')) { setProject(null); setPending(null); setText(''); go('paste'); } }}>New message</button>
+            </>
+          )}
+          <label className="quiet flex items-center focus-within:outline-2">
+            Open file
+            <input type="file" accept="application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
+          </label>
+        </div>
       </div>
     </header>
   );
 
+  const errorBox = error && (
+    <p role="alert" className="cat-missing rounded-md bg-[var(--bg)] px-4 py-2.5 font-semibold text-[var(--fg)]">
+      {error} <button type="button" className="underline" onClick={openExample}>Open the saved example instead</button>
+    </p>
+  );
+  const exampleNote = isExample && view !== 'home' && view !== 'paste' && <div><p className="cat-unclear tag">Saved example, made-up client, no AI used</p></div>;
+
   if (!ready) return <main>{header}</main>;
-
-  if (!project && busy) {
-    return (
-      <>
-        {header}
-        <main className="grid items-start gap-4 p-4 lg:grid-cols-[45fr_55fr]">
-          <section className="panel p-4">
-            <h1 className="mb-3 font-bold">Client message</h1>
-            <p className="whitespace-pre-wrap text-lg leading-9">{text}</p>
-          </section>
-          <section className="panel" aria-busy="true">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2">
-              <p role="status" className="flex items-center gap-2 font-semibold"><span className="size-2 rounded-full bg-[var(--accent)]" aria-hidden />Checking quotes…</p>
-              <button type="button" className="btn btn-line btn-small" onClick={() => abort.current?.abort()}>Cancel</button>
-            </div>
-            {[0, 1, 2, 3, 4, 5].map((n) => (
-              <div key={n} className="border-b border-[var(--line)] px-4 py-3 last:border-b-0" aria-hidden>
-                <div className="flex gap-3"><span className="skeleton h-4 w-16" /><span className="skeleton h-4 flex-1" /><span className="skeleton h-4 w-24" /></div>
-                <span className="skeleton mt-2 block h-3 w-1/2" />
-              </div>
-            ))}
-          </section>
-        </main>
-      </>
-    );
-  }
-
-  if (!project) {
-    return (
-      <>
-        {header}
-        <main className="mx-auto max-w-[44rem] px-4 py-10 sm:py-20">
-          <form className="panel p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); analyse(); }}>
-            <h1 className="display text-3xl">Turn a client message into a clear brief</h1>
-            <p className="soft mt-2">Paste what your client wrote. BriefReady separates what their exact words confirm from what still blocks your price quote.</p>
-            <label htmlFor="msg" className="sr-only">Paste your client’s message</label>
-            <textarea id="msg" rows={8} value={text} maxLength={MAX_INPUT} onChange={(e) => setText(e.target.value)} placeholder="Paste your client’s message" className="field mt-4 w-full resize-y bg-[var(--subtle)] p-3 text-base" />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <fieldset className="flex gap-1 rounded-lg bg-[var(--subtle)] p-1">
-                <legend className="sr-only">Kind of project</legend>
-                {TYPES.map((t) => (
-                  <label key={t.id} className={`quiet flex items-center px-3 has-[:focus-visible]:outline-2 ${type === t.id ? '!bg-white !text-[var(--ink)] shadow-sm' : ''}`}>
-                    <input type="radio" name="type" className="sr-only" checked={type === t.id} onChange={() => setType(t.id)} />{t.label}
-                  </label>
-                ))}
-              </fieldset>
-              <span className="num soft text-xs">{text.length} / {MAX_INPUT}</span>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button className="btn btn-ink px-6">Analyse →</button>
-              <button type="button" className="btn btn-line" onClick={openExample}>Try an example</button>
-            </div>
-            {error && <p role="alert" className="cat-missing mt-4 rounded-md bg-[var(--bg)] px-3 py-2 font-semibold text-[var(--fg)]">{error} <button type="button" className="underline" onClick={openExample}>Open the saved example instead</button></p>}
-            <p className="soft mt-5 border-t border-[var(--line)] pt-4 text-xs">Your text is sent to Google’s Gemini, which may use free-tier text to improve its products. Remove names and private details first. The example uses no AI.</p>
-          </form>
-        </main>
-      </>
-    );
-  }
 
   return (
     <>
       {header}
-      <main className="px-4 pb-10">
-        <h1 className="sr-only">Your project</h1>
-        <div className="border-b border-[var(--line)] py-2"><Spectrum items={project.items} focus={focus} onFocus={(c) => { setFocus(c); setTab('Points'); }} /></div>
-        {isExample && <p className="soft pt-3 text-xs">Example with a made-up client. No AI was used.</p>}
-        {!kept && <p role="alert" className="pt-3 text-xs">This browser blocks storage, so your work will not be kept. Use “Save file”.</p>}
-        <div className="mt-3 grid items-start gap-4 lg:grid-cols-[45fr_55fr]">
-          <div className="min-w-0 space-y-4 lg:sticky lg:top-4">
-            {project.sources.map((s) => <SourceSheet key={s.id} source={s} items={project.items} active={active} focus={focus} onPick={setActive} />)}
+      {view === 'home' && (
+        <main>
+          <section className="mx-auto grid max-w-[80rem] items-center gap-8 px-6 py-12 lg:grid-cols-[7fr_5fr]">
+            <div className="space-y-6">
+              <p className="num inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--container)] px-3 py-1"><span className="size-2 rounded-full bg-[#006d30]" aria-hidden />NO MATCHING QUOTE, NO “CONFIRMED”</p>
+              <h1 className="text-[32px] font-bold leading-9 sm:text-[44px] sm:leading-[48px]">Proof before promise. Turn vague client messages into quote-checked briefs.</h1>
+              <p className="soft max-w-[40rem] text-base">AI proposes brief points from a client’s message, and plain code checks that each supporting quote really appears in what they wrote. Built for freelancers, small agencies and student teams before they name a price.</p>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="btn btn-ink px-6" onClick={() => go('paste')}>Paste client message</button>
+                <button type="button" className="btn btn-line px-6" onClick={openExample}>Try the full example</button>
+              </div>
+            </div>
+            <figure className="panel overflow-hidden">
+              <Image src="/hero_proof_desk.jpg" alt="A printed project brief with lines highlighted in green and red" width={1376} height={768} priority className="h-64 w-full object-cover" />
+              <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] p-4">
+                <span className="cat-confirmed tag">Confirmed</span><span className="cat-missing tag">No matching quote</span>
+              </figcaption>
+            </figure>
+          </section>
+          <section className="border-y border-[var(--line)] bg-[var(--low)] py-12">
+            <div className="mx-auto max-w-[80rem] space-y-6 px-6">
+              <div>
+                <h2 className="text-[28px] leading-[34px]">See the quote check in action</h2>
+                <p className="soft">A made-up message. Point at a highlighted phrase to find its brief point.</p>
+              </div>
+              <div className="grid items-start gap-6 lg:grid-cols-[5fr_7fr]">
+                <SourceSheet source={demo.sources[0]!} items={demo.items} active={active} focus={null} onPick={setActive} />
+                <div className="panel space-y-3 p-5">
+                  <h2 className="border-b border-[var(--line)] pb-3 text-base">Proposed brief points</h2>
+                  {demo.items.filter((i) => i.category !== 'missing').map((i) => (
+                    <div key={i.id} className={`recess flex flex-wrap items-center gap-3 px-3 py-2 ${active === i.id ? '!border-[var(--ink)]' : ''}`}><Tag category={i.category} /><span className="font-semibold">{i.text}</span></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {view === 'paste' && (
+        <main className="mx-auto max-w-[80rem] space-y-6 px-6 py-6">
+          <div>
+            <h1 className="text-[28px] leading-[34px]">Message-to-brief intake</h1>
+            <p className="soft">Paste a client’s email, chat or enquiry. Every claim without a matching quote is flagged.</p>
           </div>
-          <div className="panel min-w-0 overflow-hidden">
-            <div role="tablist" aria-label="Project views" className="flex flex-wrap gap-x-5 border-b border-[var(--line)] px-4">
-              {TABS.map((t) => (
-                <button key={t} role="tab" type="button" aria-selected={tab === t} className="tab" onClick={() => { setTab(t); setError(null); }}>
-                  {t}
-                  {t === 'Points' && <span className="num soft ml-1 text-xs">{project.items.length}</span>}
-                  {t === 'Questions' && <span className="num ml-1 text-xs text-[var(--accent)]">{project.questions.filter((q) => q.status === 'open').length}</span>}
-                </button>
+          {errorBox}
+          <div className="grid items-start gap-6 lg:grid-cols-[7fr_5fr]">
+            <form className="panel space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); analyse(); }}>
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="msg" className="display text-base">Client message</label>
+                <span className="num soft">{text.length} / {MAX_INPUT} chars · {words} words</span>
+              </div>
+              <textarea id="msg" rows={10} value={text} maxLength={MAX_INPUT} readOnly={busy} onChange={(e) => setText(e.target.value)} placeholder="Paste the client’s email, DM or project enquiry here…" className="field w-full resize-y p-4 text-base" />
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor="type" className="num soft">Project discipline</label>
+                <select id="type" value={type} disabled={busy} onChange={(e) => setType(e.target.value as ProjectType)} className="field px-3 py-2">
+                  {TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
+                <p className="soft max-w-md text-[13px]">Your text is sent to Google’s Gemini, which may use free-tier text to improve its products. Remove names and private details first.</p>
+                <span className="flex gap-2">
+                  <button type="button" className="btn btn-line" onClick={openExample} disabled={busy}>Load sample</button>
+                  {busy && <button type="button" className="btn btn-line" onClick={() => abort.current?.abort()}>Cancel</button>}
+                  <button className="btn btn-ink px-6" disabled={busy}>{busy ? 'Checking quotes…' : 'Extract & check quotes'}</button>
+                </span>
+              </div>
+            </form>
+            <aside className="recess space-y-2 p-5" aria-busy={busy}>
+              <h2 className="border-b border-[var(--line)] pb-3 text-base">What gets checked</h2>
+              <p className="soft text-[13px]">{busy ? 'Reading your message…' : 'After analysis, anything on this list that your client did not settle becomes a question.'}</p>
+              {getChecklist(type).decisions.filter((d) => d.active).slice(0, 6).map((d) => (
+                <div key={d.key} className="panel flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="font-semibold">{d.label}</span>
+                  {busy ? <span className="skeleton h-4 w-20" /> : <span className="num soft">not checked yet</span>}
+                </div>
               ))}
+            </aside>
+          </div>
+        </main>
+      )}
+
+      {view === 'brief' && project && (
+        <main className="mx-auto max-w-[80rem] space-y-6 px-6 py-6">
+          <h1 className="sr-only">Quote-checked project brief</h1>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p aria-hidden className="display text-[28px] leading-[34px]">Quote-checked project brief</p>
+              <p className="soft">Only points with a matching quote from the client earn Confirmed.</p>
             </div>
-            <div role="tabpanel">
-              {error && <p role="alert" className="cat-missing m-4 rounded-md bg-[var(--bg)] px-3 py-2 font-semibold text-[var(--fg)]">{error}</p>}
-              {tab === 'Points' && <Points items={project.items} active={active} focus={focus} onPick={setActive}
-                onAccept={(id) => setProject(acceptItem(project, id))} onEdit={(id, t) => setProject(editItem(project, id, t))} onReject={(id) => setProject(rejectItem(project, id))} />}
-              {tab === 'Questions' && <Questions project={project} onAnswer={(id, a) => setProject(answerQuestion(project, id, a, getChecklist(project.type)))} />}
-              {tab === 'Brief' && <BriefView project={project} />}
-              {tab === 'Client reply' && <ReplyPanel changes={pending?.changes ?? null} busy={busy} isExample={isExample} exampleReply={exampleReplyText} onRead={readReply}
-                onDiscard={() => setPending(null)}
-                onApply={(approved) => { if (pending) { setProject(withClientAnswers(applyChanges(project, pending.reply, approved, new Date().toISOString()), approved)); setPending(null); setTab('Questions'); } }} />}
+            <div className="flex flex-wrap items-center gap-3">
+              <div role="tablist" aria-label="Brief view" className="segment">
+                {(['Points', 'Brief'] as const).map((t) => <button key={t} role="tab" type="button" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>{t}</button>)}
+              </div>
+              <button type="button" className="btn btn-ink" onClick={() => go('ask')}>Draft questions ({openQuestions})</button>
             </div>
           </div>
-        </div>
-      </main>
+          {exampleNote}
+          {!kept && <p role="alert">This browser blocks storage, so your work will not be kept. Use “Save file”.</p>}
+          {tab === 'Points' && <Spectrum items={project.items} focus={focus} onFocus={setFocus} />}
+          <div className="grid items-start gap-6 lg:grid-cols-[5fr_7fr]">
+            <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+              {project.sources.map((s) => <SourceSheet key={s.id} source={s} items={project.items} active={active} focus={focus} onPick={setActive} />)}
+            </div>
+            <div className="min-w-0">
+              {tab === 'Points'
+                ? <Points items={project.items} active={active} focus={focus} onPick={setActive}
+                    onAccept={(id) => setProject(acceptItem(project, id))} onEdit={(id, t) => setProject(editItem(project, id, t))} onReject={(id) => setProject(rejectItem(project, id))} />
+                : <BriefView project={project} />}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {view === 'ask' && project && (
+        <main className="mx-auto max-w-[80rem] space-y-6 px-6 py-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-[28px] leading-[34px]">What to ask before naming a price</h1>
+              <p className="soft">Answer what you already know, then send the rest to your client.</p>
+            </div>
+            <button type="button" className="btn btn-line" onClick={() => go('brief')}>Back to brief</button>
+          </div>
+          {exampleNote}
+          {errorBox}
+          <div className="grid items-start gap-6 lg:grid-cols-[5fr_7fr]">
+            <Questions project={project} onAnswer={(id, a) => setProject(answerQuestion(project, id, a, getChecklist(project.type)))} />
+            <div className="min-w-0 space-y-6">
+              <Draft project={project} />
+              <ReplyPanel changes={pending?.changes ?? null} busy={busy} isExample={isExample} exampleReply={exampleReplyText} onRead={readReply}
+                onDiscard={() => setPending(null)}
+                onApply={(approved) => { if (pending) { setProject(withClientAnswers(applyChanges(project, pending.reply, approved, new Date().toISOString()), approved)); setPending(null); } }} />
+            </div>
+          </div>
+        </main>
+      )}
+
+      <footer className="mt-12 border-t border-[var(--line)] bg-[var(--surface)]">
+        <p className="soft mx-auto max-w-[80rem] px-6 py-5 text-[13px]"><span className="display mr-2 text-base text-[var(--ink)]">BriefReady</span>Proof before promise. A brief is a working draft, not proof that your client agrees.</p>
+      </footer>
     </>
   );
+}
+
+/** The made-up sample, run through the real quote check. */
+function buildDemo(): Project {
+  return buildProject({ type: exampleType, source: { id: EXAMPLE_ID, kind: 'request', text: exampleText, addedAt: '2026-12-31T00:00:00.000Z' }, proposal: exampleProposal, checklist: getChecklist(exampleType) });
 }

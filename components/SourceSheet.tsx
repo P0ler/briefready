@@ -9,12 +9,12 @@ export function SourceSheet({ source, items, active, focus, onPick }: Props) {
   const cuts = [...new Set([0, source.text.length, ...spans.flatMap((s) => [s.start, s.end])])].sort((a, b) => a - b);
   const big = source.kind === 'request';
   return (
-    <section className="panel p-4" aria-label={big ? "Your client's message" : "Your client's reply"} onMouseLeave={() => onPick(null)}>
-      <h2 className="mb-3 flex justify-between gap-3 font-bold">
-        {big ? 'Client message' : 'Client reply'}
+    <section className="recess p-5" aria-label={big ? "Your client's message" : "Your client's reply"} onMouseLeave={() => onPick(null)}>
+      <h2 className="mb-3 flex justify-between gap-3 border-b border-[var(--line)] pb-3 text-base">
+        {big ? 'Source client message' : 'Client reply'}
         <span className="num soft text-xs font-normal">{source.text.trim().split(/\s+/).length} words</span>
       </h2>
-      <p className="whitespace-pre-wrap text-lg leading-9">
+      <p className="panel whitespace-pre-wrap p-4 text-base leading-8">
         {cuts.slice(0, -1).map((from, i) => {
           const to = cuts[i + 1]!;
           const text = source.text.slice(from, to);
@@ -38,7 +38,7 @@ export function SourceSheet({ source, items, active, focus, onPick }: Props) {
           );
         })}
       </p>
-      {big && <p className="soft mt-4 border-t border-[var(--line)] pt-3 text-xs">Point at a marked phrase to find its row. “Confirmed” means the client’s exact words prove it.</p>}
+      {big && <div className="recess mt-3 !bg-[var(--container)] p-3"><p className="num">Quote check rule</p><p className="soft mt-1 text-[13px]">Plain code looks for every quote in this exact text. If it is not there, the point cannot be marked Confirmed.</p></div>}
     </section>
   );
 }

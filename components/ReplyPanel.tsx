@@ -22,11 +22,11 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
   if (changes) {
     const approved = changes.filter((c) => !skip.includes(c.id));
     return (
-      <div className="space-y-3 p-4">
+      <div className="panel space-y-3 p-5">
         <h2 className="text-base">{changes.length ? 'Check each change' : 'No change found with proof'}</h2>
         <ul className="space-y-2.5">
           {changes.map((c) => (
-            <li key={c.id} className="paper pb-3">
+            <li key={c.id} className="paper p-4">
               <label className="flex cursor-pointer gap-3">
                 <input type="checkbox" className="mt-1 size-5 accent-[#18181b]" checked={!skip.includes(c.id)} onChange={() => setSkip((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
                 <span className="min-w-0">
@@ -47,7 +47,7 @@ export function ReplyPanel({ changes, busy, isExample, exampleReply, onRead, onA
     );
   }
   return (
-    <form className="space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) onRead(reply.trim()); }}>
+    <form className="panel space-y-3 p-5" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) onRead(reply.trim()); }}>
       <h2 className="text-base">Client replied?</h2>
       <p className="soft">Paste it here. Nothing changes until you approve it.</p>
       <label className="sr-only" htmlFor="reply">Client reply</label>

@@ -1,68 +1,61 @@
 @import "tailwindcss";
 
-/* Proof desk: the client's words sit on paper, BriefReady's reading sits on a cobalt desk. */
+/* Sumi on white. The only ornament is the Japanese emphasis dot, and it means something. */
 :root {
-  --desk: oklch(0.33 0.17 268);
-  --desk-deep: oklch(0.23 0.13 268);
-  --desk-line: oklch(0.55 0.13 268);
-  --paper: oklch(0.985 0.004 250);
-  --ink: oklch(0.21 0.05 268);
-  --ink-soft: oklch(0.44 0.05 268);
-  --on-desk: oklch(0.985 0.004 250);
-  --on-desk-soft: oklch(0.86 0.045 265);
-  --confirmed: oklch(0.89 0.2 128);
-  --unclear: oklch(0.87 0.16 82);
-  --missing: oklch(0.76 0.16 28);
-  --excluded: oklch(0.8 0.045 290);
-  --suggested: oklch(0.85 0.1 225);
-  --lift: 0 1px 2px oklch(0.15 0.1 268 / .35), 0 18px 40px -18px oklch(0.12 0.1 268 / .65);
+  --sumi: #141414;
+  --washi: #ffffff;
+  --grey: #6e6e6e;
+  --faint: #a3a3a3;
+  --rule: #e6e6e6;
+  --text: var(--sumi);
+  --muted: var(--grey);
+  --line: var(--rule);
 }
 
-html { background: var(--desk); color-scheme: light; scrollbar-color: var(--desk-line) var(--desk-deep); }
-body { min-height: 100dvh; background: var(--desk); color: var(--on-desk); font-family: var(--font-body), sans-serif; -webkit-font-smoothing: antialiased; }
-::selection { background: var(--confirmed); color: var(--ink); }
-:focus-visible { outline: 3px solid var(--confirmed); outline-offset: 3px; }
-.paper :focus-visible, .paper:focus-visible { outline-color: var(--desk); }
-h1, h2, h3 { font-family: var(--font-display), sans-serif; text-wrap: balance; letter-spacing: -0.02em; }
-textarea, input { caret-color: var(--desk); }
-
-.paper { background: var(--paper); color: var(--ink); border-radius: 6px; box-shadow: var(--lift); }
+html { background: var(--washi); color-scheme: light; }
+body { min-height: 100dvh; color: var(--sumi); font-family: var(--font-body), sans-serif; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--sumi); color: var(--washi); }
+:focus-visible { outline: 2px solid var(--sumi); outline-offset: 2px; }
+h1, h2, h3 { font-weight: 500; text-wrap: balance; }
 .voice { font-family: var(--font-voice), serif; }
-.soft { color: var(--ink-soft); }
+.soft { color: var(--grey); }
 
-.cat-confirmed { --cat: var(--confirmed); }
-.cat-unclear { --cat: var(--unclear); }
-.cat-missing { --cat: var(--missing); }
-.cat-excluded { --cat: var(--excluded); }
-.cat-suggested { --cat: var(--suggested); }
-.tag { display: inline-flex; align-items: center; gap: .35rem; background: var(--cat); color: var(--ink); font-weight: 650; font-size: .78rem; line-height: 1; padding: .34rem .55rem; border-radius: 3px; }
+/* Category names are quiet words. The marks carry the meaning. */
+.tag { font-size: .8rem; color: var(--grey); white-space: nowrap; }
+.tag.cat-confirmed { color: var(--sumi); font-weight: 500; }
+.tag.cat-excluded { text-decoration: line-through; }
 
-/* Highlighter stroke over the client's own words */
-mark.ink {
-  color: inherit; cursor: pointer; padding: .02em .08em; border-radius: .18em .4em .2em .45em;
-  background: linear-gradient(var(--cat), var(--cat)) left center / 100% 82% no-repeat;
-  box-decoration-break: clone; -webkit-box-decoration-break: clone;
-  animation: sweep .65s cubic-bezier(.16,1,.3,1) both; animation-delay: var(--d, 0ms);
-  transition: box-shadow .2s;
-}
-mark.ink[data-on="true"] { box-shadow: 0 0 0 2px var(--ink); }
-@keyframes sweep { from { background-size: 0% 82%; } }
+/* The client's words */
+.said { color: var(--faint); }
+.phrase { background: transparent; color: var(--sumi); cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color .15s, color .15s, opacity .15s; }
+.phrase.cat-confirmed { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: .3em; }
+.phrase.cat-unclear { text-emphasis: filled dot; -webkit-text-emphasis: filled dot; text-emphasis-position: over right; }
+.phrase.cat-excluded { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--grey); }
+.phrase:hover, .phrase[data-on="true"] { background: var(--sumi); color: var(--washi); }
+.phrase[data-dim="true"] { opacity: .2; }
 
-.thread { fill: none; stroke: var(--confirmed); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; animation: draw .5s cubic-bezier(.16,1,.3,1) both; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* Ruled writing paper: the rules sit on the text's own line height */
+.ruled { line-height: 2.5rem; background-image: repeating-linear-gradient(transparent 0 calc(2.5rem - 1px), var(--rule) calc(2.5rem - 1px) 2.5rem); background-attachment: local; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.5rem; padding: .5rem 1rem; border-radius: 4px; font-weight: 650; cursor: pointer; transition: background-color .18s, color .18s, transform .18s; }
-.btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn-go { background: var(--confirmed); color: var(--ink); }
-.btn-go:hover:not(:disabled) { background: oklch(0.93 0.2 128); }
-.btn-ink { background: var(--ink); color: var(--paper); }
-.btn-ink:hover:not(:disabled) { background: var(--desk); }
-.btn-line { border: 1.5px solid currentColor; }
-.btn-line:hover:not(:disabled) { background: color-mix(in oklch, currentColor 12%, transparent); }
-.btn-small { min-height: 2rem; padding: .3rem .65rem; font-size: .85rem; }
+.paper { border-top: 1px solid var(--rule); }
 
-.tab { padding: .55rem .2rem; font-weight: 650; color: var(--on-desk-soft); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
-.tab[aria-selected="true"] { color: var(--on-desk); border-bottom-color: var(--confirmed); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.5rem; padding: 0 1rem; border: 1px solid transparent; border-radius: 4px; font-size: .9rem; font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+.btn:disabled { opacity: .35; cursor: not-allowed; }
+.btn-go, .btn-ink { background: var(--sumi); color: var(--washi); }
+.btn-go:hover:not(:disabled), .btn-ink:hover:not(:disabled) { background: #333; }
+.btn-line { border-color: var(--rule); }
+.btn-line:hover:not(:disabled) { border-color: var(--sumi); }
+.btn-small { min-height: 2rem; padding: 0 .75rem; font-size: .84rem; }
+.quiet { min-height: 2rem; color: var(--grey); font-size: .875rem; cursor: pointer; transition: color .15s; }
+.quiet:hover { color: var(--sumi); }
+.field { border: 1px solid var(--rule); border-radius: 4px; }
+.field:focus { border-color: var(--sumi); }
+::placeholder { color: var(--faint); }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; } }
+.tab { padding: .5rem 0; font-size: .9rem; color: var(--grey); white-space: nowrap; cursor: pointer; border-bottom: 1px solid transparent; transition: color .15s; }
+.tab:hover { color: var(--sumi); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"] { color: var(--sumi); border-bottom-color: var(--sumi); }
+
+/* Row actions appear on demand where there is a pointer */
+@media (hover: hover) and (min-width: 640px) { .actions { opacity: 0; } .row:hover .actions, .row:focus-within .actions { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }

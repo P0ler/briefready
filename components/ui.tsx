@@ -1,26 +1,20 @@
 'use client';
 import { useState } from 'react';
-import { Check, CircleHelp, CircleDashed, Ban, Lightbulb, Copy } from 'lucide-react';
 import type { Category } from '@/lib/schema';
 
-export const CATEGORIES: { id: Category; label: string; hint: string; icon: typeof Check }[] = [
-  { id: 'confirmed', label: 'Confirmed', hint: 'Said by the client, with proof', icon: Check },
-  { id: 'unclear', label: 'Unclear', hint: 'Mentioned, but vague or unsure', icon: CircleHelp },
-  { id: 'missing', label: 'Missing', hint: 'Not decided yet', icon: CircleDashed },
-  { id: 'excluded', label: 'Excluded', hint: 'Ruled out or put off', icon: Ban },
-  { id: 'suggested', label: 'Suggested', hint: 'Advice, not agreed', icon: Lightbulb },
+export const CATEGORIES: { id: Category; label: string }[] = [
+  { id: 'confirmed', label: 'Confirmed' },
+  { id: 'unclear', label: 'Unclear' },
+  { id: 'missing', label: 'Missing' },
+  { id: 'excluded', label: 'Excluded' },
+  { id: 'suggested', label: 'Suggested' },
 ];
 
 export function Tag({ category }: { category: Category }) {
-  const c = CATEGORIES.find((x) => x.id === category)!;
-  return (
-    <span className={`tag cat-${category}`}>
-      <c.icon size={13} strokeWidth={2.6} aria-hidden /> {c.label}
-    </span>
-  );
+  return <span className={`tag cat-${category}`}>{CATEGORIES.find((c) => c.id === category)!.label}</span>;
 }
 
-export function CopyButton({ text, label, className = 'btn btn-line btn-small' }: { text: string; label: string; className?: string }) {
+export function CopyButton({ text, label, className = 'quiet' }: { text: string; label: string; className?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
   return (
     <button
@@ -36,7 +30,6 @@ export function CopyButton({ text, label, className = 'btn btn-line btn-small' }
         setTimeout(() => setState('idle'), 1600);
       }}
     >
-      {state === 'done' ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
       <span aria-live="polite">{state === 'done' ? 'Copied' : state === 'failed' ? 'Select and copy by hand' : label}</span>
     </button>
   );

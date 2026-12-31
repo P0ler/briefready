@@ -1,24 +1,14 @@
 # Design
 
-## Look: proof desk
+## Look: sumi, nothing extra
 
-Chosen 31 December (the owner asked for it to be picked for them). The client's words sit on a paper sheet; BriefReady's reading sits on a deep cobalt desk. Tokens live in `app/globals.css`.
+The owner asked for Japanese and manga themed, minimal, monochrome, and rejected earlier attempts as generic. Tokens live in `app/globals.css`.
 
-| Role | Value |
-|---|---|
-| Desk | `oklch(0.33 0.17 268)` |
-| Paper | `oklch(0.985 0.004 250)` |
-| Ink | `oklch(0.21 0.05 268)` |
-| Confirmed, also the main action | `oklch(0.89 0.2 128)` |
-| Unclear | `oklch(0.87 0.16 82)` |
-| Missing | `oklch(0.76 0.16 28)` |
-| Excluded | `oklch(0.8 0.045 290)` |
-| Suggested | `oklch(0.85 0.1 225)` |
-
-- Type: Bricolage Grotesque for headings, Instrument Sans for the app's voice, Newsreader for the client's words. The client's words are the only serif.
-- Signature: highlighter strokes over the client's words, and a thread from the selected point to its proof.
-- Motion: the strokes sweep in one after another when a result appears. Nothing else animates on its own.
-- Corners are small (3 to 6px). Shadows are soft and offset. No gradients as decoration.
+- White, black ink `#141414`, two greys, one hairline. No other colour, no shadows, no ornament, no illustrations.
+- Type: Shippori Mincho for the headline and the client's words, Zen Kaku Gothic New elsewhere. Weights 400 and 500.
+- Japanese details that carry meaning only: emphasis dots for unclear words, corner brackets around quotes, ruled writing paper for typing.
+- Marks: confirmed underlined, unclear dotted above, excluded struck through, unproven grey.
+- One primary button per screen. Row actions appear on hover or focus.
 
 ## What the screen is for
 
@@ -37,11 +27,9 @@ One page with these states.
 - Say what is happening: reading, checking quotes. Allow cancel. Keep the pasted text visible.
 
 **3. Review** (the main screen)
-- Left: the client's message with quoted words highlighted.
-- Right: points grouped as Confirmed, Unclear, Missing, Excluded, Suggested, with a count each.
-- Selecting a point highlights its quote; selecting highlighted words selects the point.
-- Each point: accept, edit, reject.
-- Below or beside: questions to ask, blockers first, each with a copy button.
+- The client's message across the top, very large. Pointing at a phrase names the point it proves.
+- The spectrum bar with a count for each category.
+- Below: points as tiles, with accept, edit and remove. The dock switches to questions, brief and client reply.
 
 **4. Brief**
 - Brief, deliverables checklist, client questions, exclusions. Editable, with copy buttons.
@@ -52,7 +40,7 @@ One page with these states.
 - Each shows the old value, the new value and the quote, with approve and reject.
 - After approving, say which questions were switched on or off.
 
-On a phone, the message and the points stack, and tapping a point shows its quote.
+On a phone everything stacks, and tapping a phrase names its point.
 
 ## Components
 
@@ -77,7 +65,7 @@ Empty, loading, success, error, no quote found, nothing missing, not a project r
 ## Accessibility
 
 - Everything works with a keyboard, with visible focus.
-- Category is always written in words, never shown by colour alone.
+- Category is always written in words; there is no colour to rely on.
 - Text contrast at least 4.5:1; highlights stay readable.
 - Announce when analysis finishes or fails.
 - Respect reduced motion.

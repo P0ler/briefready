@@ -26,9 +26,9 @@ The submission asks for:
 
 ## Where things stand
 
-- App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live AI analysis is untested until a Gemini key is added. Not deployed or pushed yet.
+- App built and running locally: paste, quote check, review, brief, questions, client reply and question rules. The saved example works end to end; live AI analysis is untested until a Gemini key is added. Pushed to GitHub; not deployed yet.
 - Project documents written: PRODUCT, ARCHITECTURE, FLOW, DESIGN, PLAN, AGENTS.
-- Visual look chosen: "proof desk" (see DESIGN.md).
+- Visual look: "sumi ink" (see DESIGN.md).
 - Not yet set up: Gemini API key, Vercel project.
 
 ## Decisions

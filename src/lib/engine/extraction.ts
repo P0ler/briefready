@@ -21,21 +21,44 @@ import {
   unique,
 } from "./shared";
 
+function formatContextualWarning(
+  kind: string,
+  match: string,
+  label: string
+): string {
+  switch (kind) {
+    case "negation":
+      return `Negation wording ("${match}") detected near "${label}". Confirm whether this requirement is excluded.`;
+    case "uncertainty":
+      return `Uncertainty wording ("${match}") detected near "${label}". Confirm before treating as agreed scope.`;
+    case "conditional":
+      return `Conditional wording ("${match}") detected near "${label}". Clarify what triggers this requirement.`;
+    case "retraction":
+      return `Retraction wording ("${match}") detected near "${label}". Confirm whether this requirement was withdrawn.`;
+    default:
+      return `Wording ("${match}") detected near "${label}". Verify interpretation before treating as agreed scope.`;
+  }
+}
+
 function addContextualFlags(
   source: Source,
   itemId: string | null,
   label: string,
   spans: ReadonlyArray<{ start: number; end: number }>,
   pushFlag: (itemId: string | null, reason: string) => void,
-  warnings: string[]
+  warnings: string[],
+  options?: { isExcluded?: boolean }
 ): void {
   const seenKinds = new Set<string>();
   for (const span of spans) {
     const context = sentenceContextAround(source.text, span.start, span.end);
     for (const signal of detectContextualSignals(context)) {
+      // Expected negation on an explicitly excluded item is noisy; still preserve
+      // uncertainty, conditional, and retraction signals even on exclusions.
+      if (options?.isExcluded && signal.kind === "negation") continue;
       if (seenKinds.has(signal.kind)) continue;
       seenKinds.add(signal.kind);
-      const message = `Contextual signal (${signal.kind}: "${signal.match}") detected near "${label}". Verify interpretation before treating as agreed scope.`;
+      const message = formatContextualWarning(signal.kind, signal.match, label);
       pushFlag(itemId, message);
       warnings.push(message);
     }
@@ -138,7 +161,8 @@ export function validateExtraction(
       item.title,
       evResult.value.verified,
       pushFlag,
-      warnings
+      warnings,
+      { isExcluded: item.commitment === "excluded" }
     );
 
     validItems.push({

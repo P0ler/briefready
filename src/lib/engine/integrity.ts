@@ -5,7 +5,13 @@ import {
   type ProjectState,
   type Source,
 } from "@/lib/contracts";
-import { canBeClientConfirmed, fail, hasExactEvidenceSpan, ok } from "./shared";
+import {
+  canBeClientConfirmed,
+  fail,
+  hasExactEvidenceSpan,
+  ok,
+  unique,
+} from "./shared";
 
 function findDuplicateId(records: ReadonlyArray<{ id: string }>): string | null {
   const seen = new Set<string>();
@@ -134,9 +140,9 @@ export function validateProjectState(
             : `Client-quoted confirmed item "${item.id}" has no supporting evidence.`
         );
       }
-      if (item.provenance === "builder-edited") {
+      if (item.provenance === "builder-edited" && item.lifecycle === "active") {
         warnings.push(
-          `Confirmed item "${item.id}" contains builder-edited wording; distinguish it from verbatim client text.`
+          `Builder-edited requirement "${item.title}" differs from verbatim client quotes. Verify client agreement before confirming.`
         );
       }
     }
@@ -283,5 +289,5 @@ export function validateProjectState(
     }
   }
 
-  return ok(state, warnings);
+  return ok(state, unique(warnings));
 }

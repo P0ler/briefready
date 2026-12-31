@@ -1123,6 +1123,32 @@ export function validateProposal({
   return ok(prop, prospectiveCheck.warnings);
 }
 
+function summarizeProposalChanges(prop: ChangeProposal): string {
+  if (prop.changes.length === 0) {
+    return "Reviewed client reply with no scope changes applied.";
+  }
+  const counts = new Map<string, number>();
+  for (const c of prop.changes) {
+    counts.set(c.type, (counts.get(c.type) ?? 0) + 1);
+  }
+  const parts: string[] = [];
+  const label = (key: string, singular: string, plural: string) => {
+    const n = counts.get(key) ?? 0;
+    if (n > 0) parts.push(`${n} ${n === 1 ? singular : plural}`);
+  };
+  label("add_item", "item added", "items added");
+  label("update_item", "item updated", "items updated");
+  label("supersede_item", "item removed", "items removed");
+  label("resolve_decision", "decision resolved", "decisions resolved");
+  label("reopen_decision", "decision reopened", "decisions reopened");
+  label("add_decision", "question added", "questions added");
+  label("update_decision", "question updated", "questions updated");
+  label("add_recommendation", "suggestion added", "suggestions added");
+  const total = prop.changes.length;
+  const detail = parts.length > 0 ? ` (${parts.join(", ")})` : "";
+  return `Applied ${total} ${total === 1 ? "change" : "changes"} from client reply${detail}.`;
+}
+
 /**
  * Atomically applies a validated ChangeProposal to produce a new ProjectState.
  * Never mutates the original project.
@@ -1142,7 +1168,7 @@ export function applyProposal({
     applyProposalChanges(project, prop),
     {
       changes: prop.changes,
-      summary: `Applied proposal ${prop.id} from source ${prop.source.id}.`,
+      summary: summarizeProposalChanges(prop),
       sourceId: prop.source.id,
       now,
       revisionId,

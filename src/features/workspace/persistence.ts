@@ -64,10 +64,19 @@ export function save(project: ProjectState): boolean {
   return saveProject(project, { allowOverwrite: true }).ok;
 }
 
-/** For a file or the example, which may be older than the saved copy of the same project. */
+/** The saved copy, without making it the open project. */
+export function peek(id: string): ProjectState | null {
+  const found = loadProject(id);
+  return found.ok ? found.value : null;
+}
+
+/** For a file, which may be older than the saved copy. The old copy goes back if the new one can't be saved. */
 export function replace(project: ProjectState): boolean {
+  const old = peek(project.id);
   deleteProject(project.id);
-  return save(project);
+  const saved = save(project);
+  if (!saved && old) save(old);
+  return saved;
 }
 
 export function startNew(): void {

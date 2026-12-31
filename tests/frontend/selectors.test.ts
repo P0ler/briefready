@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryOf } from '@/features/workspace/selectors';
+import { categoryOf, tidyBrief } from '@/features/workspace/selectors';
 import { exampleState } from '@/features/workspace/example';
 
 describe('categoryOf', () => {
@@ -12,5 +12,12 @@ describe('categoryOf', () => {
   });
   it('keeps a reviewed point confirmed while a change to it waits', () => {
     expect(categoryOf(flagged, { ...item, reviewStatus: 'reviewed' })).toBe('confirmed');
+  });
+});
+
+describe('copied brief', () => {
+  it('has no internal labels or empty heading', () => {
+    const brief = tidyBrief('Agreed\n- A website [builder-edited]\n- Booking [pending review]\n\nRecommendations (separate from client scope)\n- Photos (dismissed)');
+    expect(brief).toBe('Agreed\n- A website\n- Booking');
   });
 });

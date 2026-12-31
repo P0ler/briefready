@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { AnalyseResponseSchema, ReplyResponseSchema, type ApiErrorResponse, type ChangeProposal, type EngineResult, type ProjectState } from '@/lib/contracts';
 import { applyProposal, buildProposalFromReply } from '@/lib/engine';
-import { clients as savedClients, download, list, load, open as openSaved, parseProject, remove, replace, save, setClient, startNew } from './persistence';
+import { clients as savedClients, download, list, load, open as openSaved, parseProject, peek, remove, replace, save, setClient, startNew } from './persistence';
 import { EXAMPLE_ID, exampleReplyDraft, exampleReplySource, exampleState } from './example';
 
 export type View = 'home' | 'projects' | 'paste' | 'brief' | 'ask';
@@ -81,7 +81,13 @@ export function useWorkspace(ready: boolean) {
     nameClient(id: string, name: string) {
       setClient(id, name); setClients(savedClients());
     },
-    openExample: () => { leave(); const next = exampleState(); open(next, replace(next)); },
+    openExample() {
+      leave();
+      const fresh = exampleState();
+      // work already done on the example is kept; deleting it under Projects starts it again
+      const mine = openSaved(fresh.id);
+      if (mine) open(mine, true); else open(fresh, save(fresh));
+    },
     openProject(id: string) {
       leave();
       const next = openSaved(id);
@@ -130,8 +136,10 @@ export function useWorkspace(ready: boolean) {
     },
     async importFile(file: File) {
       const next = parseProject(await file.text().catch(() => ''));
-      if (next) { leave(); open(next, replace(next)); }
-      else setError("That file isn't a readable BriefReady project. Your current project is unchanged.");
+      if (!next) return setError("That file isn't a readable BriefReady project. Your current project is unchanged.");
+      const mine = peek(next.id);
+      if (mine && JSON.stringify(mine) !== JSON.stringify(next) && !window.confirm('This project is already saved here and differs from the file. Replace the saved copy with the file? Changes made since the file was saved will be lost.')) return;
+      leave(); open(next, replace(next));
     },
     save: () => { if (project) download(project); },
   };

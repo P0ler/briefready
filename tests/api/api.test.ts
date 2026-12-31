@@ -9,7 +9,7 @@ import { RESTAURANT_EXTRACTION_DRAFT as draft, RESTAURANT_INITIAL_TEXT as text }
 const KEY = 'fake-test-key';
 const model = (output: unknown) => Response.json({ choices: [{ message: { content: typeof output === 'string' ? output : JSON.stringify(output) } }] });
 const post = (body: unknown, ip = '1.1.1.1') =>
-  new Request('http://localhost/api', { method: 'POST', headers: { 'x-real-ip': ip }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  new Request('http://localhost/api', { method: 'POST', headers: { 'x-real-ip': ip, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const fakeFetch = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -81,6 +81,12 @@ describe('POST /api/analyse', () => {
     expect([error.code, error.retryable]).toEqual([code, retryable]);
     expect(fakeFetch).toHaveBeenCalledTimes(1);
   });
+  it('refuses a body another website could send without asking', async () => {
+    const response = await analyse(new Request('http://localhost/api', { method: 'POST', body: JSON.stringify({ text: 'Need a site' }) }));
+    expect(response.status).toBe(400);
+    expect(fakeFetch).not.toHaveBeenCalled();
+  });
+
   it('limits requests per IP', async () => {
     for (let i = 0; i < 10; i++) await analyse(post({}, '2.2.2.2'));
     await expectError(await analyse(post({}, '2.2.2.2')), 429, 'RATE_LIMITED');

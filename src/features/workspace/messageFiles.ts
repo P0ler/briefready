@@ -3,7 +3,9 @@
 export type ChatMessage = { sender: string; text: string };
 
 // "31/12/2026, 14:05 - Name: hi" (Android) and "[31/12/26, 2:05:11 PM] Name: hi" (iPhone)
-const LINE = /^\u200e?\[?\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s?[ap]\.?\s?m\.?)?\]?\s*(?:[-–]\s)?(.*)$/i;
+// The brackets or the dash are required, so a date typed inside a message is not read as a new one.
+const STAMP = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s?[ap]\.?\s?m\.?)?`;
+const LINE = new RegExp(String.raw`^\u200e?(?:\[${STAMP}\]|${STAMP}\s*[-–]\s)\s*(.*)$`, 'i');
 const SKIPPED = /^\u200e?(?:<media omitted>|(?:image|video|audio|sticker|gif|document) omitted|this message was deleted|you deleted this message)\.?$/i;
 
 export function parseWhatsApp(raw: string): ChatMessage[] {

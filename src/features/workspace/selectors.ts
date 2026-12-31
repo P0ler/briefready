@@ -25,3 +25,16 @@ export function highlightsFor(state: ProjectState, source: Source): Highlight[] 
       .map((e) => ({ key: item.id, start: e.start, end: e.end, category: categoryOf(state, item), label: item.title })),
   );
 }
+
+/** The copied brief goes to people, so dismissed ideas and the app's own labels are taken out. */
+export function tidyBrief(brief: string): string {
+  return brief
+    .split('\n')
+    .filter((line) => !line.endsWith('(dismissed)'))
+    .join('\n')
+    .replace(/^- \[(?:quote-blocking|effort-shaping|detail)\] /gm, '- ')
+    .replace(/ \((?:pending|accepted)\)$/gm, '')
+    .replace(/ \[(?:pending review|builder-edited)\]$/gm, '')
+    // a heading with everything under it removed
+    .replace(/\n*Recommendations \(separate from client scope\):?\s*$/, '');
+}

@@ -43,6 +43,8 @@ export async function readJson(request: Request, maxBytes: number): Promise<{ da
   const tooLarge = () => ({ response: fail('INPUT_TOO_LONG', 'This is too large to send.') });
   const unreadable = () => ({ response: fail('INVALID_INPUT', 'The request could not be read.') });
   if (Number(request.headers.get('content-length')) > maxBytes) return tooLarge();
+  // A browser can't send this type to another site without asking first, so other sites can't spend the AI quota.
+  if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) return unreadable();
   if (!request.body) return unreadable();
   try {
     const decoder = new TextDecoder();

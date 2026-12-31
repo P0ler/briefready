@@ -16,6 +16,10 @@ describe('WhatsApp export', () => {
     expect(senders(messages)).toEqual([{ name: 'Ravi', count: 2 }, { name: 'Me', count: 1 }]);
     expect(textFrom(messages, 'Ravi', 5000)).toEqual({ text: 'I need a website\nfor my cafe\nBudget is 20k', left: 0 });
   });
+  it('does not cut a message at a line that starts with a date', () => {
+    const messages = parseWhatsApp('31/12/2026, 14:05 - Riya: Schedule\n12/01/2027 10:00 launch event\nBudget is 20k');
+    expect(textFrom(messages, 'Riya', 5000).text).toBe('Schedule\n12/01/2027 10:00 launch event\nBudget is 20k');
+  });
   it('keeps the newest messages when they do not all fit', () => {
     expect(textFrom(parseWhatsApp(chat), 'Ravi', 20)).toEqual({ text: 'Budget is 20k', left: 1 });
   });

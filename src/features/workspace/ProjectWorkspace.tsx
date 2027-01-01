@@ -4,6 +4,7 @@ import { ArrowLeftIcon, DownloadIcon, HomeIcon } from './icons';
 import { ClientQuestionsSection } from './ClientQuestionsSection';
 import { DeliverablesChecklistSection } from './DeliverablesChecklistSection';
 import { EditableBriefSection } from './EditableBriefSection';
+import { LiquidGlassNav } from './LiquidGlassNav';
 import {
   ReadinessSection,
   RequirementHistorySection,
@@ -119,32 +120,17 @@ export function ProjectWorkspace() {
           </div>
         </div>
 
-        {/* Section Tabs */}
-        <nav
-          aria-label="Project workspace sections"
-          className="mx-auto flex max-w-[86rem] gap-1 overflow-x-auto border-t border-[#ECE9E0] px-6 py-2"
-        >
-          {WORKSPACE_TABS.map((tab) => {
-            const disabled = tab.requiresProject && !activeProject;
-            const active = section === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                disabled={disabled}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setSection(tab.id)}
-                className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  active
-                    ? 'bg-[#D8E2FE] text-[#002555]'
-                    : 'text-[#43474F] hover:bg-[#F7F5F0] hover:text-[#1A1B1F]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Gooey Liquid Glass Workspace Navigation */}
+        <LiquidGlassNav
+          items={WORKSPACE_TABS.map((tab) => ({
+            id: tab.id,
+            label: tab.label,
+            disabled: tab.requiresProject && !activeProject,
+          }))}
+          activeId={section}
+          onSelect={setSection}
+          ariaLabel="Project workspace sections"
+        />
       </header>
 
       {/* Non-blocking Warnings & Storage Notice */}

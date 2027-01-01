@@ -183,7 +183,7 @@ export function DashboardView() {
         {/* Left Sidebar — Clients */}
         <aside
           aria-label="Clients"
-          className="br-dash-sidebar flex flex-col overflow-hidden border-b md:border-b-0 md:border-r"
+          className="br-dash-sidebar flex flex-col border-b md:border-b-0 md:border-r"
         >
           <div className="p-5 pb-4">
             <p className="text-[13px] font-semibold text-[#1A1B1F]">
@@ -218,6 +218,7 @@ export function DashboardView() {
                       data-selected={isSelected}
                       onClick={() => selectClient(client.id)}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           selectClient(client.id);
@@ -362,6 +363,7 @@ export function DashboardView() {
                         tabIndex={0}
                         onClick={() => openProject(folder.id)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             openProject(folder.id);

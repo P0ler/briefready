@@ -2,7 +2,7 @@
 
 import { ImportMessage } from './ImportMessage';
 import { MAX_INPUT } from '@/lib/limits';
-import { AlertTriangleIcon, ArrowUpRightIcon } from './icons';
+import { AlertTriangleIcon, ArrowUpRightIcon, FlaskIcon } from './icons';
 import { briefSampleText } from './example';
 import { useWorkspaceContext } from './WorkspaceContext';
 
@@ -34,11 +34,23 @@ export function RequestInputSection() {
         {activeMeta.isSample && (
           <div
             role="status"
-            className="mt-4 rounded-xl border border-[#D4D5CF] bg-[#E2ECE0]/70 px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
+            className="mt-4 flex items-start gap-3.5 rounded-xl bg-[#E4F3FA] px-4 py-3.5 sm:items-center"
           >
-            Sample project — displaying local synthetic data (no live AI call
-            was used). Edit the request and click Analyse request to run live
-            analysis.
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#BCE6FA] text-[#1A1B1F]"
+              aria-hidden="true"
+            >
+              <FlaskIcon size={17} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[14.5px] font-semibold leading-snug text-[#1A1B1F]">
+                Try it yourself
+              </p>
+              <p className="mt-0.5 text-[13.5px] leading-relaxed text-[#43474F]">
+                You&apos;re exploring a sample project. Edit the request and
+                select Analyse request to run a live AI analysis.
+              </p>
+            </div>
           </div>
         )}
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { classifyReviewFlagKind } from '@/lib/engine';
+import { classifyReviewFlagKind, getOpenQuoteBlockers } from '@/lib/engine';
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
@@ -27,8 +27,9 @@ export function ReadinessSection() {
   if (!activeProject) return null;
 
   const readiness = computeReadiness(activeProject);
-  const blockers = activeProject.decisions.filter(
-    (d) => d.status === 'open' && d.impact === 'quote-blocking'
+  const blockers = getOpenQuoteBlockers(
+    activeProject.decisions,
+    activeProject.items
   );
   const persistentGates = persistentReviewGates(activeProject);
   const advisoryFlags = advisoryReviewFlags(activeProject);

@@ -16,3 +16,6 @@ body:has(.lp) { background: #f0f0ee; }
 
 /* the landing page keeps one family; the tool behind it has its own */
 body:has(.lp) { --font-body: var(--font-lp); --font-head: var(--font-lp); --font-num: var(--font-lp); }
+
+/* the system scrollbar cut a white strip down the coloured sections; wheel, keys and touch still scroll */
+html:has(.lp) { scrollbar-width: none; }

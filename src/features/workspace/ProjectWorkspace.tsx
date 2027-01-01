@@ -8,6 +8,7 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   HomeIcon,
+  MoreHorizontalIcon,
   RotateCcwIcon,
   XIcon,
 } from './icons';
@@ -17,7 +18,7 @@ import { EditableBriefSection } from './EditableBriefSection';
 import { NavGeometricStrip } from './GeometricArt';
 import { LiquidGlassNav } from './LiquidGlassNav';
 import { downloadProjectJson, formatProjectJson } from './persistence';
-import { CopyActionButton } from './primitives';
+import { CopyActionButton, DropdownMenu, MenuItem } from './primitives';
 import {
   ReadinessSection,
   RequirementHistorySection,
@@ -216,10 +217,63 @@ export function ProjectWorkspace() {
 
   return (
     <div className="br-fade-in flex min-h-dvh flex-col bg-[#F0F0EE] text-[#1A1B1F]">
-      {/* Sticky Workspace Header (Sage top band + Neutral nav band with geometric artwork) */}
-      <header className="sticky top-0 z-30">
+      {/* Workspace Header: 56px non-sticky single row on phones (<768px) with only tabs pinned; full sticky header on >=768px */}
+      <header className="contents md:sticky md:top-0 md:z-30 md:block">
         <div className="br-workspace-header">
-          <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          {/* Compact 56px single-row phone header (<768px) */}
+          <div className="flex h-14 items-center gap-2 px-3 md:hidden">
+            <button
+              type="button"
+              aria-label="Back to Client Workspace"
+              onClick={() => setScreen('dashboard')}
+              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/80 text-[#1A1B1F] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1B1F]"
+            >
+              <ArrowLeftIcon size={17} />
+            </button>
+
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#FA8F65]"
+                aria-hidden="true"
+              />
+              <span className="truncate text-[15px] font-bold text-[#1A1B1F]">
+                {activeMeta.name}
+              </span>
+            </div>
+
+            <DropdownMenu
+              label="Project menu"
+              trigger={<MoreHorizontalIcon size={18} />}
+            >
+              {(close) => (
+                <>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      setScreen('landing');
+                    }}
+                  >
+                    <HomeIcon size={14} />
+                    Home
+                  </MenuItem>
+                  {activeProject && (
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        exportActiveProject();
+                      }}
+                    >
+                      <DownloadIcon size={14} />
+                      Export backup
+                    </MenuItem>
+                  )}
+                </>
+              )}
+            </DropdownMenu>
+          </div>
+
+          {/* Full desktop/tablet header (>=768px) */}
+          <div className="mx-auto hidden max-w-[86rem] flex-wrap items-center justify-between gap-3 px-6 py-3 md:flex">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -285,8 +339,8 @@ export function ProjectWorkspace() {
         </div>
 
         {/* Extended Full-Width Liquid Glass Navigation Plate + Integrated Geometric Artwork */}
-        <div className="br-nav-row">
-          <div className="mx-auto max-w-[86rem] px-4 py-2 sm:px-6">
+        <div className="br-nav-row sticky top-0 z-30 md:static">
+          <div className="mx-auto max-w-[86rem] px-3 py-1.5 md:px-6 md:py-2">
             <div className="br-nav-plate">
               <LiquidGlassNav
                 embedded

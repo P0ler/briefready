@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { StorageAdapter } from '@/lib/storage';
 import {
+  applyAuthorizedBatch,
   applyProposal,
+  authorizeProposalPendingChanges,
+  buildBuilderAuthorizationBinding,
   buildProposalFromReply,
+  clearConditionalScope,
+  compileArtifacts,
   createProjectState,
   removeItem,
   reopenDecision,
   resolveDecision,
+  updateItemManually,
 } from '@/lib/engine';
 import {
   briefSampleReplyDraft,
@@ -22,13 +28,16 @@ import {
   saveProjectState,
 } from '@/features/workspace/persistence';
 import {
+  advisoryReviewFlags,
   buildChecklistCopyText,
   buildFilteredProposal,
   buildHighlightSegments,
   buildStructuredBrief,
   classifyRequirementType,
   computeReadiness,
+  conditionalScopeItemIds,
   confirmedItems,
+  describePendingOperation,
   explainAmbiguity,
   formatStateChangeLabel,
   groupProposalChanges,
@@ -38,6 +47,7 @@ import {
   itemColumnKind,
   missingDecisions,
   orderedChecklistRows,
+  persistentReviewGates,
   resolveDecisionPriority,
   resolvedSpecifications,
   suggestionGuidanceForMissing,
@@ -777,5 +787,480 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
     expect(genericSummary!.subtext).not.toMatch(/price|quot/i);
     expect(genericSummary!.linkToQuestions).toBe(false);
     expect(genericSummary!.details).toHaveLength(1);
+  });
+});
+
+describe('BriefReady E12.1 explicit authorization & governed scope reconciliation', () => {
+  const T1 = '2027-01-01T10:00:00.000Z';
+  const T2 = '2027-01-01T11:00:00.000Z';
+  const T3 = '2027-01-01T12:00:00.000Z';
+
+  function makeBudgetPendingProject() {
+    const init = createProjectState({
+      projectId: 'proj_e12_budget',
+      now: T1,
+      source: {
+        id: 'src_1',
+        kind: 'initial',
+        text: 'Build a restaurant website. Budget is INR 20,000.',
+        createdAt: T1,
+      },
+      draft: {
+        projectTitle: 'Restaurant Site',
+        items: [
+          {
+            tempId: 'i1',
+            title: 'Budget is INR 20,000',
+            description: '',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['Budget is INR 20,000'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [],
+        dependencies: [],
+        recommendations: [],
+      },
+    });
+    if (!init.ok) throw new Error(init.error.message);
+    const reviewed = updateItemManually({
+      project: init.value,
+      itemId: init.value.items[0]!.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_review',
+    });
+    if (!reviewed.ok) throw new Error(reviewed.error.message);
+
+    // Tentative budget revision -> held as pendingChange while INR 20,000 stays agreed
+    const tentProp = buildProposalFromReply({
+      project: reviewed.value,
+      source: {
+        id: 'src_2',
+        kind: 'reply',
+        text: 'Maybe increase the budget to INR 25,000, not sure yet.',
+        createdAt: T2,
+      },
+      proposalId: 'prop_tent',
+      replyDraft: {
+        summary: 'Tentative budget increase',
+        newItems: [],
+        itemUpdates: [
+          {
+            targetItemId: reviewed.value.items[0]!.id,
+            title: 'Budget is INR 25,000',
+            evidenceQuotes: ['Maybe increase the budget to INR 25,000'],
+          },
+        ],
+        decisionResolutions: [],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+    });
+    if (!tentProp.ok) throw new Error(tentProp.error.message);
+    const withPending = applyProposal({
+      project: reviewed.value,
+      proposal: tentProp.value,
+      now: T2,
+      revisionId: 'rev_pending',
+    });
+    if (!withPending.ok) throw new Error(withPending.error.message);
+    return withPending.value;
+  }
+
+  it('requires explicit builder verification for pending revisions while preserving agreed scope and blocking unrelated replies', () => {
+    const project = makeBudgetPendingProject();
+    const pendingDec = project.decisions.find((d) => d.pendingChange?.status === 'pending')!;
+    const pc = pendingDec.pendingChange!;
+
+    // Before approval: INR 20,000 stays in agreed checklist
+    const preCompiled = compileArtifacts(project);
+    expect(preCompiled.ok).toBe(true);
+    if (preCompiled.ok) {
+      expect(preCompiled.value.checklist.map((c) => c.text)).toContain('Budget is INR 20,000');
+    }
+
+    const diff = describePendingOperation(project, pc);
+    expect(diff.before).toBe('Budget is INR 20,000');
+    expect(diff.after).toBe('Budget is INR 25,000');
+
+    // Unrelated affirmative reply ("Yes, the logo looks great.") must NEVER auto-apply
+    const unrelatedProp = buildProposalFromReply({
+      project,
+      source: {
+        id: 'src_unrelated',
+        kind: 'reply',
+        text: 'Yes, the logo looks great.',
+        createdAt: T3,
+      },
+      proposalId: 'prop_unrelated',
+      replyDraft: {
+        summary: 'Unrelated yes',
+        newItems: [],
+        itemUpdates: [],
+        decisionResolutions: [
+          {
+            targetDecisionId: pendingDec.id,
+            selectedOptionId: pc.acceptOptionId,
+            customAnswerText: null,
+            evidenceQuotes: ['Yes, the logo looks great.'],
+          },
+        ],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+    });
+    expect(unrelatedProp.ok).toBe(true);
+    if (unrelatedProp.ok) {
+      const unauthApply = applyProposal({
+        project,
+        proposal: unrelatedProp.value,
+        now: T3,
+        revisionId: 'rev_unauth',
+      });
+      if (unrelatedProp.value.changes.some((c) => c.type === 'resolve_decision')) {
+        expect(unauthApply.ok).toBe(false);
+      }
+      // Existing agreed scope remains INR 20,000
+      const stillCompiled = compileArtifacts(project);
+      if (stillCompiled.ok) {
+        expect(stillCompiled.value.checklist.map((c) => c.text)).toContain('Budget is INR 20,000');
+      }
+    }
+
+    // Explicit confirmation: "Yes, make it INR 25,000."
+    const confirmProp = buildProposalFromReply({
+      project,
+      source: {
+        id: 'src_confirm',
+        kind: 'reply',
+        text: 'Yes, make it INR 25,000.',
+        createdAt: T3,
+      },
+      proposalId: 'prop_confirm',
+      replyDraft: {
+        summary: 'Confirmed INR 25,000',
+        newItems: [],
+        itemUpdates: [],
+        decisionResolutions: [
+          {
+            targetDecisionId: pendingDec.id,
+            selectedOptionId: pc.acceptOptionId,
+            customAnswerText: null,
+            evidenceQuotes: ['Yes, make it INR 25,000.'],
+          },
+        ],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+    });
+    expect(confirmProp.ok).toBe(true);
+    if (!confirmProp.ok) return;
+
+    // UI rows flag explicit builder verification requirement with before -> after diff
+    const rows = groupProposalChanges(project, confirmProp.value);
+    const verifyRow = rows.find((r) => r.decisionId === pendingDec.id);
+    expect(verifyRow?.requiresBuilderVerification).toBe(true);
+    expect(verifyRow?.before).toBe('Budget is INR 20,000');
+
+    // Unverified applyProposal fails closed
+    expect(
+      applyProposal({
+        project,
+        proposal: confirmProp.value,
+        now: T3,
+        revisionId: 'rev_fail_unverified',
+      }).ok
+    ).toBe(false);
+
+    // Explicit builder authorization upgrades binding -> applies cleanly with both quotes preserved
+    const authRes = authorizeProposalPendingChanges({
+      project,
+      proposal: confirmProp.value,
+      decisionIds: [pendingDec.id],
+      verifiedAt: T3,
+    });
+    expect(authRes.ok).toBe(true);
+    if (!authRes.ok) return;
+
+    const applied = applyProposal({
+      project,
+      proposal: authRes.value,
+      now: T3,
+      revisionId: 'rev_ok',
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    expect(applied.value.version).toBe(project.version + 1);
+    const revisedItem = applied.value.items.find((i) => i.id === pc.targetItemId)!;
+    expect(revisedItem.title).toBe('Budget is INR 25,000');
+    const quotes = revisedItem.evidence.map((e) => e.quote);
+    expect(quotes).toEqual(
+      expect.arrayContaining(['Budget is INR 20,000', 'Yes, make it INR 25,000.'])
+    );
+  });
+
+  it('commits shared-quote multi-decision batch approvals in one atomic version increment', () => {
+    const base = makeBudgetPendingProject();
+    // Add a second active item + second pendingChange + shared reply source
+    const secondItem = {
+      id: 'item_gallery',
+      title: 'Basic photo gallery',
+      description: '',
+      provenance: 'client-quoted' as const,
+      commitment: 'confirmed' as const,
+      specStatus: 'actionable' as const,
+      lifecycle: 'active' as const,
+      reviewStatus: 'reviewed' as const,
+      evidence: base.items[0]!.evidence,
+      linkedDecisionIds: [],
+    };
+    const sharedText = 'Yes, approve both changes.';
+    const sharedSource = {
+      id: 'src_shared_batch',
+      kind: 'reply' as const,
+      text: sharedText,
+      createdAt: T3,
+      sequence: 3,
+    };
+    const d1 = base.decisions.find((d) => d.pendingChange?.status === 'pending')!;
+    const d2 = {
+      ...d1,
+      id: 'dec_gallery_pending',
+      title: 'Confirm removal of photo gallery',
+      question: 'Confirm removing basic photo gallery?',
+      linkedItemIds: [secondItem.id],
+      pendingChange: {
+        id: 'pc_gallery_rm',
+        targetItemId: secondItem.id,
+        acceptOptionId: d1.pendingChange!.acceptOptionId,
+        operation: { kind: 'supersede' as const, previousLifecycle: 'active' as const },
+        proposalEvidence: d1.pendingChange!.proposalEvidence,
+        status: 'pending' as const,
+      },
+    };
+    const project = {
+      ...base,
+      sources: [...base.sources, sharedSource],
+      items: [...base.items, secondItem],
+      decisions: [...base.decisions, d2],
+    };
+
+    const sharedEv = [
+      {
+        sourceId: sharedSource.id,
+        quote: sharedText,
+        start: 0,
+        end: sharedText.length,
+      },
+    ];
+    const b1 = buildBuilderAuthorizationBinding({
+      project,
+      decisionId: d1.id,
+      evidence: sharedEv,
+      verifiedAt: T3,
+    });
+    const b2 = buildBuilderAuthorizationBinding({
+      project,
+      decisionId: d2.id,
+      evidence: sharedEv,
+      verifiedAt: T3,
+    });
+    expect(b1.ok && b2.ok).toBe(true);
+    if (!b1.ok || !b2.ok) return;
+
+    const batch = applyAuthorizedBatch({
+      project,
+      approvals: [
+        {
+          decisionId: d1.id,
+          optionId: d1.pendingChange!.acceptOptionId,
+          text: sharedText,
+          evidence: sharedEv,
+          authorizationBinding: b1.value,
+        },
+        {
+          decisionId: d2.id,
+          optionId: d2.pendingChange.acceptOptionId,
+          text: sharedText,
+          evidence: sharedEv,
+          authorizationBinding: b2.value,
+        },
+      ],
+      now: T3,
+      revisionId: 'rev_batch_atomic',
+    });
+
+    expect(batch.ok).toBe(true);
+    if (!batch.ok) return;
+    // Version increments strictly once for both approved changes atomically
+    expect(batch.value.version).toBe(project.version + 1);
+    expect(batch.value.decisions.find((d) => d.id === d1.id)?.pendingChange?.status).toBe('applied');
+    expect(batch.value.decisions.find((d) => d.id === d2.id)?.pendingChange?.status).toBe('applied');
+    expect(batch.value.items.find((i) => i.id === secondItem.id)?.lifecycle).toBe('superseded');
+  });
+
+  it('tracks conditional scope, clears it via clearConditionalScope, invalidates on edit, and preserves persistent gates across review', () => {
+    const condText = 'Build a website. Include online ordering if sales cross 2L.';
+    const created = createProjectState({
+      projectId: 'proj_e12_cond',
+      now: T1,
+      source: { id: 's1', kind: 'initial', text: condText, createdAt: T1 },
+      draft: {
+        projectTitle: 'Storefront',
+        items: [
+          {
+            tempId: 'i_order',
+            title: 'Online ordering',
+            description: 'Storefront ordering flow',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['online ordering'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [],
+        dependencies: [],
+        recommendations: [],
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Review item + attach both a persistent conditional-scope gate and an advisory flag
+    const reviewed = updateItemManually({
+      project: created.value,
+      itemId: created.value.items[0]!.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_r1',
+    });
+    expect(reviewed.ok).toBe(true);
+    if (!reviewed.ok) return;
+
+    const itemId = reviewed.value.items[0]!.id;
+    const confirmReplyText = 'Sales crossed 2L — definitely include online ordering.';
+    const withGates = {
+      ...reviewed.value,
+      sources: [
+        ...reviewed.value.sources,
+        {
+          id: 's2_prose',
+          kind: 'reply' as const,
+          text: 'Online ordering is popular with our competitors.',
+          createdAt: T2,
+          sequence: 2,
+        },
+        {
+          id: 's3_confirm',
+          kind: 'reply' as const,
+          text: confirmReplyText,
+          createdAt: T3,
+          sequence: 3,
+        },
+      ],
+      reviewFlags: [
+        {
+          id: 'flag_cond_gate',
+          itemId,
+          reason: 'Conditional scope requires explicit client confirmation.',
+          status: 'open' as const,
+          kind: 'conditional-scope' as const,
+        },
+        {
+          id: 'flag_auth_gate',
+          itemId,
+          reason: 'Authorization hold awaiting verification.',
+          status: 'open' as const,
+          kind: 'authorization-hold' as const,
+        },
+        {
+          id: 'flag_adv',
+          itemId,
+          reason: 'Minor advisory note.',
+          status: 'open' as const,
+          kind: 'advisory' as const,
+        },
+      ],
+    };
+
+    // Unlinked prose does NOT clear conditional scope; selectors separate persistent gates from advisories
+    expect(conditionalScopeItemIds(withGates).has(itemId)).toBe(true);
+    expect(persistentReviewGates(withGates).map((f) => f.id).sort()).toEqual([
+      'flag_auth_gate',
+      'flag_cond_gate',
+    ]);
+    expect(advisoryReviewFlags(withGates).map((f) => f.id)).toEqual(['flag_adv']);
+
+    // Marking item reviewed clears advisory flag only — persistent gates remain open!
+    const afterReview = updateItemManually({
+      project: {
+        ...withGates,
+        items: withGates.items.map((i) => ({ ...i, reviewStatus: 'pending' as const })),
+      },
+      itemId,
+      patch: { reviewStatus: 'reviewed' },
+      now: T2,
+      revisionId: 'rev_r2',
+    });
+    expect(afterReview.ok).toBe(true);
+    if (!afterReview.ok) return;
+    expect(advisoryReviewFlags(afterReview.value)).toHaveLength(0);
+    expect(persistentReviewGates(afterReview.value).map((f) => f.id).sort()).toEqual([
+      'flag_auth_gate',
+      'flag_cond_gate',
+    ]);
+
+    // Remove the synthetic auth-hold for clearance checklist verification
+    const readyForClear = {
+      ...afterReview.value,
+      reviewFlags: afterReview.value.reviewFlags.filter((f) => f.id !== 'flag_auth_gate'),
+    };
+    const cleared = clearConditionalScope({
+      project: readyForClear,
+      itemId,
+      evidence: [
+        {
+          sourceId: 's3_confirm',
+          quote: confirmReplyText,
+          start: 0,
+          end: confirmReplyText.length,
+        },
+      ],
+      now: T3,
+      revisionId: 'rev_clear_cond',
+    });
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+
+    // Conditional scope unlocked into agreed checklist & revision label is accurate
+    expect(conditionalScopeItemIds(cleared.value).has(itemId)).toBe(false);
+    const compiledAfterClear = compileArtifacts(cleared.value);
+    expect(compiledAfterClear.ok).toBe(true);
+    if (compiledAfterClear.ok) {
+      expect(compiledAfterClear.value.checklist.map((c) => c.itemId)).toContain(itemId);
+    }
+    const lastRev = cleared.value.revisions.at(-1)!;
+    expect(
+      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Conditional scope cleared')
+    ).toBe(true);
+
+    // Material description edit invalidates the clearance (P11A + ScopeClearance fingerprint)
+    const edited = updateItemManually({
+      project: cleared.value,
+      itemId,
+      patch: { description: 'Changed to multi-vendor marketplace ordering' },
+      now: T3,
+      revisionId: 'rev_edit_desc',
+    });
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    const compiledAfterEdit = compileArtifacts(edited.value);
+    expect(compiledAfterEdit.ok).toBe(true);
+    if (compiledAfterEdit.ok) {
+      expect(compiledAfterEdit.value.checklist.map((c) => c.itemId)).not.toContain(itemId);
+    }
   });
 });

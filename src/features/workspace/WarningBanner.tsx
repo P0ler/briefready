@@ -33,8 +33,8 @@ export function WarningBanner({
       role="status"
       className={`rounded-xl border px-4 py-3 text-[13px] ${
         isAlert
-          ? 'border-[#BA1A1A]/30 bg-[#F0DEDB]/75 text-[#1A1B1F]'
-          : 'border-[#DDD9CE] bg-[#F4EAD5]/85 text-[#1A1B1F]'
+          ? 'border-[#BA1A1A]/30 bg-[#FCE4DC]/75 text-[#1A1B1F]'
+          : 'border-[#D4D5CF] bg-[#FFF0D9]/85 text-[#1A1B1F]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,7 +58,7 @@ export function WarningBanner({
             <button
               type="button"
               onClick={onOpenQuestions}
-              className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-[#002555] hover:bg-white/70"
+              className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-[#1A1B1F] hover:bg-white/70"
             >
               View questions
             </button>
@@ -88,7 +88,7 @@ export function WarningBanner({
       </div>
 
       {expanded && (
-        <ul className="mt-2.5 list-disc space-y-1 border-t border-[#DDD9CE]/80 pl-5 pt-2.5 text-xs text-[#43474F]">
+        <ul className="mt-2.5 list-disc space-y-1 border-t border-[#D4D5CF]/80 pl-5 pt-2.5 text-xs text-[#43474F]">
           {summary.details.map((msg, idx) => (
             <li key={idx}>{msg}</li>
           ))}

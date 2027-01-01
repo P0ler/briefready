@@ -9,11 +9,13 @@ import { prioritizeDecisions } from "./scopeguard";
 import {
   canBeClientConfirmed,
   classifyReviewFlagKind,
+  clauseContextAround,
   detectContextualSignals,
   extractNormalizedAmounts,
   fingerprintItemSemantics,
   getItemConflictStatus,
   getSourceSequenceMap,
+  hasBuildExclusionNegation,
   hasDeferralQualifier,
   hasExactEvidenceSpan,
   isAdequateItemEvidence,
@@ -207,9 +209,11 @@ export function compileArtifacts(
       const source = sourceMap.get(ev.sourceId);
       if (!source) continue;
       const rank = sourceRank.get(ev.sourceId) ?? -1;
-      const ctx = sentenceContextAround(source.text, ev.start, ev.end);
+      const ctx = clauseContextAround(source.text, ev.start, ev.end);
       const isRestricted =
         isScopeGatingConditionalSentence(ctx) ||
+        hasDeferralQualifier(ctx) ||
+        hasBuildExclusionNegation(ctx) ||
         detectContextualSignals(ctx).some((s) => s.kind === "uncertainty");
       if (isRestricted && rank > highestRestrictedRank) {
         highestRestrictedRank = rank;

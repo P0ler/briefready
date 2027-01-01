@@ -44,9 +44,67 @@ const CONTEXTUAL_SIGNAL_PATTERNS: ReadonlyArray<{
   {
     kind: "negation",
     pattern:
-      /\b(?:no|not|never|don't|do\s+not|without|exclude|excluding|skip|none|nahi)\b|\bmat\s+(?:karo|karna|add|lagao|daalo|daalna|rakhna|banao|use|include)\b|\bbina\s+(?:[a-z]+\s+){0,2}(?:payment|login|app|gallery|signup|booking|checkout|extra|kisi|delay|charge|cost)\b/i,
+      /\b(?:no|not|never|don't|do\s+not|without|exclude|excluding|skip|none|nahi|nhi|hata\s+do|rehne\s+do|cancel\s+karo)\b|\bmat\s+(?:karo|karna|add|lagao|daalo|daalna|rakhna|banao|use|include)\b|\bbina\s+(?:[a-z]+\s+){0,2}(?:payment|login|app|gallery|signup|booking|checkout|extra|kisi|delay|charge|cost)\b/i,
   },
 ];
+
+const IDIOMATIC_APPROVAL_EXEMPTION =
+  /\b(?:no\s+problems?|no\s+issues?|koi\s+(?:dikkat|issue|tension)\s+nahi)\b/gi;
+
+const DEFERRAL_QUALIFIER_PATTERN =
+  /\b(?:not\s+now|not\s+yet|hold\s+off|pause\s+for\s+now|wait\s+until|for\s+now|later|next\s+(?:quarter|month|year)|after\s+launch|in\s+phase\s*(?:2|two)|phase\s*(?:2|two)|once\s+we|down\s+the\s+road|someday|eventually|abhi\s+nahi|baad\s+mein|bad\s+me|agle\s+(?:mahine|saal|quarter)|abhi\s+ke\s+liye|dekhte\s+hain|dekhenge)\b/i;
+
+const QUALIFIED_ACCEPTANCE_PATTERN =
+  /\b(?:only\s+though|as\s+long\s+as|within\s+(?:₹|rs\.?|inr|usd|\$)\s*\d|except\s+(?:for\s+)?[a-z0-9]|subject\s+to)\b/i;
+
+const ANTI_WITHDRAWAL_PATTERN =
+  /\b(?:keep\s+it|keep\s+the\b|still\s+need|don't\s+remove|do\s+not\s+remove|mat\s+hatao|rakhna\s+hai)\b/i;
+
+const BEHAVIORAL_NEGATION_EXEMPTION =
+  /\b(?:don't\s+allow|do\s+not\s+allow|prevent\b|cannot\b|never\s+(?:show|expose|allow)|without\s+(?:an?\s+)?(?:internet|refreshing|reloading|login))\b/i;
+
+const BUILD_EXCLUSION_NEGATION_PATTERN =
+  /\b(?:don't\s+(?:build|include|add|need)|do\s+not\s+(?:build|include|add|need)|exclude[ds]?|skip\b|no\s+longer\s+need|hata\s+do|nahi\s+chahiye|rehne\s+do)\b/i;
+
+export function hasBuildExclusionNegation(text: string): boolean {
+  const plain = text.replace(/[\u2018\u2019]/g, "'");
+  if (BEHAVIORAL_NEGATION_EXEMPTION.test(plain)) return false;
+  return BUILD_EXCLUSION_NEGATION_PATTERN.test(plain);
+}
+
+/**
+ * Isolates the contrastive clause containing `[start, end)` when a sentence
+ * has a clear `, though` / `, but` / `, however` boundary (P8A).
+ * Prevents uncertainty in a trailing contrastive clause from contaminating
+ * an unconditional launch requirement in the first clause.
+ */
+export function clauseContextAround(
+  text: string,
+  start: number,
+  end: number
+): string {
+  const safeStart = Math.max(0, start);
+  const safeEnd = Math.min(text.length, Math.max(safeStart, end));
+  let from = safeStart;
+  while (from > 0 && !isSentenceBoundary(text, from - 1)) {
+    from--;
+  }
+  let to = safeEnd;
+  if (!(safeEnd > safeStart && isSentenceBoundary(text, safeEnd - 1))) {
+    while (to < text.length && !isSentenceBoundary(text, to)) {
+      to++;
+    }
+  }
+  const sentence = text.slice(from, to);
+  const relStart = safeStart - from;
+  const relEnd = safeEnd - from;
+  const contrastMatch = /,\s+(?:though|but|however)\b/i.exec(sentence);
+  if (!contrastMatch) return sentence;
+  const splitIdx = contrastMatch.index;
+  if (relEnd <= splitIdx) return sentence.slice(0, splitIdx);
+  if (relStart >= splitIdx) return sentence.slice(splitIdx + 1).trimStart();
+  return sentence;
+}
 
 export function ok<T>(value: T, warnings: string[] = []): EngineResult<T> {
   return { ok: true, value, warnings };
@@ -131,8 +189,10 @@ export function detectContextualSignals(text: string): ContextualSignal[] {
   const signals: ContextualSignal[] = [];
   // phones and word processors type ’ where the patterns expect '
   const plain = text.replace(/[\u2018\u2019]/g, "'");
+  const forNegation = plain.replace(IDIOMATIC_APPROVAL_EXEMPTION, " ");
   for (const { kind, pattern } of CONTEXTUAL_SIGNAL_PATTERNS) {
-    const match = pattern.exec(plain);
+    const target = kind === "negation" ? forNegation : plain;
+    const match = pattern.exec(target);
     if (match) {
       signals.push({ kind, match: match[0] });
     }
@@ -164,9 +224,6 @@ export function canBeClientConfirmed(
     return source !== undefined && hasExactEvidenceSpan(source, ev);
   });
 }
-
-const DEFERRAL_QUALIFIER_PATTERN =
-  /\b(?:not\s+now|not\s+yet|hold\s+off|pause\s+for\s+now|wait\s+until|for\s+now|later|next\s+(?:quarter|month|year)|after\s+launch|in\s+phase\s*(?:2|two)|phase\s*(?:2|two)|once\s+we|down\s+the\s+road|someday|eventually|abhi\s+nahi|baad\s+mein|agle\s+(?:mahine|saal|quarter)|abhi\s+ke\s+liye|dekhte\s+hain)\b/i;
 
 export interface PendingChangeAuthResult {
   authorized: boolean;
@@ -502,20 +559,36 @@ export function checkPendingChangeAuthorization(input: {
     contextsToCheck.push(sentenceContextAround(src.text, ev.start, ev.end));
   }
 
+  const isWithdrawal = pendingChange.operation.kind === "supersede";
+
   for (const ctx of contextsToCheck) {
-    if (DEFERRAL_QUALIFIER_PATTERN.test(ctx)) {
+    const plainCtx = ctx.replace(/[\u2018\u2019]/g, "'");
+    if (DEFERRAL_QUALIFIER_PATTERN.test(plainCtx)) {
       return {
         authorized: false,
         reason: `Deferred change "${pendingChange.id}" stays open: acceptance is qualified or deferred to a later time.`,
       };
     }
+    if (QUALIFIED_ACCEPTANCE_PATTERN.test(plainCtx)) {
+      return {
+        authorized: false,
+        reason: `Deferred change "${pendingChange.id}" stays open: acceptance materially qualifies or narrows the proposed scope.`,
+      };
+    }
+    if (isWithdrawal && ANTI_WITHDRAWAL_PATTERN.test(plainCtx)) {
+      return {
+        authorized: false,
+        reason: `Deferred withdrawal "${pendingChange.id}" stays open: reply asks to keep or retain the item.`,
+      };
+    }
     const signals = detectContextualSignals(ctx);
-    const blocking = signals.find(
-      (s) =>
-        s.kind === "uncertainty" ||
-        s.kind === "conditional" ||
-        s.kind === "retraction" ||
-        s.kind === "negation"
+    const blocking = signals.find((s) =>
+      isWithdrawal
+        ? s.kind === "uncertainty" || s.kind === "conditional"
+        : s.kind === "uncertainty" ||
+          s.kind === "conditional" ||
+          s.kind === "retraction" ||
+          s.kind === "negation"
     );
     if (blocking) {
       return {
@@ -672,7 +745,7 @@ const SCOPE_GATING_LEADING_CLAUSE =
 const SCOPE_GATING_BUSINESS_CONDITION =
   /\b(?:if|unless|only\s+if|depending\s+on|assuming|provided\s+that|in\s+case)\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team\s+expands?|we\s+grow|go(?:es)?\s+well|picks?\s+up|works?\s+out|phase\s*(?:2|two)|next\s+(?:quarter|month|year)|after\s+launch|traffic\s+grows?|approv(?:ed|al)|if\s+needed|if\s+required|if\s+time\s+allows?|if\s+possible|later)\b|\bagar\b[^.!?\n]{0,80}\b(?:sales|revenue|funding|budget|team|achhi|achha|bada|badi|hoga|hogi|hua|toh|baad\s+mein|zaroorat)\b/i;
 const BEHAVIORAL_UX_CONDITION =
-  /\b(?:if|when)\s+(?:a\s+|the\s+)?(?:login|password|form|payment|request|upload|search|user|order|session|photo|image|link|api|server|email)\b[^.!?\n]{0,50}\b(?:fails?|wrong|invalid|empty|missing|times?\s+out|errors?|submitted?|placed|succeeds?|expires?)\b/i;
+  /\b(?:if|when)\s+(?:a\s+|the\s+)?(?:login|password|form|payment|request|upload|search|user|order|session|photo|image|link|api|server|email)\b[^.!?\n]{0,50}\b(?:fails?|wrong|invalid|empty|missing|times?\s+out|errors?|submitted?|placed|succeeds?|expires?)\b|\bagar\b[^.!?\n]{0,50}\b(?:payment|login|form|order|upload|request|api|server)\b[^.!?\n]{0,30}\b(?:fail\s+ho|galat\s+ho|invalid\s+ho|error\s+aaye|khali\s+ho)\b/i;
 
 /**
  * Distinguishes **scope-gating conditions** (conditions governing *whether* a
@@ -681,8 +754,8 @@ const BEHAVIORAL_UX_CONDITION =
  */
 export function isScopeGatingConditionalSentence(text: string): boolean {
   if (SCOPE_GATING_LEADING_CLAUSE.test(text)) return true;
-  if (SCOPE_GATING_BUSINESS_CONDITION.test(text)) return true;
   if (BEHAVIORAL_UX_CONDITION.test(text)) return false;
+  if (SCOPE_GATING_BUSINESS_CONDITION.test(text)) return true;
   return false;
 }
 

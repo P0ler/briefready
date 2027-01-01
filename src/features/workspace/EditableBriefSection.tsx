@@ -110,7 +110,7 @@ export function EditableBriefSection() {
           <button
             type="button"
             onClick={resetBriefDraft}
-            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 font-semibold text-[#002555] hover:underline"
+            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 font-semibold text-[#1A1B1F] hover:underline"
           >
             <RotateCcwIcon size={13} />
             Reset to compiled brief
@@ -128,7 +128,7 @@ export function EditableBriefSection() {
             {activeMeta.customBriefSections.map((sec) => (
               <li
                 key={sec.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-[#ECE9E0] bg-[#FAF9FE] px-4 py-3"
+                className="flex items-start justify-between gap-3 rounded-xl border border-[#E4E5E0] bg-[#F0F0EE] px-4 py-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#1A1B1F]">

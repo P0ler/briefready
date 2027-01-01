@@ -160,7 +160,7 @@ export function DashboardView() {
           {error && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#F0DEDB] px-4 py-3 text-sm font-medium text-[#BA1A1A]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC] px-4 py-3 text-sm font-medium text-[#BA1A1A]"
             >
               <span>{error.message}</span>
               <button

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ProjectState, ReplyDraft, Source } from "@/lib/contracts";
 import {
   applyProposal,
+  authorizeProposalPendingChanges,
   buildProposalFromReply,
+  clearConditionalScope,
   compileArtifacts,
   createProjectState,
   resolveDecision,
@@ -175,8 +177,16 @@ describe("E10.2 — unified deferred-change authorization", () => {
         },
       })
     ).value;
+    const p2Auth = unwrap(
+      authorizeProposalPendingChanges({
+        project: state,
+        proposal: p2,
+        decisionIds: [decisionId],
+        verifiedAt: NOW,
+      })
+    ).value;
     const s2 = unwrap(
-      applyProposal({ project: state, proposal: p2, now: NOW, revisionId: "r2" })
+      applyProposal({ project: state, proposal: p2Auth, now: NOW, revisionId: "r2" })
     ).value;
     expect(s2.decisions.find((d) => d.id === decisionId)?.pendingChange?.status).toBe("applied");
     expect(s2.items.find((i) => i.id === itemId)?.title).toBe("Budget is INR 30,000");
@@ -460,7 +470,19 @@ describe("E10.2 — conditional scope protection", () => {
         revisionId: "rev_rec_rev",
       })
     ).value;
-    expect(unwrap(compileArtifacts(reviewedAgain)).value.checklist.map((c) => c.text)).toContain("Online ordering");
+    // Unlinked prose + ordinary review alone stays held under E12.1C.
+    expect(unwrap(compileArtifacts(reviewedAgain)).value.checklist.map((c) => c.text)).not.toContain("Online ordering");
+    const updatedGate = reviewedAgain.items.find((i) => i.id === gateItem.id)!;
+    const cleared = unwrap(
+      clearConditionalScope({
+        project: reviewedAgain,
+        itemId: gateItem.id,
+        evidence: [updatedGate.evidence[updatedGate.evidence.length - 1]!],
+        now: NOW,
+        revisionId: "rev_rec_clr",
+      })
+    ).value;
+    expect(unwrap(compileArtifacts(cleared)).value.checklist.map((c) => c.text)).toContain("Online ordering");
   });
 
   it("blocks trailing scope-gating conditions and keeps inadequate evidence blocked after JSON import", () => {

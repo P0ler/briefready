@@ -53,18 +53,36 @@ export {
 } from "./dependencies";
 export {
   applyProposal,
+  authorizeProposalPendingChanges,
   buildProposalFromReply,
   validateProposal,
 } from "./proposal";
 export {
+  applyAuthorizedBatch,
+  buildBuilderAuthorizationBinding,
+  clearConditionalScope,
   removeItem,
   reopenDecision,
   resolveDecision,
   updateItemManually,
   updateRecommendationStatus,
 } from "./commands";
-export type { RemoveItemInput, ReopenDecisionInput } from "./commands";
+export type {
+  ApplyAuthorizedBatchInput,
+  AuthorizedBatchApproval,
+  RemoveItemInput,
+  ReopenDecisionInput,
+} from "./commands";
 export { inferProjectDomain } from "./templates/domains";
 export type { ProjectDomain } from "./templates/types";
-export { canBeClientConfirmed, resolveEditedProvenance } from "./shared";
+export {
+  canBeClientConfirmed,
+  classifyReviewFlagKind,
+  ensureSourceSequences,
+  fingerprintItemSemantics,
+  fingerprintOperation,
+  getSourceSequenceMap,
+  nextSourceSequence,
+  resolveEditedProvenance,
+} from "./shared";
 export type { ContextualSignal, ContextualSignalKind } from "./shared";

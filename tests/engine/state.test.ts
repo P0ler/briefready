@@ -29,7 +29,7 @@ describe("createProjectState", () => {
     expect(state.schemaVersion).toBe(1);
     expect(state.id).toBe("proj_canonical_1");
     expect(state.version).toBe(1);
-    expect(state.sources).toEqual([RESTAURANT_INITIAL_SOURCE]);
+    expect(state.sources).toEqual([{ ...RESTAURANT_INITIAL_SOURCE, sequence: 1 }]);
     expect(state.revisions).toHaveLength(1);
     expect(state.revisions[0]!.sourceId).toBe(RESTAURANT_INITIAL_SOURCE.id);
 

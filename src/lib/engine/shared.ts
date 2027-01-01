@@ -1,9 +1,13 @@
 import type {
+  AuthorizationBinding,
   EngineErrorCode,
   EngineResult,
   Evidence,
   Item,
   ItemProvenance,
+  PendingItemOperation,
+  ReviewFlag,
+  ReviewFlagKind,
   Source,
 } from "@/lib/contracts";
 
@@ -184,14 +188,158 @@ export interface PendingChangeAuthResult {
  * Does NOT block concrete future delivery dates (e.g., "by March 15",
  * "within 2 weeks").
  */
+export function fingerprintOperation(operation: PendingItemOperation): string {
+  const canonical = (value: unknown): string =>
+    JSON.stringify(value, (_key, current: unknown) => {
+      if (current && typeof current === "object" && !Array.isArray(current)) {
+        return Object.fromEntries(
+          Object.entries(current as Record<string, unknown>)
+            .filter(([, v]) => v !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        );
+      }
+      return current;
+    });
+  return `op:${canonical(operation)}`;
+}
+
+/**
+ * Deterministic semantic fingerprint of an Item used to bind `ScopeClearance`
+ * records so material edits to title, description, commitment, or specStatus
+ * invalidate stale clearances automatically.
+ */
+export function fingerprintItemSemantics(
+  item: Pick<Item, "id" | "title" | "description" | "commitment" | "specStatus">
+): string {
+  return `item:${JSON.stringify({
+    commitment: item.commitment,
+    description: item.description,
+    id: item.id,
+    specStatus: item.specStatus,
+    title: item.title,
+  })}`;
+}
+
+/**
+ * Normalizes legacy unsequenced sources in place (immutably) without altering
+ * already-assigned sequences. Deterministic and idempotent.
+ */
+export function ensureSourceSequences(sources: readonly Source[]): Source[] {
+  if (sources.every((s) => s.sequence !== undefined)) {
+    return sources as Source[];
+  }
+  const seqMap = getSourceSequenceMap(sources);
+  return sources.map((src) => ({
+    ...src,
+    sequence: src.sequence ?? seqMap.get(src.id)!,
+  }));
+}
+
+/**
+ * Returns a deterministic chronological sequence number for each source.
+ * Uses engine-assigned `source.sequence` when present (immune to equal
+ * timestamps and array reordering). For legacy sources lacking `sequence`,
+ * derives a deterministic order from `(createdAt, arrayIndex)`.
+ */
+export function getSourceSequenceMap(
+  sources: readonly Source[]
+): Map<string, number> {
+  const map = new Map<string, number>();
+  const unsequenced: Array<{ id: string; idx: number; time: number }> = [];
+  let maxAssigned = 0;
+
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i]!;
+    if (src.sequence !== undefined) {
+      map.set(src.id, src.sequence);
+      maxAssigned = Math.max(maxAssigned, src.sequence);
+    } else {
+      unsequenced.push({ id: src.id, idx: i, time: Date.parse(src.createdAt) });
+    }
+  }
+
+  unsequenced.sort((a, b) => {
+    if (Number.isFinite(a.time) && Number.isFinite(b.time) && a.time !== b.time) {
+      return a.time - b.time;
+    }
+    return a.idx - b.idx;
+  });
+
+  let next = maxAssigned + 1;
+  for (const entry of unsequenced) {
+    map.set(entry.id, next++);
+  }
+  return map;
+}
+
+export function nextSourceSequence(sources: readonly Source[]): number {
+  let maxSeq = 0;
+  for (const src of sources) {
+    if (src.sequence !== undefined) {
+      maxSeq = Math.max(maxSeq, src.sequence);
+    }
+  }
+  return Math.max(maxSeq, sources.length) + 1;
+}
+
+/**
+ * Classifies a ReviewFlag without blindly downgrading legacy flags lacking
+ * an explicit `kind` field.
+ */
+export function classifyReviewFlagKind(flag: ReviewFlag): ReviewFlagKind {
+  if (flag.kind !== undefined) return flag.kind;
+  const lower = flag.reason.toLowerCase();
+  if (
+    lower.includes("deferred change") ||
+    lower.includes("authorization") ||
+    lower.includes("stays open") ||
+    lower.includes("shared confirmation")
+  ) {
+    return "authorization-hold";
+  }
+  if (
+    lower.includes("conditional") ||
+    lower.includes("scope-gating") ||
+    lower.includes("uncertainty")
+  ) {
+    return "conditional-scope";
+  }
+  if (lower.includes("conflict")) {
+    return "conflict";
+  }
+  return "advisory";
+}
+
 export function checkPendingChangeAuthorization(input: {
   pendingChange: NonNullable<import("@/lib/contracts").Decision["pendingChange"]>;
+  decisionId?: string;
+  baseVersion?: number;
+  authorizationBinding?: AuthorizationBinding;
+  requireBuilderVerified?: boolean;
   answerText: string;
   evidence: readonly Evidence[];
   sourceMap: ReadonlyMap<string, Source>;
   projectSources: readonly Source[];
+  targetItemTitle?: string;
 }): PendingChangeAuthResult {
-  const { pendingChange, answerText, evidence, sourceMap, projectSources } = input;
+  const {
+    pendingChange,
+    decisionId,
+    baseVersion,
+    authorizationBinding,
+    requireBuilderVerified = false,
+    answerText,
+    evidence,
+    sourceMap,
+    projectSources,
+    targetItemTitle,
+  } = input;
+
+  // Normalize legacy unsequenced sources BEFORE chronology/authorization checks.
+  const normalizedSources = ensureSourceSequences(projectSources);
+  const normalizedSourceMap = new Map<string, Source>(
+    normalizedSources.map((s) => [s.id, s])
+  );
 
   const isSameAsProposal = (ev: Evidence) =>
     pendingChange.proposalEvidence.some(
@@ -211,26 +359,139 @@ export function checkPendingChangeAuthorization(input: {
     };
   }
 
-  // Reject unrelated historical evidence from sources created strictly before
-  // the tentative proposal source.
+  // Explicit builder-verified binding gate across all applying entrypoints.
+  if (requireBuilderVerified) {
+    if (
+      !authorizationBinding ||
+      authorizationBinding.mode !== "builder-verified"
+    ) {
+      return {
+        authorized: false,
+        reason: `Deferred change "${pendingChange.id}" requires an explicit builder-verified AuthorizationBinding before applying.`,
+      };
+    }
+  }
+
+  // Validate explicit AuthorizationBinding when supplied.
+  if (authorizationBinding) {
+    if (decisionId !== undefined && authorizationBinding.decisionId !== decisionId) {
+      return {
+        authorized: false,
+        reason: `Authorization binding targets decision "${authorizationBinding.decisionId}", not "${decisionId}".`,
+      };
+    }
+    if (authorizationBinding.pendingChangeId !== pendingChange.id) {
+      return {
+        authorized: false,
+        reason: `Authorization binding targets pending change "${authorizationBinding.pendingChangeId}", not "${pendingChange.id}".`,
+      };
+    }
+    const expectedFp = fingerprintOperation(pendingChange.operation);
+    if (authorizationBinding.operationFingerprint !== expectedFp) {
+      return {
+        authorized: false,
+        reason: `Authorization binding for "${pendingChange.id}" is stale: proposed operation has changed.`,
+      };
+    }
+    if (
+      baseVersion !== undefined &&
+      authorizationBinding.baseVersion !== baseVersion
+    ) {
+      return {
+        authorized: false,
+        reason: `Authorization binding baseVersion ${authorizationBinding.baseVersion} does not match current version ${baseVersion}.`,
+      };
+    }
+    if (authorizationBinding.mode === "manual-override") {
+      return {
+        authorized: false,
+        reason: `Manual override without client consent cannot confirm client-quoted pending change "${pendingChange.id}".`,
+      };
+    }
+  }
+
+  // Require confirmation evidence from a distinct, strictly subsequent source.
+  // Canonical `source.sequence` takes precedence over timestamps and array order.
   const proposalSourceIds = new Set(
     pendingChange.proposalEvidence.map((p) => p.sourceId)
   );
+  const seqMap = getSourceSequenceMap(normalizedSources);
+  const allProposalHaveSeq = [...proposalSourceIds].every(
+    (id) => normalizedSourceMap.get(id)?.sequence !== undefined
+  );
   let proposalSourceIdx = -1;
-  for (let i = 0; i < projectSources.length; i++) {
-    if (proposalSourceIds.has(projectSources[i]!.id)) {
+  let maxProposalTime = -Infinity;
+  let maxProposalSeq = -Infinity;
+  for (let i = 0; i < normalizedSources.length; i++) {
+    const src = normalizedSources[i]!;
+    if (proposalSourceIds.has(src.id)) {
       proposalSourceIdx = Math.max(proposalSourceIdx, i);
+      const t = Date.parse(src.createdAt);
+      if (Number.isFinite(t)) {
+        maxProposalTime = Math.max(maxProposalTime, t);
+      }
+      const seq = seqMap.get(src.id);
+      if (seq !== undefined) {
+        maxProposalSeq = Math.max(maxProposalSeq, seq);
+      }
     }
   }
-  if (proposalSourceIdx >= 0) {
-    for (const ev of distinctEvidence) {
-      const idx = projectSources.findIndex((s) => s.id === ev.sourceId);
-      if (idx >= 0 && idx < proposalSourceIdx) {
+
+  for (const ev of distinctEvidence) {
+    if (proposalSourceIds.has(ev.sourceId)) {
+      return {
+        authorized: false,
+        reason: `Evidence from the same message as the tentative proposal cannot authorize deferred change "${pendingChange.id}".`,
+      };
+    }
+    const evSrc = normalizedSourceMap.get(ev.sourceId) ?? sourceMap.get(ev.sourceId);
+    if (!evSrc) {
+      return {
+        authorized: false,
+        errorCode: "EVIDENCE_NOT_FOUND",
+        reason: `Unknown confirmation evidence source "${ev.sourceId}" for deferred change "${pendingChange.id}".`,
+      };
+    }
+    const evSeq = seqMap.get(ev.sourceId);
+    if (
+      allProposalHaveSeq &&
+      evSrc.sequence !== undefined &&
+      evSeq !== undefined &&
+      Number.isFinite(maxProposalSeq)
+    ) {
+      if (evSeq <= maxProposalSeq) {
         return {
           authorized: false,
           reason: `Historical evidence from an earlier message cannot authorize deferred change "${pendingChange.id}".`,
         };
       }
+      continue;
+    }
+
+    const evTime = Date.parse(evSrc.createdAt);
+    const idx = normalizedSources.findIndex((s) => s.id === ev.sourceId);
+    if (
+      Number.isFinite(evTime) &&
+      Number.isFinite(maxProposalTime) &&
+      evTime < maxProposalTime
+    ) {
+      return {
+        authorized: false,
+        reason: `Historical evidence from an earlier message cannot authorize deferred change "${pendingChange.id}".`,
+      };
+    }
+    if (
+      proposalSourceIdx >= 0 &&
+      idx >= 0 &&
+      idx < proposalSourceIdx &&
+      (!Number.isFinite(evTime) ||
+        !Number.isFinite(maxProposalTime) ||
+        evTime === maxProposalTime)
+    ) {
+      return {
+        authorized: false,
+        reason: `Historical evidence from an earlier message cannot authorize deferred change "${pendingChange.id}".`,
+      };
     }
   }
 
@@ -264,6 +525,47 @@ export function checkPendingChangeAuthorization(input: {
     }
   }
 
+  // Same-reply target-conflict check: if another sentence in the confirmation
+  // message references the target item's distinguishing tokens alongside
+  // negation/deferral/uncertainty cues, hold for explicit review.
+  if (targetItemTitle) {
+    const titleTokens = (
+      targetItemTitle.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    ).filter((tok) => tok.length >= 4 && !STOPWORDS.has(tok));
+    if (titleTokens.length > 0) {
+      const checkedSources = new Set<string>();
+      for (const ev of distinctEvidence) {
+        if (checkedSources.has(ev.sourceId)) continue;
+        checkedSources.add(ev.sourceId);
+        const src = sourceMap.get(ev.sourceId);
+        if (!src) continue;
+        const sentences = src.text
+          .split(/(?<=[.!?\n])\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        for (const sentence of sentences) {
+          if (sentence.includes(ev.quote)) continue;
+          const lower = sentence.toLowerCase();
+          if (!titleTokens.some((tok) => lower.includes(tok))) continue;
+          const hasDeferral = DEFERRAL_QUALIFIER_PATTERN.test(sentence);
+          const hasBlockingSignal = detectContextualSignals(sentence).some(
+            (s) =>
+              s.kind === "uncertainty" ||
+              s.kind === "conditional" ||
+              s.kind === "retraction" ||
+              s.kind === "negation"
+          );
+          if (hasDeferral || hasBlockingSignal) {
+            return {
+              authorized: false,
+              reason: `Deferred change "${pendingChange.id}" stays open: another sentence in the same reply defers or contradicts "${targetItemTitle}".`,
+            };
+          }
+        }
+      }
+    }
+  }
+
   return { authorized: true };
 }
 
@@ -274,13 +576,27 @@ const STOPWORDS = new Set([
   "if", "not", "no", "yes", "ok", "need", "want", "please", "also", "just",
 ]);
 
+const TOKEN_CHAR = /[\p{L}\p{N}\p{M}]/u;
+const POLARITY_PREFIXES = new Set([
+  "non",
+  "un",
+  "anti",
+  "no",
+  "ex",
+  "pre",
+  "post",
+]);
+
 /**
  * Conservative evidence-adequacy check for **item/requirement claims**.
  * Intentionally NOT applied to direct short decision replies (e.g., "Yes", "No", "2").
  *
- * Rejects punctuation-only, whitespace-only, single-character, stopword-only,
- * and unrelated short mid-word substring matches (e.g. "a" inside "bakery"),
- * while allowing meaningful short technical terms (e.g. "UI", "4K", "SEO", "API").
+ * Enforces:
+ * - Non-empty, non-punctuation, non-stopword quotes with length >= 2.
+ * - Whole-token Unicode boundaries (`[\p{L}\p{N}\p{M}]`) at ALL lengths
+ *   (blocks mid-word slices and split NFD combining marks).
+ * - Numeric continuity (blocks slicing `"000"` from `"25,000"` or `"50"` from `"12.50"`).
+ * - Hyphenated polarity-prefix guard (blocks `"refundable"` from `"non-refundable"`).
  *
  * NOTE: Lexical adequacy does NOT establish semantic entailment.
  */
@@ -297,16 +613,58 @@ export function isAdequateItemEvidence(
   if (words.length === 0) return false;
   if (words.every((w) => STOPWORDS.has(w))) return false;
 
-  // Reject short fragments buried mid-word inside an unrelated token.
-  if (trimmed.length <= 3) {
-    const prev = ev.start > 0 ? source.text.charAt(ev.start - 1) : "";
-    const next = ev.end < source.text.length ? source.text.charAt(ev.end) : "";
-    if (/[\p{L}\p{N}]/u.test(prev) || /[\p{L}\p{N}]/u.test(next)) {
+  const leadingWs = ev.quote.length - ev.quote.trimStart().length;
+  const trailingWs = ev.quote.length - ev.quote.trimEnd().length;
+  const effectiveStart = ev.start + leadingWs;
+  const effectiveEnd = ev.end - trailingWs;
+  const prev = effectiveStart > 0 ? source.text.charAt(effectiveStart - 1) : "";
+  const next =
+    effectiveEnd < source.text.length ? source.text.charAt(effectiveEnd) : "";
+  const firstChar = source.text.charAt(effectiveStart);
+  const lastChar = source.text.charAt(effectiveEnd - 1);
+
+  // Whole-token boundary check at ALL lengths (covers Unicode combining marks).
+  if (TOKEN_CHAR.test(firstChar) && TOKEN_CHAR.test(prev)) {
+    return false;
+  }
+  if (TOKEN_CHAR.test(lastChar) && TOKEN_CHAR.test(next)) {
+    return false;
+  }
+
+  // Numeric continuity guard (e.g., reject "000" from "25,000" or "50" from "12.50").
+  if (/\p{N}/u.test(firstChar) && (prev === "," || prev === ".")) {
+    const beforeSep =
+      effectiveStart >= 2 ? source.text.charAt(effectiveStart - 2) : "";
+    if (/\p{N}/u.test(beforeSep)) return false;
+  }
+  if (/\p{N}/u.test(lastChar) && (next === "," || next === ".")) {
+    const afterSep =
+      effectiveEnd + 1 < source.text.length
+        ? source.text.charAt(effectiveEnd + 1)
+        : "";
+    if (/\p{N}/u.test(afterSep)) return false;
+  }
+
+  // Hyphenated polarity-prefix guard (e.g., reject "refundable" from "non-refundable").
+  if (prev === "-" || prev === "\u2013") {
+    const prefixSlice = source.text.slice(0, effectiveStart - 1);
+    const prefixMatch = /([\p{L}]+)$/u.exec(prefixSlice);
+    if (prefixMatch && POLARITY_PREFIXES.has(prefixMatch[1]!.toLowerCase())) {
       return false;
     }
   }
 
   return true;
+}
+
+export function hasDeferralQualifier(text: string): boolean {
+  return DEFERRAL_QUALIFIER_PATTERN.test(text);
+}
+
+export function getContentTokens(text: string): string[] {
+  return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+    (tok) => tok.length >= 3 && !STOPWORDS.has(tok)
+  );
 }
 
 const SCOPE_GATING_LEADING_CLAUSE =
@@ -419,16 +777,34 @@ export function isBlockedByUnresolvedBudgetConflict(
 }
 
 /**
- * Determines provenance after a builder edit. Modifying either `title` or
- * `description` switches provenance to `"builder-edited"` so builder-written
- * text never retains `"client-quoted"` attribution.
+ * Determines provenance after a builder edit. Modifying any semantic field
+ * (`title`, `description`, `commitment`, or `specStatus`) switches provenance
+ * to `"builder-edited"` so builder-altered requirements never retain
+ * `"client-quoted"` attribution. Review-only updates preserve provenance.
  */
 export function resolveEditedProvenance(
-  before: Pick<Item, "provenance" | "title" | "description">,
-  patch: { title?: string; description?: string }
+  before: Pick<
+    Item,
+    "provenance" | "title" | "description" | "commitment" | "specStatus"
+  >,
+  patch: {
+    title?: string;
+    description?: string;
+    commitment?: Item["commitment"];
+    specStatus?: Item["specStatus"];
+  }
 ): ItemProvenance {
   const titleChanged = patch.title !== undefined && patch.title !== before.title;
   const descriptionChanged =
     patch.description !== undefined && patch.description !== before.description;
-  return titleChanged || descriptionChanged ? "builder-edited" : before.provenance;
+  const commitmentChanged =
+    patch.commitment !== undefined && patch.commitment !== before.commitment;
+  const specStatusChanged =
+    patch.specStatus !== undefined && patch.specStatus !== before.specStatus;
+  return titleChanged ||
+    descriptionChanged ||
+    commitmentChanged ||
+    specStatusChanged
+    ? "builder-edited"
+    : before.provenance;
 }

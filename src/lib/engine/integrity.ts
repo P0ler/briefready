@@ -8,6 +8,7 @@ import {
 import {
   canBeClientConfirmed,
   fail,
+  fingerprintOperation,
   hasExactEvidenceSpan,
   ok,
   unique,
@@ -113,6 +114,20 @@ export function validateProjectState(
   const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
   const decisionMap = new Map(state.decisions.map((d) => [d.id, d]));
 
+  // 1b. Canonical source sequence uniqueness (when assigned).
+  const seenSequences = new Set<number>();
+  for (const src of state.sources) {
+    if (src.sequence !== undefined) {
+      if (seenSequences.has(src.sequence)) {
+        return fail(
+          "DUPLICATE_ID",
+          `Duplicate source sequence ${src.sequence} found on source "${src.id}".`
+        );
+      }
+      seenSequences.add(src.sequence);
+    }
+  }
+
   // 2. Validate items: evidence spans, linkedDecisionIds, provenance invariants.
   for (const item of state.items) {
     const evCheck = validateEvidenceList(
@@ -144,6 +159,29 @@ export function validateProjectState(
         warnings.push(
           `Builder-edited requirement "${item.title}" differs from verbatim client quotes. Verify client agreement before confirming.`
         );
+      }
+    }
+
+    if (item.clearances) {
+      for (const clearance of item.clearances) {
+        if (clearance.itemId !== item.id) {
+          return fail(
+            "INVALID_REFERENCE",
+            `ScopeClearance "${clearance.id}" targets item "${clearance.itemId}", not "${item.id}".`
+          );
+        }
+        if (clearance.decisionId && !decisionIds.has(clearance.decisionId)) {
+          return fail(
+            "INVALID_REFERENCE",
+            `ScopeClearance "${clearance.id}" references unknown decisionId "${clearance.decisionId}".`
+          );
+        }
+        const clEvCheck = validateEvidenceList(
+          sourceMap,
+          clearance.evidence,
+          `Item "${item.id}" clearance "${clearance.id}"`
+        );
+        if (!clEvCheck.ok) return clEvCheck;
       }
     }
   }
@@ -205,6 +243,22 @@ export function validateProjectState(
         `Decision "${decision.id}" answer`
       );
       if (!answerEvCheck.ok) return answerEvCheck;
+
+      if (decision.answer.authorizationBinding) {
+        const binding = decision.answer.authorizationBinding;
+        if (binding.decisionId !== decision.id) {
+          return fail(
+            "INVALID_REFERENCE",
+            `AuthorizationBinding on decision "${decision.id}" targets "${binding.decisionId}".`
+          );
+        }
+        const bindEvCheck = validateEvidenceList(
+          sourceMap,
+          binding.evidence,
+          `Decision "${decision.id}" authorizationBinding`
+        );
+        if (!bindEvCheck.ok) return bindEvCheck;
+      }
     }
 
     if (decision.pendingChange) {
@@ -234,6 +288,27 @@ export function validateProjectState(
           `Decision "${decision.id}" pendingChange confirmation`
         );
         if (!confEvCheck.ok) return confEvCheck;
+      }
+      if (pc.authorization) {
+        const auth = pc.authorization;
+        if (auth.decisionId !== decision.id || auth.pendingChangeId !== pc.id) {
+          return fail(
+            "INVALID_REFERENCE",
+            `PendingChange "${pc.id}" authorization binding does not match owning decision/pendingChange.`
+          );
+        }
+        if (auth.operationFingerprint !== fingerprintOperation(pc.operation)) {
+          return fail(
+            "INVALID_TRANSITION",
+            `PendingChange "${pc.id}" authorization binding operation fingerprint does not match current operation.`
+          );
+        }
+        const authEvCheck = validateEvidenceList(
+          sourceMap,
+          auth.evidence,
+          `Decision "${decision.id}" pendingChange authorization`
+        );
+        if (!authEvCheck.ok) return authEvCheck;
       }
     }
   }

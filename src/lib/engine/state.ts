@@ -56,7 +56,13 @@ export function createProjectState(
     });
   }
 
-  const source = { ...parsedSource.data };
+  if (parsedSource.data.sequence !== undefined && parsedSource.data.sequence !== 1) {
+    return fail(
+      "INVALID_SCHEMA",
+      `Initial source sequence must be 1 when supplied, received ${parsedSource.data.sequence}.`
+    );
+  }
+  const source = { ...parsedSource.data, sequence: 1 };
   const checked = validateExtraction(source, input.draft);
   if (!checked.ok) {
     return checked;

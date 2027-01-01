@@ -483,7 +483,7 @@ export function DeliverablesChecklistSection() {
                   <p className="br-support">{dec.question}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-[13px] font-medium text-[#9A7236]">
+                  <span className="text-[13px] font-medium text-[#845F2A]">
                     To be confirmed
                   </span>
                   <button

@@ -61,7 +61,7 @@ const PRIORITY_STYLE: Record<
   medium: {
     label: 'Medium',
     bg: '#F4EAD5',
-    fg: '#9A6300',
+    fg: '#8A5800',
     border: 'rgba(154, 99, 0, 0.25)',
     iconBg: '#F4EAD5',
   },

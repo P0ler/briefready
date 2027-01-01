@@ -592,7 +592,7 @@ export function reactivateItemManually({
     { items },
     {
       changes: [change],
-      summary: `Manually reactivated item "${before.title}".`,
+      summary: `Restored "${before.title}".`,
       now,
       revisionId,
     }
@@ -663,7 +663,7 @@ export function removeItem({
     { items, reviewFlags },
     {
       changes,
-      summary: `Removed (superseded) item "${before.title}".`,
+      summary: `Removed "${before.title}".`,
       now,
       revisionId,
     }
@@ -882,7 +882,7 @@ export function clearConditionalScope({
     { items, reviewFlags },
     {
       changes,
-      summary: `Cleared conditional scope on "${item.title}" with verified client confirmation.`,
+      summary: `Confirmed the previously conditional requirement "${item.title}" using a client reply.`,
       now,
       revisionId,
     }
@@ -1128,7 +1128,7 @@ export function applyAuthorizedBatch({
     },
     {
       changes,
-      summary: `Applied ${approvals.length} explicitly verified deferred scope change(s).`,
+      summary: `Applied ${approvals.length} confirmed scope ${approvals.length === 1 ? "change" : "changes"}.`,
       now,
       revisionId,
     }

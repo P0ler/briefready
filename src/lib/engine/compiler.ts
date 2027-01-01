@@ -119,7 +119,7 @@ function findStaleRecommendationWarnings(
       if (matchesScope) {
         staleIds.add(rec.id);
         warnings.push(
-          `Recommendation "${rec.title}" references "${rule.label}", which is excluded or superseded in current scope. Review before sharing.`
+          `Suggestion "${rec.title}" mentions "${rule.label}", which is outside the current agreed scope. Review before sharing.`
         );
         break;
       }

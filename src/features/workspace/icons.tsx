@@ -411,3 +411,13 @@ export function WhatsAppIcon({ size = 15, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function FlaskIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...svg(size, props)}>
+      <path d="M10 2v7.31L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45L14 9.31V2" />
+      <path d="M8.5 2h7" />
+      <path d="M7 16h10" />
+    </svg>
+  );
+}

@@ -43,12 +43,12 @@ The walkthrough scrolls the whole home page, then uses the tool with a made-up c
 
 ## 📸 Screens
 
-Taken with the built-in example (made-up data, no AI call).
+Taken with the built-in example and made-up client names (no AI call). The videos above were recorded before the latest dashboard design.
 
 <table>
 <tr>
 <td width="50%" valign="top"><a href="docs/assets/screens/1-home.jpg"><img src="docs/assets/screens/1-home.jpg" alt="Home page"></a><br><p align="center"><b>Home page</b></p></td>
-<td width="50%" valign="top"><a href="docs/assets/screens/2-dashboard.jpg"><img src="docs/assets/screens/2-dashboard.jpg" alt="Client folders"></a><br><p align="center"><b>Client folders</b></p></td>
+<td width="50%" valign="top"><a href="docs/assets/screens/2-dashboard.jpg"><img src="docs/assets/screens/2-dashboard.jpg" alt="Client folders"></a><br><p align="center"><b>Client dashboard and project folders</b></p></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="docs/assets/screens/3-analysis.jpg"><img src="docs/assets/screens/3-analysis.jpg" alt="Every point with its quote"></a><br><p align="center"><b>Every point with its quote</b></p></td>
@@ -65,7 +65,7 @@ Taken with the built-in example (made-up data, no AI call).
 | | Feature | In plain words |
 | :-: | --- | --- |
 | 🔍 | **Quote check** | Every point shows the client's exact words. No quote, no point. |
-| 🗂️ | **Client dashboard** | Folders for each client, with their projects inside. |
+| 🗂️ | **Client dashboard** | Folders for each client, with their projects inside. Each project shows whether it is ready to quote, needs review or is blocked. |
 | ✅ | **Review** | Approve, edit or remove each point. |
 | 💬 | **Questions and replies** | Sorted by priority. Paste the client's answer and approve each change. |
 | ⏳ | **Unsure changes wait** | "Maybe 25,000" is held as a question. The agreed amount stays until it is confirmed. |
@@ -247,7 +247,7 @@ tests/                     Vitest tests and fixtures
 
 **Home page.** A light page with a loading screen, a mosaic of shapes, a dark scene of client worries, stacking feature cards and a rotating three-step wheel. Fonts: Instrument Sans, with Caveat for handwritten notes. Its styles are in `src/features/workspace/home/`.
 
-**The tool.** A calm workspace with navy actions and coloured project folders. Fonts: Archivo for headings and Reddit Sans for text. Its styles are in `src/features/workspace/briefready.css`. Green marks confirmed points, amber unclear and red missing, always with a written label.
+**The tool.** A soft sage header, charcoal buttons, a lime marker on the current tab and coloured project folders, with simple geometric shapes on the dashboard. Fonts: Archivo for headings and Reddit Sans for text. Its styles are in `src/features/workspace/briefready.css` and `src/styles/globals.css`. Green marks confirmed points, amber unclear and red missing, always with a written label.
 
 ## 🧰 Stack
 

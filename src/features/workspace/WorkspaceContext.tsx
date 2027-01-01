@@ -345,6 +345,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   >({});
   const abortRef = useRef<AbortController | null>(null);
   const screenRef = useRef<AppScreen>(screen);
+  const metaRef = useRef<WorkspaceMetaStore>(meta);
   const activeProjectIdRef = useRef<string | null>(activeProjectId);
   const busyProjectIdRef = useRef<string | null>(busyProjectId);
   const versionConflictsRef = useRef<Record<string, ProjectVersionConflict>>(
@@ -353,6 +354,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     screenRef.current = screen;
+    metaRef.current = meta;
     activeProjectIdRef.current = activeProjectId;
     busyProjectIdRef.current = busyProjectId;
     versionConflictsRef.current = versionConflictsByProject;
@@ -425,6 +427,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             dismissedBanner: false,
           },
         }));
+        setProjectsById((prev) => ({ ...prev, [project.id]: project }));
         return false;
       }
 
@@ -448,6 +451,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               dismissedBanner: false,
             },
           }));
+          setProjectsById((prev) => ({ ...prev, [project.id]: project }));
           return false;
         }
         setWarningStore((prev) =>
@@ -858,6 +862,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (versionConflictsRef.current[originProjectId]) {
+        setProjectError(originProjectId, {
+          message: 'A newer version of this project is saved. Load the latest version before analysing again.',
+          retryable: false,
+        });
+        return;
+      }
+      if (busyProjectIdRef.current && busyProjectIdRef.current !== originProjectId) {
+        setProjectError(originProjectId, {
+          message: 'Another project is still being processed. Wait for it to finish, then try again.',
+          retryable: true,
+        });
+        return;
+      }
+
       if (projectsById[originProjectId] && !window.confirm('Analyse again? This replaces the current points, answers and client replies for this project.')) return;
 
       const controller = new AbortController();
@@ -870,8 +889,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const result = await analyseClientRequest(text, controller.signal);
         const newProject = result.project;
 
+        // The folder may have been deleted while the request was running
+        if (!metaRef.current.projects.some((p) => p.id === originProjectId)) return;
+
         // Keep authoritative ProjectState.id intact; migrate folder meta to match
-        if (!persistProject(newProject)) return;
+        if (!persistProject(newProject)) {
+          setProjectError(originProjectId, {
+            message: 'The analysis could not be saved in this browser. Free some storage space, then try again.',
+            retryable: true,
+          });
+          return;
+        }
         if (originProjectId !== newProject.id) {
           if (projectsById[originProjectId]) {
             deleteProjectState(originProjectId);
@@ -1034,6 +1062,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setProjectProposal(originProjectId, built.value);
         setProjectError(originProjectId, null);
         appendProjectWarnings(originProjectId, built.warnings);
+        return;
+      }
+
+      if (busyProjectIdRef.current && busyProjectIdRef.current !== originProjectId) {
+        setProjectError(originProjectId, {
+          message: 'Another project is still being processed. Wait for it to finish, then try again.',
+          retryable: true,
+        });
         return;
       }
 
@@ -1658,7 +1694,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p.id === projectId
           ? {
               ...p,
-              name: latest.title || p.name,
               draftRequestText: latest.sources[0]?.text ?? p.draftRequestText,
               analysisOutdated: false,
               updatedAt: latest.updatedAt,

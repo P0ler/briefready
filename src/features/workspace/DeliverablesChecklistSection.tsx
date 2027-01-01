@@ -387,7 +387,7 @@ export function DeliverablesChecklistSection() {
           aria-valuemax={totalCount}
         >
           <div
-            className="h-full rounded-full bg-[#128770] transition-all duration-300"
+            className="h-full rounded-full bg-[#128770] transition-[width] duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>

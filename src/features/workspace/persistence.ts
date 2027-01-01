@@ -7,10 +7,29 @@ import {
   loadProject,
   saveProject,
   type CorruptedProjectEntry,
+  type SavedProjectMetadata,
   type StorageAdapter,
+  type StorageErrorCode,
   type StorageResult,
 } from '@/lib/storage';
 import type { WorkspaceMetaStore } from './types';
+
+export interface SaveProjectStateOptions {
+  /**
+   * Explicitly opt into replacing an existing stored project (ONLY for
+   * explicitly user-confirmed replacement operations such as JSON import).
+   * Routine saves MUST leave this unset/false so revision-ancestry protection
+   * remains enforced.
+   */
+  allowOverwrite?: boolean;
+  expectedVersion?: number;
+}
+
+export function isVersionConflictError(
+  code: StorageErrorCode | undefined
+): code is 'VERSION_CONFLICT' | 'STALE_VERSION' {
+  return code === 'VERSION_CONFLICT' || code === 'STALE_VERSION';
+}
 
 export const WORKSPACE_META_KEY = 'briefready:ui-meta:v1';
 
@@ -65,12 +84,27 @@ export function listAllSavedProjects(adapter?: StorageAdapter): {
 /**
  * Saves one authoritative ProjectState without modifying or deleting any other
  * stored projects in localStorage.
+ *
+ * Enforces revision-ancestry and version-conflict protection by default
+ * (never passes `allowOverwrite: true` unless explicitly requested for a
+ * user-confirmed replacement operation such as JSON import).
  */
 export function saveProjectState(
   project: ProjectState,
-  adapter?: StorageAdapter
+  adapter?: StorageAdapter,
+  options?: SaveProjectStateOptions
 ): StorageResult<ProjectState> {
-  const res = saveProject(project, { allowOverwrite: true }, adapter);
+  const saveOpts = options?.allowOverwrite
+    ? {
+        allowOverwrite: true as const,
+        ...(options.expectedVersion !== undefined
+          ? { expectedVersion: options.expectedVersion }
+          : {}),
+      }
+    : options?.expectedVersion !== undefined
+      ? { expectedVersion: options.expectedVersion }
+      : {};
+  const res = saveProject(project, saveOpts, adapter);
   if (!res.ok) return res;
   return { ok: true, value: project, warnings: res.warnings };
 }
@@ -82,15 +116,20 @@ export function deleteProjectState(
   return deleteProject(projectId, adapter);
 }
 
-export function parseImportedProject(raw: string): {
+export function parseImportedProject(
+  raw: string,
+  adapter?: StorageAdapter
+): {
   ok: true;
   project: ProjectState;
   warnings: string[];
+  conflictWithExistingId: boolean;
+  existingMetadata: SavedProjectMetadata | null;
 } | {
   ok: false;
   message: string;
 } {
-  const res = importProjectFromJson(raw);
+  const res = importProjectFromJson(raw, adapter);
   if (!res.ok) {
     return { ok: false, message: res.error.message };
   }
@@ -98,7 +137,19 @@ export function parseImportedProject(raw: string): {
     ok: true,
     project: res.value.project,
     warnings: res.warnings,
+    conflictWithExistingId: res.value.conflictWithExistingId,
+    existingMetadata: res.value.existingMetadata,
   };
+}
+
+export function formatProjectJson(
+  project: ProjectState
+): { ok: true; json: string } | { ok: false; message: string } {
+  const exported = exportProjectToJson(project);
+  if (!exported.ok) {
+    return { ok: false, message: exported.error.message };
+  }
+  return { ok: true, json: exported.value };
 }
 
 export function downloadProjectJson(

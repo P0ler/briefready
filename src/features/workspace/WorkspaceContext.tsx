@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -42,12 +43,24 @@ import {
 import {
   deleteProjectState,
   downloadProjectJson,
+  isVersionConflictError,
   listAllSavedProjects,
+  loadProjectStateById,
   loadWorkspaceMeta,
   parseImportedProject,
   saveProjectState,
   saveWorkspaceMeta,
 } from './persistence';
+import {
+  addAppWarnings,
+  addProjectWarnings,
+  clearAppWarnings,
+  clearProjectWarnings,
+  createScopedWarningStore,
+  migrateProjectWarnings,
+  warningsForProject,
+  type ScopedWarningStore,
+} from './selectors';
 import {
   FOLDER_COLOR_ORDER,
   type AppScreen,
@@ -72,6 +85,15 @@ export interface WorkspaceErrorState {
   canOfferSample?: boolean;
 }
 
+export interface ProjectVersionConflict {
+  projectId: string;
+  code: 'VERSION_CONFLICT' | 'STALE_VERSION';
+  message: string;
+  unsavedProject: ProjectState;
+  latestSavedVersion: number | null;
+  dismissedBanner: boolean;
+}
+
 const makeStamp = () => ({
   now: new Date().toISOString(),
   revisionId: crypto.randomUUID(),
@@ -93,6 +115,9 @@ function hydrateInitialState(): {
   }
 
   const initialWarnings = [...stored.warnings];
+  if (stored.error) {
+    initialWarnings.push(stored.error);
+  }
   if (stored.corrupted.length > 0) {
     initialWarnings.push(
       `${stored.corrupted.length} corrupted saved project ${stored.corrupted.length === 1 ? 'entry was' : 'entries were'} skipped safely.`
@@ -209,7 +234,12 @@ export interface WorkspaceContextValue {
   clearError: () => void;
   warnings: string[];
   dismissWarnings: () => void;
+  dashboardWarnings: string[];
+  dismissDashboardWarnings: () => void;
   storageSaved: boolean;
+  activeVersionConflict: ProjectVersionConflict | null;
+  reloadLatestProjectVersion: () => boolean;
+  dismissVersionConflictBanner: () => void;
 
   proposal: ChangeProposal | null;
   discardProposal: () => void;
@@ -294,40 +324,160 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     initial.meta.clients[0]?.id ?? null
   );
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
-  const [error, setError] = useState<WorkspaceErrorState | null>(null);
-  const [warnings, setWarnings] = useState<string[]>(initial.initialWarnings);
-  const [storageSaved, setStorageSaved] = useState(true);
-  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
+  const [appError, setAppError] = useState<WorkspaceErrorState | null>(null);
+  const [errorsByProject, setErrorsByProject] = useState<
+    Record<string, WorkspaceErrorState | null>
+  >({});
+  const [warningStore, setWarningStore] = useState<ScopedWarningStore>(() =>
+    createScopedWarningStore(initial.initialWarnings)
+  );
+  const [metaStorageFailed, setMetaStorageFailed] = useState(false);
+  const [storageFailedByProject, setStorageFailedByProject] = useState<
+    Record<string, boolean>
+  >({});
+  const [proposalsByProject, setProposalsByProject] = useState<
+    Record<string, ChangeProposal | null>
+  >({});
+  const [versionConflictsByProject, setVersionConflictsByProject] = useState<
+    Record<string, ProjectVersionConflict>
+  >({});
   const abortRef = useRef<AbortController | null>(null);
+  const screenRef = useRef<AppScreen>(screen);
+  const activeProjectIdRef = useRef<string | null>(activeProjectId);
+  const busyProjectIdRef = useRef<string | null>(busyProjectId);
+  const versionConflictsRef = useRef<Record<string, ProjectVersionConflict>>(
+    versionConflictsByProject
+  );
+
+  useEffect(() => {
+    screenRef.current = screen;
+    activeProjectIdRef.current = activeProjectId;
+    busyProjectIdRef.current = busyProjectId;
+    versionConflictsRef.current = versionConflictsByProject;
+  });
+
+  const busy = busyProjectId !== null && busyProjectId === activeProjectId;
+  const storageSaved =
+    !metaStorageFailed &&
+    !(activeProjectId ? Boolean(storageFailedByProject[activeProjectId]) : false);
+
+  const setProjectError = useCallback(
+    (projectId: string | null, nextError: WorkspaceErrorState | null) => {
+      if (!projectId) {
+        setAppError(nextError);
+        return;
+      }
+      setErrorsByProject((prev) => ({ ...prev, [projectId]: nextError }));
+    },
+    []
+  );
+
+  const setProjectProposal = useCallback(
+    (projectId: string | null, nextProposal: ChangeProposal | null) => {
+      if (!projectId) return;
+      setProposalsByProject((prev) => ({ ...prev, [projectId]: nextProposal }));
+    },
+    []
+  );
+
+  const appendProjectWarnings = useCallback(
+    (projectId: string | null, incoming: readonly string[]) => {
+      if (incoming.length === 0) return;
+      if (!projectId) {
+        setWarningStore((prev) => addAppWarnings(prev, incoming));
+        return;
+      }
+      setWarningStore((prev) => addProjectWarnings(prev, projectId, incoming));
+    },
+    []
+  );
 
   const commitMeta = useCallback(
     (updater: (prev: WorkspaceMetaStore) => WorkspaceMetaStore) => {
       setMeta((prev) => {
         const next = updater(prev);
         const ok = saveWorkspaceMeta(next);
-        setStorageSaved(ok);
+        setMetaStorageFailed(!ok);
         return next;
       });
     },
     []
   );
 
-  const persistProject = useCallback((project: ProjectState): boolean => {
-    const res = saveProjectState(project);
-    if (!res.ok) {
-      setStorageSaved(false);
-      setWarnings((prev) => [...new Set([...prev, res.error.message])]);
-      return false;
-    }
-    setStorageSaved(true);
-    if (res.warnings.length > 0) {
-      setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
-    }
-    setProjectsById((prev) => ({ ...prev, [project.id]: project }));
-    return true;
-  }, []);
+  const persistProject = useCallback(
+    (
+      project: ProjectState,
+      options?: { allowOverwrite?: boolean }
+    ): boolean => {
+      // Prevent repeated automatic save attempts while an unresolved version
+      // conflict exists on this project — keep the newer saved history safe
+      // and retain the user's latest unsaved snapshot for recovery/export.
+      const existingConflict = versionConflictsRef.current[project.id];
+      if (existingConflict && !options?.allowOverwrite) {
+        setStorageFailedByProject((prev) => ({ ...prev, [project.id]: true }));
+        setVersionConflictsByProject((prev) => ({
+          ...prev,
+          [project.id]: {
+            ...existingConflict,
+            unsavedProject: project,
+            dismissedBanner: false,
+          },
+        }));
+        return false;
+      }
+
+      const res = saveProjectState(
+        project,
+        undefined,
+        options?.allowOverwrite ? { allowOverwrite: true } : undefined
+      );
+      if (!res.ok) {
+        setStorageFailedByProject((prev) => ({ ...prev, [project.id]: true }));
+        if (isVersionConflictError(res.error.code)) {
+          const latestSaved = loadProjectStateById(project.id);
+          setVersionConflictsByProject((prev) => ({
+            ...prev,
+            [project.id]: {
+              projectId: project.id,
+              code: res.error.code as 'VERSION_CONFLICT' | 'STALE_VERSION',
+              message: res.error.message,
+              unsavedProject: project,
+              latestSavedVersion: latestSaved.ok ? latestSaved.value.version : null,
+              dismissedBanner: false,
+            },
+          }));
+          return false;
+        }
+        setWarningStore((prev) =>
+          addProjectWarnings(prev, project.id, [res.error.message])
+        );
+        return false;
+      }
+
+      setStorageFailedByProject((prev) => {
+        if (!(project.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[project.id];
+        return next;
+      });
+      setVersionConflictsByProject((prev) => {
+        if (!(project.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[project.id];
+        return next;
+      });
+      if (res.warnings.length > 0) {
+        setWarningStore((prev) =>
+          addProjectWarnings(prev, project.id, res.warnings)
+        );
+      }
+      setProjectsById((prev) => ({ ...prev, [project.id]: project }));
+      return true;
+    },
+    []
+  );
 
   const activeMeta = useMemo(
     () => meta.projects.find((p) => p.id === activeProjectId) ?? null,
@@ -362,7 +512,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Client CRUD
   const selectClient = useCallback((clientId: string) => {
     setSelectedClientId(clientId);
-    setError(null);
+    setAppError(null);
   }, []);
 
   const createClient = useCallback(
@@ -408,6 +558,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         for (const proj of clientProjects) delete next[proj.id];
         return next;
       });
+      setWarningStore((prev) => {
+        let next = prev;
+        for (const proj of clientProjects) {
+          next = clearProjectWarnings(next, proj.id);
+        }
+        return next;
+      });
+      setErrorsByProject((prev) => {
+        const next = { ...prev };
+        for (const proj of clientProjects) delete next[proj.id];
+        return next;
+      });
+      setProposalsByProject((prev) => {
+        const next = { ...prev };
+        for (const proj of clientProjects) delete next[proj.id];
+        return next;
+      });
+      setVersionConflictsByProject((prev) => {
+        const next = { ...prev };
+        for (const proj of clientProjects) delete next[proj.id];
+        return next;
+      });
+      setStorageFailedByProject((prev) => {
+        const next = { ...prev };
+        for (const proj of clientProjects) delete next[proj.id];
+        return next;
+      });
       commitMeta((prev) => {
         const remainingClients = prev.clients.filter((c) => c.id !== clientId);
         if (selectedClientId === clientId) {
@@ -421,7 +598,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       });
       if (clientProjects.some((p) => p.id === activeProjectId)) {
         setActiveProjectId(null);
-        setProposal(null);
         setScreen('dashboard');
       }
     },
@@ -455,12 +631,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }));
       setSelectedClientId(clientId);
       setActiveProjectId(id);
-      setProposal(null);
-      setError(null);
+      setProjectProposal(id, null);
+      setProjectError(id, null);
       setSection('input');
       setScreen('project');
     },
-    [commitMeta]
+    [commitMeta, setProjectError, setProjectProposal]
   );
 
   const renameProject = useCallback(
@@ -501,13 +677,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         delete next[projectId];
         return next;
       });
+      setWarningStore((prev) => clearProjectWarnings(prev, projectId));
+      setErrorsByProject((prev) => {
+        const next = { ...prev };
+        delete next[projectId];
+        return next;
+      });
+      setProposalsByProject((prev) => {
+        const next = { ...prev };
+        delete next[projectId];
+        return next;
+      });
+      setVersionConflictsByProject((prev) => {
+        const next = { ...prev };
+        delete next[projectId];
+        return next;
+      });
+      setStorageFailedByProject((prev) => {
+        const next = { ...prev };
+        delete next[projectId];
+        return next;
+      });
       commitMeta((prev) => ({
         ...prev,
         projects: prev.projects.filter((p) => p.id !== projectId),
       }));
       if (activeProjectId === projectId) {
         setActiveProjectId(null);
-        setProposal(null);
         setScreen('dashboard');
       }
     },
@@ -520,8 +716,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!folder) return;
       setSelectedClientId(folder.clientId);
       setActiveProjectId(projectId);
-      setProposal(null);
-      setError(null);
       const hasAnalysis = Boolean(projectsById[projectId]);
       setSection(initialSection ?? (hasAnalysis ? 'analysis' : 'input'));
       setScreen('project');
@@ -531,7 +725,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const openNewAnalysisFromLanding = useCallback(() => {
-    setError(null);
+    setAppError(null);
     setScreen('dashboard');
     window.scrollTo(0, 0);
   }, []);
@@ -556,8 +750,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       setSelectedClientId(existingSample.clientId);
       setActiveProjectId(SAMPLE_PROJECT_ID);
-      setProposal(null);
-      setError(null);
+      setProjectProposal(SAMPLE_PROJECT_ID, null);
+      setProjectError(SAMPLE_PROJECT_ID, null);
       setSection('analysis');
       setScreen('project');
       window.scrollTo(0, 0);
@@ -592,10 +786,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }));
     setSelectedClientId(client.id);
     setActiveProjectId(SAMPLE_PROJECT_ID);
+    setProjectProposal(SAMPLE_PROJECT_ID, null);
+    setProjectError(SAMPLE_PROJECT_ID, null);
     setSection('analysis');
     setScreen('project');
     window.scrollTo(0, 0);
-  }, [meta.projects, meta.clients, projectsById, persistProject, createClient, commitMeta]);
+  }, [
+    meta.projects,
+    meta.clients,
+    projectsById,
+    persistProject,
+    createClient,
+    commitMeta,
+    setProjectError,
+    setProjectProposal,
+  ]);
 
   // Request draft & analysis
   const setDraftRequestText = useCallback(
@@ -626,50 +831,81 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       isSample: true,
       briefDraft: null,
     }));
-    setProposal(null);
-    setError(null);
+    setProjectProposal(activeProjectId, null);
+    setProjectError(activeProjectId, null);
+    setWarningStore((prev) => clearProjectWarnings(prev, activeProjectId));
     setSection('analysis');
-  }, [activeProjectId, activeMeta?.draftRequestText, projectsById, persistProject, updateActiveMeta]);
+  }, [
+    activeProjectId,
+    activeMeta?.draftRequestText,
+    projectsById,
+    persistProject,
+    updateActiveMeta,
+    setProjectError,
+    setProjectProposal,
+  ]);
 
   const analyseRequest = useCallback(
     async (text: string) => {
-      if (!activeProjectId) return;
+      const originProjectId = activeProjectId;
+      if (!originProjectId) return;
       const trimmed = text.trim();
       if (!trimmed) {
-        setError({
+        setProjectError(originProjectId, {
           message: "Paste your client's original project request first.",
           retryable: false,
         });
         return;
       }
 
-      if (projectsById[activeProjectId] && !window.confirm('Analyse again? This replaces the current points, answers and client replies for this project.')) return;
+      if (projectsById[originProjectId] && !window.confirm('Analyse again? This replaces the current points, answers and client replies for this project.')) return;
 
       const controller = new AbortController();
       abortRef.current = controller;
-      setBusy(true);
+      setBusyProjectId(originProjectId);
       setBusyLabel('Analysing request and checking exact source quotes…');
-      setError(null);
+      setProjectError(originProjectId, null);
 
       try {
         const result = await analyseClientRequest(text, controller.signal);
-        const oldId = activeProjectId;
         const newProject = result.project;
 
         // Keep authoritative ProjectState.id intact; migrate folder meta to match
         if (!persistProject(newProject)) return;
-        if (oldId !== newProject.id && projectsById[oldId]) {
-          deleteProjectState(oldId);
-          setProjectsById((prev) => {
+        if (originProjectId !== newProject.id) {
+          if (projectsById[originProjectId]) {
+            deleteProjectState(originProjectId);
+            setProjectsById((prev) => {
+              const next = { ...prev };
+              delete next[originProjectId];
+              return next;
+            });
+          }
+          setErrorsByProject((prev) => {
             const next = { ...prev };
-            delete next[oldId];
+            delete next[originProjectId];
+            return next;
+          });
+          setProposalsByProject((prev) => {
+            const next = { ...prev };
+            delete next[originProjectId];
+            return next;
+          });
+          setVersionConflictsByProject((prev) => {
+            const next = { ...prev };
+            delete next[originProjectId];
+            return next;
+          });
+          setStorageFailedByProject((prev) => {
+            const next = { ...prev };
+            delete next[originProjectId];
             return next;
           });
         }
         commitMeta((prev) => ({
           ...prev,
           projects: prev.projects.map((p) =>
-            p.id === oldId
+            p.id === originProjectId
               ? {
                   ...p,
                   id: newProject.id,
@@ -688,45 +924,65 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               : p
           ),
         }));
-        setActiveProjectId(newProject.id);
-        setProposal(null);
-        if (result.warnings.length > 0) {
-          setWarnings((prev) => [...new Set([...prev, ...result.warnings])]);
+        setProjectProposal(newProject.id, null);
+        setProjectError(newProject.id, null);
+        setWarningStore((prev) =>
+          migrateProjectWarnings(prev, originProjectId, newProject.id, result.warnings)
+        );
+        // Guard against delayed async completion after user switched projects or screens
+        if (
+          screenRef.current === 'project' &&
+          activeProjectIdRef.current === originProjectId
+        ) {
+          setActiveProjectId(newProject.id);
+          setSection('analysis');
         }
-        setSection('analysis');
       } catch (e) {
         if (e instanceof WorkspaceApiError) {
-          setError({
+          setProjectError(originProjectId, {
             message: e.message,
             retryable: e.retryable,
             canOfferSample: e.code === 'PROVIDER_ERROR' || e.code === 'NETWORK_ERROR',
           });
         } else {
-          setError({
+          setProjectError(originProjectId, {
             message: 'Something went wrong while analysing the request. Try again.',
             retryable: true,
             canOfferSample: true,
           });
         }
       } finally {
-        setBusy(false);
-        setBusyLabel(null);
+        if (busyProjectIdRef.current === originProjectId) {
+          setBusyProjectId(null);
+          setBusyLabel(null);
+        }
       }
     },
-    [activeProjectId, projectsById, persistProject, commitMeta]
+    [
+      activeProjectId,
+      projectsById,
+      persistProject,
+      commitMeta,
+      setProjectError,
+      setProjectProposal,
+    ]
   );
 
   // Authoritative engine commands
   const runCommands = useCallback(
     (...commands: EngineCommand[]): boolean => {
       if (!activeProject) return false;
+      const projectId = activeProject.id;
       let next = activeProject;
       const collectedWarnings: string[] = [];
 
       for (const cmd of commands) {
         const res = cmd({ project: next, ...makeStamp() });
         if (!res.ok) {
-          setError({ message: res.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: res.error.message,
+            retryable: false,
+          });
           return false;
         }
         next = res.value;
@@ -735,85 +991,100 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      persistProject(next);
-      setError(null);
-      if (collectedWarnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...collectedWarnings])]);
+      if (!persistProject(next)) {
+        return false;
       }
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, collectedWarnings);
       return true;
     },
-    [activeProject, persistProject]
+    [activeProject, persistProject, setProjectError, appendProjectWarnings]
   );
 
   // ClarifyLoop reply handling
   const readClientReply = useCallback(
     async (replyText: string, forceSample = false) => {
       if (!activeProject) return;
+      const originProject = activeProject;
+      const originProjectId = originProject.id;
+      const originIsSample = Boolean(activeMeta?.isSample);
       if (!replyText.trim()) {
-        setError({ message: "Paste the client's reply first.", retryable: false });
+        setProjectError(originProjectId, {
+          message: "Paste the client's reply first.",
+          retryable: false,
+        });
         return;
       }
 
-      if (forceSample || (activeMeta?.isSample && replyText.trim() === briefSampleReplyText.trim())) {
+      if (forceSample || (originIsSample && replyText.trim() === briefSampleReplyText.trim())) {
         const { now, revisionId: proposalId } = makeStamp();
         const built = buildProposalFromReply({
-          project: activeProject,
+          project: originProject,
           source: exampleReplySource(now, replyText),
-          replyDraft: briefSampleReplyDraft(activeProject, replyText),
+          replyDraft: briefSampleReplyDraft(originProject, replyText),
           proposalId,
         });
         if (!built.ok) {
-          setError({ message: built.error.message, retryable: false });
+          setProjectError(originProjectId, {
+            message: built.error.message,
+            retryable: false,
+          });
           return;
         }
-        setProposal(built.value);
-        setError(null);
-        if (built.warnings.length > 0) {
-          setWarnings((prev) => [...new Set([...prev, ...built.warnings])]);
-        }
+        setProjectProposal(originProjectId, built.value);
+        setProjectError(originProjectId, null);
+        appendProjectWarnings(originProjectId, built.warnings);
         return;
       }
 
       const controller = new AbortController();
       abortRef.current = controller;
-      setBusy(true);
+      setBusyProjectId(originProjectId);
       setBusyLabel('Reading client reply and verifying quotes…');
-      setError(null);
+      setProjectError(originProjectId, null);
 
       try {
         const res = await analyseClientReply(
-          activeProject,
+          originProject,
           replyText,
           controller.signal
         );
-        setProposal(res.proposal);
-        if (res.warnings.length > 0) {
-          setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
-        }
+        // Always associate reply proposals & warnings strictly with originProjectId
+        setProjectProposal(originProjectId, res.proposal);
+        appendProjectWarnings(originProjectId, res.warnings);
       } catch (e) {
         if (e instanceof WorkspaceApiError) {
-          setError({
+          setProjectError(originProjectId, {
             message: e.message,
             retryable: e.retryable,
-            canOfferSample: activeMeta?.isSample,
+            canOfferSample: originIsSample,
           });
         } else {
-          setError({
+          setProjectError(originProjectId, {
             message: 'Could not interpret the client reply. Try again.',
             retryable: true,
           });
         }
       } finally {
-        setBusy(false);
-        setBusyLabel(null);
+        if (busyProjectIdRef.current === originProjectId) {
+          setBusyProjectId(null);
+          setBusyLabel(null);
+        }
       }
     },
-    [activeProject, activeMeta?.isSample]
+    [
+      activeProject,
+      activeMeta?.isSample,
+      setProjectError,
+      setProjectProposal,
+      appendProjectWarnings,
+    ]
   );
 
   const applyApprovedProposal = useCallback(
     (approved: ChangeProposal): boolean => {
       if (!activeProject) return false;
+      const projectId = activeProject.id;
       const stamp = makeStamp();
 
       // E12.1 Explicit Authorization: upgrade any builder-selected pendingChange
@@ -843,7 +1114,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           verifiedAt: stamp.now,
         });
         if (!authRes.ok) {
-          setError({ message: authRes.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: authRes.error.message,
+            retryable: false,
+          });
           return false;
         }
         readyProposal = authRes.value;
@@ -855,7 +1129,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ...stamp,
       });
       if (!res.ok) {
-        setError({ message: res.error.message, retryable: false });
+        setProjectError(projectId, {
+          message: res.error.message,
+          retryable: false,
+        });
         return false;
       }
       let next = res.value;
@@ -878,15 +1155,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
         if (reviewed.ok) next = reviewed.value;
       }
-      persistProject(next);
-      setProposal(null);
-      setError(null);
-      if (res.warnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+      if (!persistProject(next)) {
+        return false;
       }
+      setProjectProposal(projectId, null);
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, res.warnings);
       return true;
     },
-    [activeProject, persistProject]
+    [
+      activeProject,
+      persistProject,
+      setProjectError,
+      setProjectProposal,
+      appendProjectWarnings,
+    ]
   );
 
   /**
@@ -984,6 +1267,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!activeProject) {
         return { ok: false, message: 'No active project loaded.' };
       }
+      const projectId = activeProject.id;
       const decision = activeProject.decisions.find(
         (d) => d.id === input.decisionId
       );
@@ -996,7 +1280,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const resolvedEv = resolveConfirmationEvidence(activeProject, input);
       if (!resolvedEv.ok) {
-        setError({ message: resolvedEv.message, retryable: false });
+        setProjectError(projectId, {
+          message: resolvedEv.message,
+          retryable: false,
+        });
         return resolvedEv;
       }
 
@@ -1009,7 +1296,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         revisionId,
       });
       if (!bindingRes.ok) {
-        setError({ message: bindingRes.error.message, retryable: false });
+        setProjectError(projectId, {
+          message: bindingRes.error.message,
+          retryable: false,
+        });
         return { ok: false, message: bindingRes.error.message };
       }
 
@@ -1026,18 +1316,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         revisionId,
       });
       if (!nextRes.ok) {
-        setError({ message: nextRes.error.message, retryable: false });
+        setProjectError(projectId, {
+          message: nextRes.error.message,
+          retryable: false,
+        });
         return { ok: false, message: nextRes.error.message };
       }
 
-      persistProject(nextRes.value);
-      setError(null);
-      if (nextRes.warnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...nextRes.warnings])]);
+      if (!persistProject(nextRes.value)) {
+        return {
+          ok: false,
+          message: 'Could not save because a newer project version exists.',
+        };
       }
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, nextRes.warnings);
       return { ok: true };
     },
-    [activeProject, persistProject, resolveConfirmationEvidence]
+    [
+      activeProject,
+      persistProject,
+      resolveConfirmationEvidence,
+      setProjectError,
+      appendProjectWarnings,
+    ]
   );
 
   const applyPendingChangesBatch = useCallback(
@@ -1050,13 +1352,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!activeProject) {
         return { ok: false, message: 'No active project loaded.' };
       }
+      const projectId = activeProject.id;
       if (input.decisionIds.length === 0) {
         return { ok: false, message: 'Select at least one deferred change to authorize.' };
       }
 
       const resolvedEv = resolveConfirmationEvidence(activeProject, input);
       if (!resolvedEv.ok) {
-        setError({ message: resolvedEv.message, retryable: false });
+        setProjectError(projectId, {
+          message: resolvedEv.message,
+          retryable: false,
+        });
         return resolvedEv;
       }
 
@@ -1068,7 +1374,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         );
         if (!decision?.pendingChange || decision.pendingChange.status !== 'pending') {
           const msg = `Decision "${decisionId}" does not have an open deferred change.`;
-          setError({ message: msg, retryable: false });
+          setProjectError(projectId, { message: msg, retryable: false });
           return { ok: false, message: msg };
         }
         const bindingRes = buildBuilderAuthorizationBinding({
@@ -1078,7 +1384,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           verifiedAt: now,
         });
         if (!bindingRes.ok) {
-          setError({ message: bindingRes.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: bindingRes.error.message,
+            retryable: false,
+          });
           return { ok: false, message: bindingRes.error.message };
         }
         approvals.push({
@@ -1097,19 +1406,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         revisionId,
       });
       if (!batchRes.ok) {
-        setError({ message: batchRes.error.message, retryable: false });
+        setProjectError(projectId, {
+          message: batchRes.error.message,
+          retryable: false,
+        });
         return { ok: false, message: batchRes.error.message };
       }
 
-      persistProject(batchRes.value);
-      setProposal(null);
-      setError(null);
-      if (batchRes.warnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...batchRes.warnings])]);
+      if (!persistProject(batchRes.value)) {
+        return {
+          ok: false,
+          message: 'Could not save because a newer project version exists.',
+        };
       }
+      setProjectProposal(projectId, null);
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, batchRes.warnings);
       return { ok: true };
     },
-    [activeProject, persistProject, resolveConfirmationEvidence]
+    [
+      activeProject,
+      persistProject,
+      resolveConfirmationEvidence,
+      setProjectError,
+      setProjectProposal,
+      appendProjectWarnings,
+    ]
   );
 
   const clearItemConditionalScope = useCallback(
@@ -1123,9 +1445,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!activeProject) {
         return { ok: false, message: 'No active project loaded.' };
       }
+      const projectId = activeProject.id;
       const resolvedEv = resolveConfirmationEvidence(activeProject, input);
       if (!resolvedEv.ok) {
-        setError({ message: resolvedEv.message, retryable: false });
+        setProjectError(projectId, {
+          message: resolvedEv.message,
+          retryable: false,
+        });
         return resolvedEv;
       }
 
@@ -1139,30 +1465,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         revisionId,
       });
       if (!clearedRes.ok) {
-        setError({ message: clearedRes.error.message, retryable: false });
+        setProjectError(projectId, {
+          message: clearedRes.error.message,
+          retryable: false,
+        });
         return { ok: false, message: clearedRes.error.message };
       }
 
-      persistProject(clearedRes.value);
-      setError(null);
-      if (clearedRes.warnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...clearedRes.warnings])]);
+      if (!persistProject(clearedRes.value)) {
+        return {
+          ok: false,
+          message: 'Could not save because a newer project version exists.',
+        };
       }
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, clearedRes.warnings);
       return { ok: true };
     },
-    [activeProject, persistProject, resolveConfirmationEvidence]
+    [
+      activeProject,
+      persistProject,
+      resolveConfirmationEvidence,
+      setProjectError,
+      appendProjectWarnings,
+    ]
   );
 
   // Import / export
   const importProjectFile = useCallback(
     async (file: File) => {
+      const reportImportError = (message: string) => {
+        if (screenRef.current === 'project' && activeProjectIdRef.current) {
+          setProjectError(activeProjectIdRef.current, {
+            message,
+            retryable: false,
+          });
+        } else {
+          setAppError({ message, retryable: false });
+        }
+      };
+
       const text = await file.text().catch(() => '');
       const parsed = parseImportedProject(text);
       if (!parsed.ok) {
-        setError({
-          message: `${parsed.message} Your existing projects were left unchanged.`,
-          retryable: false,
-        });
+        reportImportError(
+          `${parsed.message} Your existing projects were left unchanged.`
+        );
         return;
       }
       const imported = parsed.project;
@@ -1170,25 +1518,51 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         selectedClientId ?? meta.clients[0]?.id ?? createClient('Imported Projects').id;
 
       const mine = projectsById[imported.id];
-      if (mine && JSON.stringify(mine) !== JSON.stringify(imported)) {
+      const hasStoredConflict = parsed.conflictWithExistingId || Boolean(mine);
+      const isIdentical = Boolean(
+        mine && JSON.stringify(mine) === JSON.stringify(imported)
+      );
+
+      if (hasStoredConflict && !isIdentical) {
+        const versionHint = parsed.existingMetadata
+          ? ` (saved version ${parsed.existingMetadata.version}, file version ${imported.version})`
+          : '';
         if (
           !window.confirm(
-            'This project is already saved here and differs from the file. Replace the saved copy with the file? Changes made since the file was saved will be lost.'
+            `A saved project with this ID already exists${versionHint}. Replacing it will overwrite the existing project data and any changes made since the file was exported. Continue?`
           )
         ) {
           return;
         }
       }
-      // Atomic overwrite via saveProject({ allowOverwrite: true }) — never delete
-      // the existing persisted project before the replacement succeeds.
-      if (!persistProject(imported)) {
-        setError({
-          message:
-            'The file could not be saved in this browser. Your projects were left unchanged.',
-          retryable: false,
-        });
+
+      // Pass allowOverwrite: true ONLY for this explicitly confirmed JSON import
+      // replacement — never as a default on routine saves.
+      const saved = saveProjectState(
+        imported,
+        undefined,
+        hasStoredConflict && !isIdentical ? { allowOverwrite: true } : undefined
+      );
+      if (!saved.ok) {
+        reportImportError(
+          `${saved.error.message} Your existing projects were left unchanged.`
+        );
         return;
       }
+
+      setStorageFailedByProject((prev) => {
+        if (!(imported.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[imported.id];
+        return next;
+      });
+      setVersionConflictsByProject((prev) => {
+        if (!(imported.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[imported.id];
+        return next;
+      });
+      setProjectsById((prev) => ({ ...prev, [imported.id]: imported }));
       commitMeta((prev) => {
         const exists = prev.projects.some((p) => p.id === imported.id);
         const now = new Date().toISOString();
@@ -1226,26 +1600,102 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             ];
         return { ...prev, projects };
       });
-      if (parsed.warnings.length > 0) {
-        setWarnings((prev) => [...new Set([...prev, ...parsed.warnings])]);
-      }
+      appendProjectWarnings(imported.id, [...parsed.warnings, ...saved.warnings]);
       setSelectedClientId(targetClientId);
       setActiveProjectId(imported.id);
-      setProposal(null);
-      setError(null);
+      setProjectProposal(imported.id, null);
+      setProjectError(imported.id, null);
+      setAppError(null);
       setSection('analysis');
       setScreen('project');
     },
-    [selectedClientId, meta.clients, projectsById, createClient, persistProject, commitMeta]
+    [
+      selectedClientId,
+      meta.clients,
+      projectsById,
+      createClient,
+      commitMeta,
+      setProjectError,
+      setProjectProposal,
+      appendProjectWarnings,
+    ]
   );
 
   const exportActiveProject = useCallback(() => {
     if (!activeProject) return;
     const res = downloadProjectJson(activeProject, activeMeta?.name);
     if (!res.ok) {
-      setError({ message: res.message, retryable: false });
+      setProjectError(activeProject.id, {
+        message: res.message,
+        retryable: false,
+      });
     }
-  }, [activeProject, activeMeta?.name]);
+  }, [activeProject, activeMeta?.name, setProjectError]);
+
+  const reloadLatestProjectVersion = useCallback((): boolean => {
+    const projectId = activeProjectIdRef.current;
+    if (!projectId) return false;
+    const conflict = versionConflictsRef.current[projectId];
+    if (conflict) {
+      const confirmed = window.confirm(
+        'Loading the latest saved version will discard your unsaved local changes in this tab. Continue?'
+      );
+      if (!confirmed) return false;
+    }
+    const loaded = loadProjectStateById(projectId);
+    if (!loaded.ok) {
+      setProjectError(projectId, {
+        message: loaded.error.message,
+        retryable: false,
+      });
+      return false;
+    }
+    const latest = loaded.value;
+    setProjectsById((prev) => ({ ...prev, [projectId]: latest }));
+    commitMeta((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              name: latest.title || p.name,
+              draftRequestText: latest.sources[0]?.text ?? p.draftRequestText,
+              analysisOutdated: false,
+              updatedAt: latest.updatedAt,
+            }
+          : p
+      ),
+    }));
+    setVersionConflictsByProject((prev) => {
+      if (!(projectId in prev)) return prev;
+      const next = { ...prev };
+      delete next[projectId];
+      return next;
+    });
+    setStorageFailedByProject((prev) => {
+      if (!(projectId in prev)) return prev;
+      const next = { ...prev };
+      delete next[projectId];
+      return next;
+    });
+    setProjectProposal(projectId, null);
+    setProjectError(projectId, null);
+    appendProjectWarnings(projectId, loaded.warnings);
+    return true;
+  }, [appendProjectWarnings, commitMeta, setProjectError, setProjectProposal]);
+
+  const dismissVersionConflictBanner = useCallback(() => {
+    const projectId = activeProjectIdRef.current;
+    if (!projectId) return;
+    setVersionConflictsByProject((prev) => {
+      const existing = prev[projectId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [projectId]: { ...existing, dismissedBanner: true },
+      };
+    });
+  }, []);
 
   // Checklist & UI overlay operations
   const toggleChecklistItem = useCallback(
@@ -1342,6 +1792,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!activeProject) {
         return { ok: false, message: 'No active project loaded.' };
       }
+      const projectId = activeProject.id;
       const value = resolvedValue.trim();
       if (!value) {
         return { ok: false, message: 'Enter a resolved value first.' };
@@ -1381,7 +1832,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
 
         if (!built.ok) {
-          setError({ message: built.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: built.error.message,
+            retryable: false,
+          });
           return { ok: false, message: built.error.message };
         }
 
@@ -1404,7 +1858,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             verifiedAt: now,
           });
           if (!authRes.ok) {
-            setError({ message: authRes.error.message, retryable: false });
+            setProjectError(projectId, {
+              message: authRes.error.message,
+              retryable: false,
+            });
             return { ok: false, message: authRes.error.message };
           }
           proposalToApply = authRes.value;
@@ -1417,14 +1874,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           revisionId,
         });
         if (!applied.ok) {
-          setError({ message: applied.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: applied.error.message,
+            retryable: false,
+          });
           return { ok: false, message: applied.error.message };
         }
 
         const allWarnings = [...built.warnings, ...applied.warnings];
-        if (allWarnings.length > 0) {
-          setWarnings((prev) => [...new Set([...prev, ...allWarnings])]);
-        }
+        appendProjectWarnings(projectId, allWarnings);
 
         const updatedDecision = applied.value.decisions.find(
           (d) => d.id === decisionId
@@ -1436,12 +1894,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const reason =
             allWarnings[0] ??
             'The clarification was held open and not applied as a confirmed resolution.';
-          setError({ message: reason, retryable: false });
+          setProjectError(projectId, { message: reason, retryable: false });
           return { ok: false, message: reason };
         }
 
-        persistProject(applied.value);
-        setError(null);
+        if (!persistProject(applied.value)) {
+          return {
+            ok: false,
+            message: 'Could not save because a newer project version exists.',
+          };
+        }
+        setProjectError(projectId, null);
       } else {
         const decision = activeProject.decisions.find((d) => d.id === decisionId);
         if (
@@ -1450,7 +1913,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ) {
           const msg =
             'Confirming a deferred scope change requires verified client reply evidence.';
-          setError({ message: msg, retryable: false });
+          setProjectError(projectId, { message: msg, retryable: false });
           return { ok: false, message: msg };
         }
         // Manual entry without client evidence — explicitly tracked with evidence: []
@@ -1466,14 +1929,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           revisionId,
         });
         if (!res.ok) {
-          setError({ message: res.error.message, retryable: false });
+          setProjectError(projectId, {
+            message: res.error.message,
+            retryable: false,
+          });
           return { ok: false, message: res.error.message };
         }
-        persistProject(res.value);
-        setError(null);
-        if (res.warnings.length > 0) {
-          setWarnings((prev) => [...new Set([...prev, ...res.warnings])]);
+        if (!persistProject(res.value)) {
+          return {
+            ok: false,
+            message: 'Could not save because a newer project version exists.',
+          };
         }
+        setProjectError(projectId, null);
+        appendProjectWarnings(projectId, res.warnings);
       }
 
       if (addAsInternalTask) {
@@ -1486,7 +1955,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     },
-    [activeProject, persistProject, addManualChecklistItem]
+    [
+      activeProject,
+      persistProject,
+      addManualChecklistItem,
+      setProjectError,
+      appendProjectWarnings,
+    ]
   );
 
   const addCustomQuestion = useCallback(
@@ -1644,6 +2119,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [updateActiveMeta]
   );
 
+  const activeError =
+    screen === 'project' && activeProjectId
+      ? (errorsByProject[activeProjectId] ?? null)
+      : appError;
+
+  const activeWarnings = useMemo(
+    () => warningsForProject(warningStore, activeProjectId),
+    [warningStore, activeProjectId]
+  );
+
+  const activeProposal = activeProjectId
+    ? (proposalsByProject[activeProjectId] ?? null)
+    : null;
+
+  const activeVersionConflict = activeProjectId
+    ? (versionConflictsByProject[activeProjectId] ?? null)
+    : null;
+
   const value: WorkspaceContextValue = {
     screen,
     setScreen,
@@ -1671,13 +2164,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     openSampleFromLanding,
     busy,
     busyLabel,
-    error,
-    clearError: () => setError(null),
-    warnings,
-    dismissWarnings: () => setWarnings([]),
+    error: activeError,
+    clearError: () => {
+      if (screen === 'project' && activeProjectId) {
+        setProjectError(activeProjectId, null);
+      } else {
+        setAppError(null);
+      }
+    },
+    warnings: activeWarnings,
+    dismissWarnings: () => {
+      if (activeProjectId) {
+        setWarningStore((prev) => clearProjectWarnings(prev, activeProjectId));
+      }
+    },
+    dashboardWarnings: warningStore.appWarnings,
+    dismissDashboardWarnings: () => setWarningStore(clearAppWarnings),
     storageSaved,
-    proposal,
-    discardProposal: () => setProposal(null),
+    activeVersionConflict,
+    reloadLatestProjectVersion,
+    dismissVersionConflictBanner,
+    proposal: activeProposal,
+    discardProposal: () => {
+      if (activeProjectId) {
+        setProjectProposal(activeProjectId, null);
+      }
+    },
     setDraftRequestText,
     analyseRequest,
     loadSampleIntoActiveProject,

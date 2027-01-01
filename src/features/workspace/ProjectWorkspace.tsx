@@ -1,11 +1,23 @@
 'use client';
 
-import { ArrowLeftIcon, DownloadIcon, HomeIcon } from './icons';
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  HomeIcon,
+  RotateCcwIcon,
+  XIcon,
+} from './icons';
 import { ClientQuestionsSection } from './ClientQuestionsSection';
 import { DeliverablesChecklistSection } from './DeliverablesChecklistSection';
 import { EditableBriefSection } from './EditableBriefSection';
 import { NavGeometricStrip } from './GeometricArt';
 import { LiquidGlassNav } from './LiquidGlassNav';
+import { downloadProjectJson, formatProjectJson } from './persistence';
+import { CopyActionButton } from './primitives';
 import {
   ReadinessSection,
   RequirementHistorySection,
@@ -14,7 +26,10 @@ import { RequestInputSection } from './RequestInputSection';
 import { RequirementAnalysisSection } from './RequirementAnalysisSection';
 import type { WorkspaceSection } from './types';
 import { WarningBanner } from './WarningBanner';
-import { useWorkspaceContext } from './WorkspaceContext';
+import {
+  useWorkspaceContext,
+  type ProjectVersionConflict,
+} from './WorkspaceContext';
 
 const WORKSPACE_TABS: {
   id: WorkspaceSection;
@@ -30,17 +45,165 @@ const WORKSPACE_TABS: {
   { id: 'history', label: 'History', requiresProject: true },
 ];
 
+function VersionConflictBanner({
+  conflict,
+  projectName,
+  onLoadLatest,
+  onDismiss,
+}: {
+  conflict: ProjectVersionConflict;
+  projectName: string;
+  onLoadLatest: () => void;
+  onDismiss: () => void;
+}) {
+  const [showDetails, setShowDetails] = useState(false);
+
+  const unsavedJson = useMemo(() => {
+    const formatted = formatProjectJson(conflict.unsavedProject);
+    return formatted.ok ? formatted.json : null;
+  }, [conflict.unsavedProject]);
+
+  if (conflict.dismissedBanner) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BA1A1A]/35 bg-[#FCE4DC]/85 px-4 py-2.5 text-[13px] text-[#1A1B1F]"
+      >
+        <div className="flex items-center gap-2">
+          <AlertTriangleIcon size={15} className="shrink-0 text-[#BA1A1A]" />
+          <span className="font-semibold">
+            A newer project version exists — local edits in this tab are not
+            saved.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onLoadLatest}
+          className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#1A1B1F] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#33353C]"
+        >
+          <RotateCcwIcon size={13} />
+          Load latest version
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="alert"
+      className="rounded-2xl border border-[#BA1A1A]/35 bg-[#FCE4DC] px-5 py-4 text-[#1A1B1F]"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <AlertTriangleIcon
+            size={18}
+            className="mt-0.5 shrink-0 text-[#BA1A1A]"
+          />
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-[#1A1B1F]">
+              A newer project version exists.
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-[#43474F]">
+              This project was updated elsewhere. Your latest changes have not
+              been saved. Load the latest version before continuing.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          aria-label="Close notice (conflict stays active)"
+          title="Close notice without resolving conflict"
+          onClick={onDismiss}
+          className="br-icon-btn -mr-1 -mt-1 shrink-0"
+        >
+          <XIcon size={15} />
+        </button>
+      </div>
+
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onLoadLatest}
+          className="br-btn-charcoal"
+        >
+          <RotateCcwIcon size={14} />
+          Load latest version
+        </button>
+
+        {unsavedJson && (
+          <CopyActionButton
+            text={unsavedJson}
+            label="Copy unsaved JSON"
+            variant="outline"
+          />
+        )}
+
+        <button
+          type="button"
+          onClick={() =>
+            downloadProjectJson(
+              conflict.unsavedProject,
+              `${projectName}-unsaved-backup`
+            )
+          }
+          className="br-btn-outline"
+        >
+          <DownloadIcon size={14} />
+          Download unsaved backup
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={showDetails}
+          onClick={() => setShowDetails((v) => !v)}
+          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#43474F] hover:bg-white/60 hover:text-[#1A1B1F]"
+        >
+          {showDetails ? (
+            <ChevronDownIcon size={13} />
+          ) : (
+            <ChevronRightIcon size={13} />
+          )}
+          Details
+        </button>
+      </div>
+
+      {showDetails && (
+        <div className="mt-3 rounded-xl border border-[#BA1A1A]/20 bg-white/80 px-3.5 py-2.5 text-xs text-[#43474F]">
+          <p className="font-semibold text-[#1A1B1F]">
+            Code: <span className="br-mono">{conflict.code}</span>
+            {conflict.latestSavedVersion !== null && (
+              <>
+                {' '}
+                · Saved version: v{conflict.latestSavedVersion} · Local
+                attempt: v{conflict.unsavedProject.version}
+              </>
+            )}
+          </p>
+          <p className="mt-1">{conflict.message}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProjectWorkspace() {
   const {
     setScreen,
     section,
     setSection,
+    activeProjectId,
     activeMeta,
     activeProject,
     activeClient,
+    error,
+    clearError,
     warnings,
     dismissWarnings,
     storageSaved,
+    activeVersionConflict,
+    reloadLatestProjectVersion,
+    dismissVersionConflictBanner,
     exportActiveProject,
   } = useWorkspaceContext();
 
@@ -137,10 +300,38 @@ export function ProjectWorkspace() {
         </div>
       </header>
 
-      {/* Non-blocking Warnings & Storage Notice */}
-      {(!storageSaved || warnings.length > 0) && (
-        <div className="mx-auto w-full max-w-[86rem] space-y-2 px-6 pt-4">
-          {!storageSaved && (
+      {/* Project-Scoped Version Conflict, Errors, Warnings & Storage Notice */}
+      {(activeVersionConflict ||
+        (error && section !== 'input' && section !== 'questions') ||
+        !storageSaved ||
+        warnings.length > 0) && (
+        <div className="mx-auto w-full max-w-[86rem] space-y-2.5 px-6 pt-4">
+          {activeVersionConflict && (
+            <VersionConflictBanner
+              conflict={activeVersionConflict}
+              projectName={activeMeta.name}
+              onLoadLatest={() => {
+                reloadLatestProjectVersion();
+              }}
+              onDismiss={dismissVersionConflictBanner}
+            />
+          )}
+          {error && section !== 'input' && section !== 'questions' && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC] px-4 py-3 text-sm font-medium text-[#BA1A1A]"
+            >
+              <span>{error.message}</span>
+              <button
+                type="button"
+                onClick={clearError}
+                className="cursor-pointer text-xs font-semibold underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {!storageSaved && !activeVersionConflict && (
             <p
               role="status"
               className="rounded-xl border border-[#E5A114]/45 bg-[#FFF0D9] px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
@@ -161,8 +352,11 @@ export function ProjectWorkspace() {
         </div>
       )}
 
-      {/* Active Section Content */}
-      <main className="mx-auto w-full max-w-[86rem] flex-1 px-6 py-7">
+      {/* Active Section Content — keyed by project ID so switching projects clears stale section-local notices without ever unmounting while typing */}
+      <main
+        key={activeProjectId ?? 'no-project'}
+        className="mx-auto w-full max-w-[86rem] flex-1 px-6 py-7"
+      >
         {section === 'input' && <RequestInputSection />}
         {section === 'analysis' && activeProject && <RequirementAnalysisSection />}
         {section === 'questions' && activeProject && <ClientQuestionsSection />}

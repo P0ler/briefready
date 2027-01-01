@@ -1374,6 +1374,121 @@ export function formatStateChangeLabel(change: StateChange): string {
   }
 }
 
+export interface DashboardReadinessBadge {
+  label: 'Brief ready' | 'Review required' | 'Blocked before quoting';
+  tone: 'ready' | 'review' | 'blocked';
+  bg: string;
+  fg: string;
+}
+
+/**
+ * Derives the compact dashboard folder readiness indicator directly from the
+ * authoritative `computeReadiness` ScopeGuard assessment (never hardcoded).
+ */
+export function dashboardReadinessStatus(
+  project: ProjectState
+): DashboardReadinessBadge {
+  const readiness = computeReadiness(project);
+  if (readiness.statusLabel === 'Blocked before quoting') {
+    return {
+      label: 'Blocked before quoting',
+      tone: 'blocked',
+      bg: '#FCE4DC',
+      fg: '#BA1A1A',
+    };
+  }
+  if (readiness.statusLabel === 'Review required') {
+    return {
+      label: 'Review required',
+      tone: 'review',
+      bg: '#FFF0D9',
+      fg: '#8A5800',
+    };
+  }
+  return {
+    label: 'Brief ready',
+    tone: 'ready',
+    bg: '#E2ECE0',
+    fg: '#1A1B1F',
+  };
+}
+
+export interface ScopedWarningStore {
+  appWarnings: string[];
+  byProject: Record<string, string[]>;
+}
+
+export function createScopedWarningStore(
+  initialAppWarnings: readonly string[] = []
+): ScopedWarningStore {
+  return {
+    appWarnings: [...new Set(initialAppWarnings)],
+    byProject: {},
+  };
+}
+
+export function addProjectWarnings(
+  store: ScopedWarningStore,
+  projectId: string,
+  incoming: readonly string[]
+): ScopedWarningStore {
+  if (!projectId || incoming.length === 0) return store;
+  const existing = store.byProject[projectId] ?? [];
+  const merged = [...new Set([...existing, ...incoming])];
+  return {
+    ...store,
+    byProject: { ...store.byProject, [projectId]: merged },
+  };
+}
+
+export function clearProjectWarnings(
+  store: ScopedWarningStore,
+  projectId: string
+): ScopedWarningStore {
+  if (!projectId || !(projectId in store.byProject)) return store;
+  const next = { ...store.byProject };
+  delete next[projectId];
+  return { ...store, byProject: next };
+}
+
+export function migrateProjectWarnings(
+  store: ScopedWarningStore,
+  oldProjectId: string,
+  newProjectId: string,
+  incoming: readonly string[] = []
+): ScopedWarningStore {
+  const next = { ...store.byProject };
+  delete next[oldProjectId];
+  if (incoming.length > 0) {
+    next[newProjectId] = [...new Set([...(next[newProjectId] ?? []), ...incoming])];
+  }
+  return { ...store, byProject: next };
+}
+
+export function addAppWarnings(
+  store: ScopedWarningStore,
+  incoming: readonly string[]
+): ScopedWarningStore {
+  if (incoming.length === 0) return store;
+  return {
+    ...store,
+    appWarnings: [...new Set([...store.appWarnings, ...incoming])],
+  };
+}
+
+export function clearAppWarnings(store: ScopedWarningStore): ScopedWarningStore {
+  if (store.appWarnings.length === 0) return store;
+  return { ...store, appWarnings: [] };
+}
+
+export function warningsForProject(
+  store: ScopedWarningStore,
+  projectId: string | null
+): string[] {
+  if (!projectId) return [];
+  return store.byProject[projectId] ?? [];
+}
+
 export interface CompactWarningSummary {
   headline: string;
   subtext: string;

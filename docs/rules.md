@@ -58,6 +58,7 @@ Whenever beginning a new task or synchronizing with `main`:
   - Frontend callers **must** pass `state.items` to `getOpenQuoteBlockers(state.decisions, state.items)` (not single-argument `getOpenQuoteBlockers(state.decisions)`) so open `quote-blocking` decisions linked exclusively to `superseded` items cannot falsely block readiness.
   - `compiler.ts` renders material `item.description` values (`title: description`) across agreed and non-agreed sections; checklist completion tracking continues to key off canonical `itemId`.
   - `inferProjectDomain` ignores clearly negated English and bounded Hinglish phrases; `gaps.ts` suppresses `website.auth_roles` when single-user login is confirmed and team roles are excluded, and inspects linked evidence quotes for approximate/flexible budget qualifiers.
+- **Temporary Compiler-to-Selector Text Dependency**: `src/features/workspace/selectors.ts` (`conditionalScopeItemTitles`, lines 202–210) currently parses the exact heading `"Conditional scope (pending confirmation)"` and trailing item marker `" [conditional scope]"` emitted by `src/lib/engine/compiler.ts` (lines 399–400). Do **not** rename either string in `compiler.ts` without updating `selectors.ts` and `tests/engine/e10-adversarial.test.ts` together in a coordinated change (or migrating the selector to read structured state).
 
 ## 7. Final Cleanup
 

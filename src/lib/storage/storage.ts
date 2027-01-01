@@ -68,13 +68,13 @@ function classifyStorageException(error: unknown): StorageError {
     ) {
       return {
         code: "QUOTA_EXCEEDED",
-        message: "Browser storage quota exceeded; previous saved data was preserved.",
+        message: "Browser storage is full. Your previous save was kept. Export a backup before deleting any old projects to free space.",
       };
     }
     if (err.name === "SecurityError") {
       return {
         code: "ACCESS_DENIED",
-        message: "Access to browser storage was denied.",
+        message: "This browser blocked local saving. Export a backup to keep your latest changes.",
       };
     }
   }

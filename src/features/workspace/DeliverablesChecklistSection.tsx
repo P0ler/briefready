@@ -710,7 +710,7 @@ export function DeliverablesChecklistSection() {
               return (
                 <div className="rounded-xl border border-[#D4D5CF] bg-[#FFF0D9]/55 p-3 text-xs text-[#1A1B1F]">
                   <p className="font-semibold">
-                    Deferred change — client reply quote required to accept
+                    Pending change — client reply quote required to accept
                   </p>
                   <p className="mt-0.5 text-[#43474F]">
                     {diff.before && diff.after ? (

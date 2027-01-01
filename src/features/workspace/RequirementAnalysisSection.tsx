@@ -269,18 +269,18 @@ export function RequirementAnalysisSection() {
       {persistentGates.length > 0 && (
         <div
           role="region"
-          aria-label="Enforceable review gates"
+          aria-label="Items needing resolution"
           className="br-card border-[#BA1A1A]/35 bg-[#FCE4DC]/55 px-4 py-3.5"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-[14px] font-semibold text-[#1A1B1F]">
                 {persistentGates.length === 1
-                  ? '1 persistent review gate requires governed resolution'
-                  : `${persistentGates.length} persistent review gates require governed resolution`}
+                  ? '1 item needs resolution before quoting'
+                  : `${persistentGates.length} items need resolution before quoting`}
               </p>
               <p className="mt-0.5 text-[12.5px] text-[#43474F]">
-                Enforceable gates stay active until explicitly verified or cleared with client evidence — ordinary review or warning dismissal does not clear them.
+                These stay open until resolved through the required review or client confirmation step — ordinary review or warning dismissal does not clear them.
               </p>
             </div>
           </div>
@@ -290,9 +290,9 @@ export function RequirementAnalysisSection() {
               const kind = classifyReviewFlagKind(flag);
               const kindLabel =
                 kind === 'authorization-hold'
-                  ? 'Authorization hold'
+                  ? 'Confirmation required'
                   : kind === 'conditional-scope'
-                    ? 'Conditional scope'
+                    ? 'Requirements with conditions'
                     : 'Conflict';
               const targetItem = flag.itemId
                 ? activeProject.items.find((i) => i.id === flag.itemId)
@@ -337,7 +337,7 @@ export function RequirementAnalysisSection() {
                           onClick={() => setReactivatingItem(targetItem)}
                           className="br-btn-sky min-h-[34px] px-3 text-xs"
                         >
-                          Reactivate
+                          Restore
                         </button>
                       )}
                   </div>
@@ -362,8 +362,8 @@ export function RequirementAnalysisSection() {
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold text-[#1A1B1F]">
                   {activeDeferred.length === 1
-                    ? '1 deferred scope change needs confirmation.'
-                    : `${activeDeferred.length} deferred scope changes need confirmation.`}
+                    ? '1 pending change needs confirmation.'
+                    : `${activeDeferred.length} pending changes need confirmation.`}
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-[#43474F]">
                   Uncertain client wording is held separate until confirmed by a clear reply.
@@ -560,7 +560,7 @@ export function RequirementAnalysisSection() {
                             data-review-status="pending"
                             className="inline-flex items-center rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]"
                           >
-                            Pending review
+                            Awaiting your review
                           </span>
                           <button
                             type="button"
@@ -582,7 +582,7 @@ export function RequirementAnalysisSection() {
                       )}
                       {item.provenance === 'builder-edited' && (
                         <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-[11.5px] font-medium text-[#43474F]">
-                          Builder-edited
+                          Edited by you
                         </span>
                       )}
                       {pendingDec && (
@@ -593,7 +593,7 @@ export function RequirementAnalysisSection() {
                       {conditionalIds.has(item.id) && (
                         <>
                           <span className="rounded-full bg-[#FCE4DC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#BA1A1A]">
-                            Conditional scope (pending confirmation)
+                            Requirements with conditions (awaiting confirmation)
                           </span>
                           <button
                             type="button"
@@ -751,7 +751,7 @@ export function RequirementAnalysisSection() {
                           title="Requires review — reviewing confirms you inspected this unclear requirement without resolving its ambiguity"
                           className="inline-flex items-center rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]"
                         >
-                          Pending review
+                          Awaiting your review
                         </span>
                       )}
                       {item.reviewStatus === 'reviewed' && (
@@ -863,7 +863,7 @@ export function RequirementAnalysisSection() {
 
             {unclear.length === 0 && (
               <div className="br-card bg-white p-6 text-center text-sm text-[#43474F]">
-                No ambiguous or tentative phrasing detected.
+                No unclear wording found in this request.
               </div>
             )}
           </div>
@@ -977,7 +977,7 @@ export function RequirementAnalysisSection() {
               {inactive.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#43474F]">
-                    Inactive requirements ({inactive.length})
+                    Paused requirements ({inactive.length})
                   </h3>
                   {inactive.map((item) => {
                     const eligibility = canManuallyReactivateItem(
@@ -989,7 +989,7 @@ export function RequirementAnalysisSection() {
                         ? 'Manual pause'
                         : eligibility.eligible
                           ? 'Paused'
-                          : 'Paused by dependency';
+                          : 'Paused by another answer';
 
                     return (
                       <div
@@ -1022,7 +1022,7 @@ export function RequirementAnalysisSection() {
                                 ·{' '}
                                 {item.reviewStatus === 'reviewed'
                                   ? 'Reviewed'
-                                  : 'Pending review'}
+                                  : 'Awaiting your review'}
                               </span>
                             </div>
                           </div>
@@ -1040,7 +1040,7 @@ export function RequirementAnalysisSection() {
                                   }}
                                 >
                                   <RotateCcwIcon size={14} />
-                                  Reactivate
+                                  Restore
                                 </MenuItem>
                               )}
                             </DropdownMenu>
@@ -1054,7 +1054,7 @@ export function RequirementAnalysisSection() {
                         )}
                         {!eligibility.eligible && (
                           <p className="mt-1.5 text-[11.5px] text-[#43474F]">
-                            Controlled by dependency rule — update in Questions.
+                            Controlled by another answer — update in Questions.
                           </p>
                         )}
                       </div>
@@ -1101,7 +1101,7 @@ export function RequirementAnalysisSection() {
                           </button>
                         ) : (
                           <span className="rounded-full bg-[#E2ECE0] px-2 py-0.5 text-[11px] font-semibold text-[#128770]">
-                            Noted (builder idea)
+                            Saved as your idea
                           </span>
                         )}
                         <button
@@ -1133,8 +1133,8 @@ export function RequirementAnalysisSection() {
                 {advisoryFlags.length === 0 ? (
                   <p className="text-xs text-[#43474F]">
                     {openFlags.length > 0
-                      ? 'No advisory flags (enforceable gates shown above).'
-                      : 'All quotes verified cleanly.'}
+                      ? 'No advisory notes (items needing resolution are shown above).'
+                      : 'Supporting quotes match the original client messages. Review the requirements for accuracy.'}
                   </p>
                 ) : (
                   advisoryFlags.map((flag) => (
@@ -1167,10 +1167,10 @@ export function RequirementAnalysisSection() {
         open={Boolean(clearingItem)}
         title={
           clearingItem
-            ? `Confirm conditional scope: ${clearingItem.title}`
-            : 'Confirm conditional scope'
+            ? `Confirm requirement with conditions: ${clearingItem.title}`
+            : 'Confirm requirement with conditions'
         }
-        description="Unlocks conditional scope into agreed deliverables using strictly newer, non-conditional client confirmation evidence. Material edits to the requirement later will invalidate this clearance."
+        description="Moves this requirement into agreed deliverables using a newer, clear client reply. Editing the requirement later will require re-confirming."
         onClose={() => setClearingItem(null)}
       >
         {clearingItem && (() => {
@@ -1293,7 +1293,7 @@ export function RequirementAnalysisSection() {
                   disabled={!clearNewReply.trim() && !clearSourceId}
                   className="br-btn-navy"
                 >
-                  Confirm conditional scope
+                  Confirm requirement with conditions
                 </button>
               </div>
             </form>

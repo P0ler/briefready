@@ -11,7 +11,7 @@ const FAQ = [
   ['What does the AI do here?', 'It reads the client’s message and proposes points, each with a quote, plus questions to ask. It decides nothing: a point counts as agreed only after you accept it.'],
   ['How do I know a quote is real?', 'Plain code, not the AI, checks that the quoted words are in the message. If they are not, the point is set aside and shown as a warning. The check cannot tell whether the words were understood correctly, so read each point.'],
   ['Where does the client’s message go?', 'To Groq, the outside AI provider, through this app’s server. Leave out anything you would not share with them. The built-in example uses no AI at all.'],
-  ['Where is my brief kept?', 'In this browser. There is no account and no database. Use “Export JSON” to keep a copy or open it on another computer.'],
+  ['Where is my brief kept?', 'In this browser. There is no account and no database. Use “Export backup” to keep a copy or open it on another computer.'],
   ['Does it message my client?', 'Not on its own. It drafts the questions; you copy them, or open them in WhatsApp or email and press send yourself. It does not read your inbox or chats.'],
   ['What happens when the client replies?', 'Paste the reply and you see what it would change. Tick the changes you agree with. The rest of the brief stays as it is.'],
 ];

@@ -301,7 +301,7 @@ function compilerLabelForItem(item: Item): string {
 }
 
 /**
- * Extracts the exact engine-generated "Conditional scope (pending confirmation)"
+ * Extracts the exact engine-generated "Requirements with conditions (awaiting confirmation)"
  * entries from `compileArtifacts(state).value.brief`, matched back to active
  * item IDs when resolvable (zero duplicated engine heuristics).
  */
@@ -310,7 +310,7 @@ export function conditionalScopeEntries(
 ): ConditionalScopeEntry[] {
   const compiled = compileArtifacts(state);
   if (!compiled.ok) return [];
-  const marker = 'Conditional scope (pending confirmation)\n';
+  const marker = 'Requirements with conditions (awaiting confirmation)\n';
   const start = compiled.value.brief.indexOf(marker);
   if (start < 0) return [];
 
@@ -322,7 +322,7 @@ export function conditionalScopeEntries(
     .map((line) =>
       line
         .replace(/^- /, '')
-        .replace(/ \[conditional scope\]$/, '')
+        .replace(/ \[condition to confirm\]$/, '')
         .trim()
     )
     .filter(Boolean);
@@ -867,7 +867,7 @@ export interface ReadinessSummary {
   pendingDeferredChangesCount: number;
   invalidatedChangesCount: number;
   builderEditedCount: number;
-  statusLabel: 'Ready to quote' | 'Review required' | 'Blocked before quoting';
+  statusLabel: 'Ready to quote' | 'Review required' | 'Not ready to quote';
   explanation: string;
 }
 
@@ -907,27 +907,27 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
 
   let statusLabel: ReadinessSummary['statusLabel'] = 'Ready to quote';
   let explanation =
-    'No open decisions block quotation. Review the brief before sharing.';
+    'No open critical questions remain. Review the brief before sharing.';
 
   if (quoteBlockersCount > 0) {
-    statusLabel = 'Blocked before quoting';
+    statusLabel = 'Not ready to quote';
     const blockerText = `${quoteBlockersCount} ${
       quoteBlockersCount === 1
-        ? 'decision needs clarification'
-        : 'decisions need clarification'
+        ? 'critical question needs an answer'
+        : 'critical questions need answers'
     } before committing to a fixed price.`;
     explanation =
       invalidatedChangesCount > 0
-        ? `${blockerText} ${invalidatedChangesCount} deferred ${
-            invalidatedChangesCount === 1 ? 'change was' : 'changes were'
-          } invalidated and ${invalidatedChangesCount === 1 ? 'needs' : 'need'} review.`
+        ? `${blockerText} ${invalidatedChangesCount} pending ${
+            invalidatedChangesCount === 1 ? 'change is' : 'changes are'
+          } outdated and ${invalidatedChangesCount === 1 ? 'needs' : 'need'} review.`
         : blockerText;
   } else if (invalidatedChangesCount > 0) {
     statusLabel = 'Review required';
-    explanation = `${invalidatedChangesCount} deferred scope ${
+    explanation = `${invalidatedChangesCount} pending ${
       invalidatedChangesCount === 1
-        ? 'change was invalidated and needs'
-        : 'changes were invalidated and need'
+        ? 'change is outdated and needs'
+        : 'changes are outdated and need'
     } review.`;
   } else if (
     confirmedPendingReviewCount > 0 ||
@@ -941,7 +941,7 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
       parts.push(
         `${confirmedPendingReviewCount} ${
           confirmedPendingReviewCount === 1 ? 'requirement' : 'requirements'
-        } awaiting review`
+        } awaiting your review`
       );
     }
     if (unclearCount > 0) {
@@ -951,7 +951,7 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
     }
     if (pendingDeferredChangesCount > 0) {
       parts.push(
-        `${pendingDeferredChangesCount} deferred ${
+        `${pendingDeferredChangesCount} pending ${
           pendingDeferredChangesCount === 1 ? 'change' : 'changes'
         }`
       );
@@ -1092,7 +1092,7 @@ export function buildStructuredBrief(
   if (conditionalScope.length > 0) {
     lines.push(
       '',
-      'Conditional scope (pending confirmation):',
+      'Requirements with conditions (awaiting confirmation):',
       ...conditionalScope.map((entry) => `• ${entry.label}`)
     );
   }
@@ -1110,7 +1110,7 @@ export function buildStructuredBrief(
   if (builderEdited.length > 0) {
     lines.push(
       '',
-      'Builder-edited proposals (not client-confirmed):',
+      'Edited by you (not client-confirmed):',
       ...builderEdited.map((i) => `• ${i.title}`)
     );
   }
@@ -1118,7 +1118,7 @@ export function buildStructuredBrief(
   if (pendingReview.length > 0) {
     lines.push(
       '',
-      'Pending builder review (not yet agreed):',
+      'Awaiting your review (not yet agreed):',
       ...pendingReview.map((i) => `• ${i.title}`)
     );
   }
@@ -1515,13 +1515,13 @@ export function formatStateChangeLabel(change: StateChange): string {
           : 'Review status updated';
       }
       if (nextKeys.length === 1 && nextKeys[0] === 'clearances') {
-        return 'Conditional scope cleared';
+        return 'Condition confirmed';
       }
       if (
         change.previous.lifecycle === 'inactive' &&
         change.next.lifecycle === 'active'
       ) {
-        return 'Requirement reactivated';
+        return 'Requirement restored';
       }
       if (
         change.previous.lifecycle === 'active' &&
@@ -1536,17 +1536,17 @@ export function formatStateChangeLabel(change: StateChange): string {
     }
     case 'supersede_item':
       return change.supersededByItemId
-        ? 'Requirement superseded'
+        ? 'Requirement replaced'
         : 'Requirement removed';
     case 'add_decision':
       return change.decision.pendingChange
-        ? 'Deferred change raised'
+        ? 'Pending change raised'
         : 'Question added';
     case 'update_decision': {
       const pcStatus = change.next.pendingChange?.status;
-      if (pcStatus === 'applied') return 'Deferred change applied';
-      if (pcStatus === 'rejected') return 'Deferred change rejected';
-      if (pcStatus === 'invalidated') return 'Deferred change invalidated';
+      if (pcStatus === 'applied') return 'Pending change applied';
+      if (pcStatus === 'rejected') return 'Pending change rejected';
+      if (pcStatus === 'invalidated') return 'Pending change outdated';
       return 'Question updated';
     }
     case 'resolve_decision':
@@ -1554,7 +1554,7 @@ export function formatStateChangeLabel(change: StateChange): string {
     case 'reopen_decision':
       return 'Question reopened';
     case 'resolve_review_flag':
-      return 'Review flag resolved';
+      return 'Review note resolved';
     case 'add_recommendation':
       return 'Suggestion added';
     case 'update_recommendation':
@@ -1571,7 +1571,7 @@ export function formatStateChangeLabel(change: StateChange): string {
 }
 
 export interface DashboardReadinessBadge {
-  label: 'Brief ready' | 'Review required' | 'Blocked before quoting';
+  label: 'Brief ready' | 'Review required' | 'Not ready to quote';
   tone: 'ready' | 'review' | 'blocked';
   bg: string;
   fg: string;
@@ -1585,9 +1585,9 @@ export function dashboardReadinessStatus(
   project: ProjectState
 ): DashboardReadinessBadge {
   const readiness = computeReadiness(project);
-  if (readiness.statusLabel === 'Blocked before quoting') {
+  if (readiness.statusLabel === 'Not ready to quote') {
     return {
-      label: 'Blocked before quoting',
+      label: 'Not ready to quote',
       tone: 'blocked',
       bg: '#FCE4DC',
       fg: '#BA1A1A',
@@ -1728,7 +1728,7 @@ export function summarizeWarnings(
         count === 1
           ? '1 scope clarification notice needs review.'
           : `${count} scope clarification notices need review.`,
-      subtext: 'Inspect open questions or deferred changes before finalising.',
+      subtext: 'Inspect open questions or pending changes before finalising.',
       tone: 'alert',
       details: [...warnings],
       linkToQuestions: true,

@@ -356,13 +356,12 @@ export function DashboardView() {
                 </div>
               ) : (
                 <div className="mt-6 grid gap-6 lg:grid-cols-2">
-                  {visibleProjects.map((folder, folderIdx) => {
+                  {visibleProjects.map((folder) => {
                     const palette = FOLDER_COLORS[folder.color];
                     const projectState = projectsById[folder.id];
                     const readinessBadge = projectState
                       ? dashboardReadinessStatus(projectState)
                       : null;
-                    const projectNumber = `Project ${String(folderIdx + 1).padStart(2, '0')}`;
                     return (
                       <div
                         key={folder.id}
@@ -394,12 +393,6 @@ export function DashboardView() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <FolderIcon size={20} />
-                              <span
-                                className="br-mono text-xs font-medium"
-                                style={{ color: palette.muted }}
-                              >
-                                {projectNumber}
-                              </span>
                               {folder.isSample && (
                                 <span
                                   className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"

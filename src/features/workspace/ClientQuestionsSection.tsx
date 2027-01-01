@@ -36,8 +36,11 @@ import {
 import {
   buildFilteredProposal,
   customQuestionPriorityLevel,
+  describePendingOperation,
   groupProposalChanges,
   highPriorityReason,
+  highestEvidenceSequence,
+  newerReplySourcesForSequence,
   PRIORITY_WEIGHT,
   priorityToCustomImpact,
   resolveDecisionPriority,
@@ -53,24 +56,24 @@ const PRIORITY_STYLE: Record<
 > = {
   high: {
     label: 'High',
-    bg: '#F0DEDB',
+    bg: '#FCE4DC',
     fg: '#BA1A1A',
     border: 'rgba(186, 26, 26, 0.25)',
-    iconBg: '#F0DEDB',
+    iconBg: '#FCE4DC',
   },
   medium: {
     label: 'Medium',
-    bg: '#F4EAD5',
+    bg: '#FFF0D9',
     fg: '#8A5800',
     border: 'rgba(154, 99, 0, 0.25)',
-    iconBg: '#F4EAD5',
+    iconBg: '#FFF0D9',
   },
   low: {
     label: 'Low',
-    bg: '#D8E2FE',
-    fg: '#002555',
-    border: 'rgba(0, 37, 85, 0.22)',
-    iconBg: '#D8E2FE',
+    bg: '#E1F2FB',
+    fg: '#1A1B1F',
+    border: 'rgba(26, 27, 31, 0.16)',
+    iconBg: '#E1F2FB',
   },
 };
 
@@ -113,6 +116,8 @@ export function ClientQuestionsSection() {
     runCommands,
     readClientReply,
     applyApprovedProposal,
+    confirmPendingChangeDecision,
+    applyPendingChangesBatch,
     cancelRequest,
     addCustomQuestion,
     updateCustomQuestion,
@@ -137,11 +142,43 @@ export function ClientQuestionsSection() {
   const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
   const [noteInput, setNoteInput] = useState('');
 
+  // Single-decision builder verification state for pendingChange acceptance
+  const [singleSourceId, setSingleSourceId] = useState<string>('');
+  const [singleQuote, setSingleQuote] = useState('');
+  const [singleNewReply, setSingleNewReply] = useState('');
+  const [singleAuthError, setSingleAuthError] = useState<string | null>(null);
+
+  // Multi-decision atomic batch verification modal (applyAuthorizedBatch)
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+  const [batchSourceId, setBatchSourceId] = useState<string>('');
+  const [batchQuote, setBatchQuote] = useState('');
+  const [batchNewReply, setBatchNewReply] = useState('');
+  const [batchError, setBatchError] = useState<string | null>(null);
+
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyAppliedNotice, setReplyAppliedNotice] = useState(false);
 
   if (!activeProject || !activeMeta) return null;
+
+  const openPendingDecisions = activeProject.decisions.filter(
+    (d) => d.status === 'open' && d.pendingChange?.status === 'pending'
+  );
+
+  function openBatchModal(preferredSourceId?: string, preferredQuote?: string) {
+    const latestReply = [...activeProject!.sources]
+      .reverse()
+      .find((s) => s.kind === 'reply');
+    const chosenId = preferredSourceId ?? latestReply?.id ?? '';
+    const chosenSource = activeProject!.sources.find((s) => s.id === chosenId);
+    setBatchSelectedIds([]);
+    setBatchSourceId(chosenId);
+    setBatchQuote(preferredQuote ?? chosenSource?.text ?? '');
+    setBatchNewReply('');
+    setBatchError(null);
+    setBatchOpen(true);
+  }
 
   const ordered = prioritizeDecisions(activeProject.decisions);
   const openDecisions = ordered.filter(
@@ -248,6 +285,15 @@ export function ClientQuestionsSection() {
         <h1 className="br-section-title">Questions for client</h1>
 
         <div className="flex flex-wrap items-center gap-2">
+          {openPendingDecisions.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => openBatchModal()}
+              className="br-btn-sky text-xs"
+            >
+              Batch verify ({openPendingDecisions.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -286,7 +332,7 @@ export function ClientQuestionsSection() {
       {replyAppliedNotice && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#128770]/35 bg-[#E3ECDF] px-4 py-3 text-sm font-medium text-[#1A1B1F]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#128770]/35 bg-[#E2ECE0] px-4 py-3 text-sm font-medium text-[#1A1B1F]"
         >
           <span>
             Approved changes applied to the project brief with preserved
@@ -295,7 +341,7 @@ export function ClientQuestionsSection() {
           <button
             type="button"
             onClick={() => setSection('analysis')}
-            className="cursor-pointer font-semibold text-[#002555] underline"
+            className="cursor-pointer font-semibold text-[#1A1B1F] underline"
           >
             View updated analysis
           </button>
@@ -304,15 +350,27 @@ export function ClientQuestionsSection() {
 
       {/* ClarifyLoop — Paste Client Reply & Proposed Diff Reviewer */}
       {(replyOpen || proposal) && (
-        <div className="br-card border-[#002555]/25 bg-white p-6">
+        <div className="br-card border-[#1A1B1F]/25 bg-white p-6">
           {proposal ? (
             <ProposalReviewer
               proposal={proposal}
+              openPendingCount={openPendingDecisions.length}
               onApply={(filtered) => {
                 if (applyApprovedProposal(filtered)) {
                   setReplyAppliedNotice(true);
                   setReplyText('');
                   setReplyOpen(false);
+                }
+              }}
+              onRecordAndBatchVerify={(prop) => {
+                const emptyChangesProposal: ChangeProposal = {
+                  ...prop,
+                  changes: [],
+                };
+                if (applyApprovedProposal(emptyChangesProposal)) {
+                  setReplyText('');
+                  setReplyOpen(false);
+                  openBatchModal(prop.source.id, prop.source.text);
                 }
               }}
               onDiscard={discardProposal}
@@ -340,14 +398,14 @@ export function ClientQuestionsSection() {
                     <button
                       type="button"
                       onClick={() => setReplyText(briefSampleReplyText)}
-                      className="cursor-pointer rounded-full bg-[#D8E2FE] px-3 py-1 text-xs font-semibold text-[#002555]"
+                      className="cursor-pointer rounded-full bg-[#DCE7D9] px-3 py-1 text-xs font-semibold text-[#1A1B1F]"
                     >
                       Fill definitive sample reply
                     </button>
                     <button
                       type="button"
                       onClick={() => setReplyText(briefSampleUncertainReplyText)}
-                      className="cursor-pointer rounded-full bg-[#F4EAD5] px-3 py-1 text-xs font-semibold text-[#1A1B1F]"
+                      className="cursor-pointer rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-semibold text-[#1A1B1F]"
                     >
                       Fill uncertain revision sample
                     </button>
@@ -365,7 +423,7 @@ export function ClientQuestionsSection() {
               />
 
               {busy && (
-                <p className="text-xs font-medium text-[#002555]">
+                <p className="text-xs font-medium text-[#1A1B1F]">
                   {busyLabel ?? 'Reading client reply…'}
                 </p>
               )}
@@ -373,7 +431,7 @@ export function ClientQuestionsSection() {
               {error && (
                 <p
                   role="alert"
-                  className="rounded-lg bg-[#F0DEDB] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
+                  className="rounded-lg bg-[#FCE4DC] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
                 >
                   {error.message}
                 </p>
@@ -420,7 +478,7 @@ export function ClientQuestionsSection() {
 
       {/* Priority Filter Bar */}
       <div className="br-card flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 sm:px-5">
-        <h2 className="text-[14px] font-semibold text-[#002555]">Priority</h2>
+        <h2 className="text-[14px] font-semibold text-[#1A1B1F]">Priority</h2>
 
         <div
           role="group"
@@ -439,8 +497,8 @@ export function ClientQuestionsSection() {
             const style =
               pill.id === 'all'
                 ? active
-                  ? { backgroundColor: '#002555', color: '#FFFFFF', borderColor: '#002555' }
-                  : { backgroundColor: '#FAF9FE', color: '#43474F', borderColor: '#DDD9CE' }
+                  ? { backgroundColor: '#1A1B1F', color: '#FFFFFF', borderColor: '#1A1B1F' }
+                  : { backgroundColor: '#F0F0EE', color: '#43474F', borderColor: '#D4D5CF' }
                 : active
                   ? {
                       backgroundColor: PRIORITY_STYLE[pill.id].bg,
@@ -448,9 +506,9 @@ export function ClientQuestionsSection() {
                       borderColor: PRIORITY_STYLE[pill.id].fg,
                     }
                   : {
-                      backgroundColor: '#FAF9FE',
+                      backgroundColor: '#F0F0EE',
                       color: '#43474F',
-                      borderColor: '#DDD9CE',
+                      borderColor: '#D4D5CF',
                     };
 
             return (
@@ -488,7 +546,7 @@ export function ClientQuestionsSection() {
           return (
             <div
               key={item.id}
-              className="br-card bg-white px-4 py-4 transition-colors hover:border-[#C5BFB2] sm:px-5"
+              className="br-card bg-white px-4 py-4 transition-colors hover:border-[#BFC1B9] sm:px-5"
             >
               <div className="flex items-start gap-3.5 sm:gap-4">
                 <div
@@ -556,7 +614,7 @@ export function ClientQuestionsSection() {
                             color: pStyle.fg,
                             borderColor: pStyle.border,
                           }}
-                          className="min-h-[38px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#002555]/30"
+                          className="min-h-[38px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1A1B1F]/30"
                         >
                           <option value="high">High</option>
                           <option value="medium">Medium</option>
@@ -572,7 +630,7 @@ export function ClientQuestionsSection() {
                               );
                               setNoteInput('');
                             }}
-                            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-full border border-[#DDD9CE] bg-[#FAF9FE] px-3 text-xs font-semibold text-[#002555] transition-colors hover:border-[#002555] hover:bg-[#D8E2FE]/50"
+                            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-full border border-[#D4D5CF] bg-[#F0F0EE] px-3 text-xs font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#DCE7D9]/50"
                           >
                             {isAnswerOpen ? (
                               <ChevronDownIcon size={13} />
@@ -590,7 +648,7 @@ export function ClientQuestionsSection() {
                         )}
 
                         {pc && (
-                          <span className="rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#002555]">
+                          <span className="rounded-full bg-[#DCE7D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
                             Pending {pc.operation.kind} · {pc.status}
                           </span>
                         )}
@@ -645,54 +703,203 @@ export function ClientQuestionsSection() {
 
               {/* Optional expandable DecisionGraph / PendingChange resolution controls */}
               {item.kind === 'engine' && isAnswerOpen && (
-                <div className="mt-4 border-t border-[#ECE9E0] pt-3.5">
+                <div className="mt-4 border-t border-[#E4E5E0] pt-3.5">
                   {pc && pc.status === 'pending' ? (
-                    <div className="space-y-3 rounded-xl bg-[#FAF9FE] p-3.5">
-                      <p className="text-xs font-semibold text-[#002555]">
-                        Deferred change requires verified client reply evidence
-                      </p>
-                      <p className="text-xs text-[#43474F]">
-                        Proposal quote: “{pc.proposalEvidence[0]?.quote}”.
-                        Confirming a deferred scope revision or removal cannot
-                        be authorized by a freelancer click alone — paste the
-                        client&apos;s definitive reply using{' '}
-                        <button
-                          type="button"
-                          onClick={() => setReplyOpen(true)}
-                          className="cursor-pointer font-semibold text-[#002555] underline"
-                        >
-                          Paste client reply
-                        </button>
-                        .
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {item.decision.options
-                          .filter((o) => o.id !== pc.acceptOptionId)
-                          .map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                runCommands((ctx) =>
-                                  resolveDecision({
-                                    ...ctx,
-                                    decisionId: item.decision.id,
-                                    answer: {
-                                      optionId: opt.id,
-                                      text: opt.label,
-                                      evidence: [],
-                                    },
-                                  })
-                                );
-                                setExpandedAnswerId(null);
-                              }}
-                              className="br-btn-outline min-h-[34px] text-xs"
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                      </div>
-                    </div>
+                    (() => {
+                      const diff = describePendingOperation(activeProject, pc);
+                      const minSeq = highestEvidenceSequence(
+                        activeProject,
+                        pc.proposalEvidence
+                      );
+                      const newerReplies = newerReplySourcesForSequence(
+                        activeProject,
+                        minSeq
+                      );
+                      return (
+                        <div className="space-y-3 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-4">
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold text-[#1A1B1F]">
+                              Explicit builder verification required before applying
+                            </p>
+                            <div className="rounded-lg border border-[#D4D5CF] bg-white px-3 py-2 text-xs">
+                              <p className="font-semibold text-[#1A1B1F]">
+                                {diff.headline}
+                              </p>
+                              {diff.before && diff.after && (
+                                <p className="mt-0.5 text-[#43474F]">
+                                  <span className="line-through">{diff.before}</span>{' '}
+                                  → <span className="font-semibold text-[#1A1B1F]">{diff.after}</span>
+                                </p>
+                              )}
+                              {pc.proposalEvidence[0]?.quote && (
+                                <p className="mt-1 italic text-[#43474F]">
+                                  Tentative quote: “{pc.proposalEvidence[0].quote}”
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Explicit builder-verified confirmation using buildBuilderAuthorizationBinding */}
+                          <form
+                            className="space-y-2.5 rounded-lg border border-[#D4D5CF] bg-white p-3"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              setSingleAuthError(null);
+                              const effectiveSourceId =
+                                singleSourceId || newerReplies[0]?.id || '';
+                              const effectiveSource = activeProject.sources.find(
+                                (s) => s.id === effectiveSourceId
+                              );
+                              const quoteText =
+                                singleNewReply.trim() ||
+                                singleQuote.trim() ||
+                                effectiveSource?.text.trim() ||
+                                '';
+                              const res = confirmPendingChangeDecision({
+                                decisionId: item.decision.id,
+                                sourceId: singleNewReply.trim()
+                                  ? undefined
+                                  : effectiveSourceId || undefined,
+                                quote: quoteText,
+                                newReplyText: singleNewReply.trim() || undefined,
+                                answerText: quoteText,
+                              });
+                              if (!res.ok) {
+                                setSingleAuthError(res.message);
+                                return;
+                              }
+                              setSingleQuote('');
+                              setSingleNewReply('');
+                              setSingleSourceId('');
+                              setExpandedAnswerId(null);
+                            }}
+                          >
+                            <p className="text-xs font-semibold text-[#1A1B1F]">
+                              Verify against a newer client confirmation quote
+                            </p>
+                            {newerReplies.length > 0 && (
+                              <div className="space-y-1.5">
+                                <label
+                                  htmlFor={`auth-src-${item.decision.id}`}
+                                  className="block text-[11px] font-medium text-[#43474F]"
+                                >
+                                  Select an existing newer client reply
+                                </label>
+                                <select
+                                  id={`auth-src-${item.decision.id}`}
+                                  value={singleSourceId || newerReplies[0]!.id}
+                                  onChange={(e) => {
+                                    const src = newerReplies.find(
+                                      (s) => s.id === e.target.value
+                                    );
+                                    setSingleSourceId(e.target.value);
+                                    if (src) setSingleQuote(src.text);
+                                    setSingleNewReply('');
+                                  }}
+                                  className="br-input py-1.5 text-xs"
+                                >
+                                  {newerReplies.map((src, sIdx) => (
+                                    <option key={src.id} value={src.id}>
+                                      Reply {sIdx + 1}: {src.text.slice(0, 72)}
+                                      {src.text.length > 72 ? '…' : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  value={
+                                    singleQuote ||
+                                    newerReplies.find(
+                                      (s) =>
+                                        s.id ===
+                                        (singleSourceId || newerReplies[0]!.id)
+                                    )?.text ||
+                                    ''
+                                  }
+                                  onChange={(e) => {
+                                    setSingleQuote(e.target.value);
+                                    setSingleNewReply('');
+                                  }}
+                                  placeholder="Exact verbatim confirmation phrase from the selected reply"
+                                  className="br-input py-1.5 text-xs"
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <label
+                                htmlFor={`auth-new-${item.decision.id}`}
+                                className="block text-[11px] font-medium text-[#43474F]"
+                              >
+                                {newerReplies.length > 0
+                                  ? 'Or paste a new definitive client reply'
+                                  : 'Paste the definitive client reply confirming this change'}
+                              </label>
+                              <input
+                                id={`auth-new-${item.decision.id}`}
+                                value={singleNewReply}
+                                onChange={(e) => setSingleNewReply(e.target.value)}
+                                placeholder='e.g. "Yes, make it INR 25,000."'
+                                className="br-input mt-1 py-1.5 text-xs"
+                              />
+                            </div>
+                            {singleAuthError && (
+                              <p
+                                role="alert"
+                                className="rounded-lg bg-[#FCE4DC] px-2.5 py-1.5 text-xs font-medium text-[#BA1A1A]"
+                              >
+                                {singleAuthError}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <button
+                                type="submit"
+                                disabled={
+                                  !singleNewReply.trim() &&
+                                  newerReplies.length === 0
+                                }
+                                className="br-btn-navy min-h-[36px] text-xs"
+                              >
+                                Verify quote &amp; apply change
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setReplyOpen(true)}
+                                className="cursor-pointer text-xs font-semibold text-[#43474F] underline hover:text-[#1A1B1F]"
+                              >
+                                Open full reply reviewer
+                              </button>
+                            </div>
+                          </form>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {item.decision.options
+                              .filter((o) => o.id !== pc.acceptOptionId)
+                              .map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    runCommands((ctx) =>
+                                      resolveDecision({
+                                        ...ctx,
+                                        decisionId: item.decision.id,
+                                        answer: {
+                                          optionId: opt.id,
+                                          text: opt.label,
+                                          evidence: [],
+                                        },
+                                      })
+                                    );
+                                    setExpandedAnswerId(null);
+                                  }}
+                                  className="br-btn-outline min-h-[34px] text-xs"
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                          </div>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <div className="space-y-3">
                       {item.decision.options.length > 0 && (
@@ -720,7 +927,7 @@ export function ClientQuestionsSection() {
                               {opt.label}
                             </button>
                           ))}
-                          <span className="inline-flex items-center rounded-full bg-[#F7F5F0] px-3 py-1 text-xs text-[#43474F]">
+                          <span className="inline-flex items-center rounded-full bg-[#ECECE8] px-3 py-1 text-xs text-[#43474F]">
                             Not decided yet? Leave open
                           </span>
                         </div>
@@ -783,7 +990,7 @@ export function ClientQuestionsSection() {
             setNewQPriority('medium');
             setAddOpen(true);
           }}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#DDD9CE] bg-white py-3.5 text-sm font-semibold text-[#1A1B1F] transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#D4D5CF] bg-white py-3.5 text-sm font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#ECECE8]"
         >
           <PlusIcon size={16} />
           Add question
@@ -813,7 +1020,7 @@ export function ClientQuestionsSection() {
                       : 'Builder note (not client-confirmed)'}
                   </span>
                   {dec.pendingChange && (
-                    <span className="rounded-full bg-[#F7F5F0] px-2 py-0.5 font-medium">
+                    <span className="rounded-full bg-[#ECECE8] px-2 py-0.5 font-medium">
                       Deferred change: {dec.pendingChange.status}
                     </span>
                   )}
@@ -846,7 +1053,7 @@ export function ClientQuestionsSection() {
           {deactivatedDecisions.map((dec) => (
             <div
               key={dec.id}
-              className="br-card flex flex-wrap items-center justify-between gap-2 bg-[#F7F5F0] px-5 py-3 text-sm text-[#43474F]"
+              className="br-card flex flex-wrap items-center justify-between gap-2 bg-[#ECECE8] px-5 py-3 text-sm text-[#43474F]"
             >
               <span className="line-through">{dec.question}</span>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium">
@@ -871,13 +1078,181 @@ export function ClientQuestionsSection() {
               key={d.id}
               type="button"
               onClick={() => toggleHideDecision(d.id)}
-              className="cursor-pointer font-semibold text-[#002555] underline"
+              className="cursor-pointer font-semibold text-[#1A1B1F] underline"
             >
               Restore “{d.title}”
             </button>
           ))}
         </div>
       )}
+
+      {/* Atomic Multi-Decision Batch Verification Modal (applyAuthorizedBatch) */}
+      <ModalDialog
+        open={batchOpen}
+        title="Verify deferred scope changes"
+        description="Inspect the exact client quotation beside each proposed diff and tick only the deferred changes explicitly confirmed by the client."
+        onClose={() => setBatchOpen(false)}
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBatchError(null);
+            const res = applyPendingChangesBatch({
+              decisionIds: batchSelectedIds,
+              sourceId: batchNewReply.trim() ? undefined : batchSourceId || undefined,
+              quote: batchNewReply.trim() || batchQuote.trim(),
+              newReplyText: batchNewReply.trim() || undefined,
+            });
+            if (!res.ok) {
+              setBatchError(res.message);
+              return;
+            }
+            setBatchOpen(false);
+            setReplyAppliedNotice(true);
+          }}
+        >
+          {activeProject.sources.filter((s) => s.kind === 'reply').length > 0 && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="batch-reply-source"
+                className="block text-xs font-semibold text-[#1A1B1F]"
+              >
+                Client reply source
+              </label>
+              <select
+                id="batch-reply-source"
+                value={batchSourceId}
+                onChange={(e) => {
+                  const src = activeProject.sources.find(
+                    (s) => s.id === e.target.value
+                  );
+                  setBatchSourceId(e.target.value);
+                  if (src) setBatchQuote(src.text);
+                  setBatchNewReply('');
+                }}
+                className="br-input text-xs"
+              >
+                <option value="">— Select a recorded client reply —</option>
+                {activeProject.sources
+                  .filter((s) => s.kind === 'reply')
+                  .map((src, idx) => (
+                    <option key={src.id} value={src.id}>
+                      Client reply {idx + 1}: {src.text.slice(0, 68)}
+                      {src.text.length > 68 ? '…' : ''}
+                    </option>
+                  ))}
+              </select>
+              <input
+                value={batchQuote}
+                onChange={(e) => {
+                  setBatchQuote(e.target.value);
+                  setBatchNewReply('');
+                }}
+                placeholder="Exact verbatim quote from the selected reply"
+                className="br-input text-xs"
+              />
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="batch-new-reply"
+              className="block text-xs font-semibold text-[#1A1B1F]"
+            >
+              Or paste a new client confirmation reply
+            </label>
+            <textarea
+              id="batch-new-reply"
+              rows={2}
+              value={batchNewReply}
+              onChange={(e) => setBatchNewReply(e.target.value)}
+              placeholder='e.g. "Yes, approve both changes."'
+              className="br-input mt-1 resize-y text-xs"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-[#1A1B1F]">
+              Select deferred changes to authorize ({batchSelectedIds.length} selected)
+            </p>
+            <ul className="max-h-56 space-y-2 overflow-y-auto">
+              {openPendingDecisions.map((dec) => {
+                const pc = dec.pendingChange!;
+                const diff = describePendingOperation(activeProject, pc);
+                const checked = batchSelectedIds.includes(dec.id);
+                return (
+                  <li
+                    key={dec.id}
+                    className="rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-3 text-xs"
+                  >
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setBatchSelectedIds((prev) =>
+                            prev.includes(dec.id)
+                              ? prev.filter((id) => id !== dec.id)
+                              : [...prev, dec.id]
+                          )
+                        }
+                        className="mt-0.5 h-4 w-4 accent-[#1A1B1F]"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-semibold text-[#1A1B1F]">
+                          {diff.headline}
+                        </p>
+                        {diff.before && diff.after && (
+                          <p className="text-[#43474F]">
+                            <span className="line-through">{diff.before}</span>{' '}
+                            → <span className="font-semibold text-[#1A1B1F]">{diff.after}</span>
+                          </p>
+                        )}
+                        {pc.proposalEvidence[0]?.quote && (
+                          <p className="italic text-[#43474F]">
+                            Original proposal: “{pc.proposalEvidence[0].quote}”
+                          </p>
+                        )}
+                      </div>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {batchError && (
+            <p
+              role="alert"
+              className="rounded-lg bg-[#FCE4DC] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
+            >
+              {batchError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setBatchOpen(false)}
+              className="br-btn-outline"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={
+                batchSelectedIds.length === 0 ||
+                (!batchNewReply.trim() && !batchSourceId)
+              }
+              className="br-btn-navy"
+            >
+              Authorize &amp; apply {batchSelectedIds.length}{' '}
+              {batchSelectedIds.length === 1 ? 'change' : 'changes'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Add Custom Question Modal */}
       <ModalDialog
@@ -954,21 +1329,34 @@ export function ClientQuestionsSection() {
 
 function ProposalReviewer({
   proposal,
+  openPendingCount,
   onApply,
+  onRecordAndBatchVerify,
   onDiscard,
 }: {
   proposal: ChangeProposal;
+  openPendingCount: number;
   onApply: (approved: ChangeProposal) => void;
+  onRecordAndBatchVerify: (proposal: ChangeProposal) => void;
   onDiscard: () => void;
 }) {
   const { activeProject } = useWorkspaceContext();
-  const [skippedKeys, setSkippedKeys] = useState<string[]>([]);
+  const rows = activeProject ? groupProposalChanges(activeProject, proposal) : [];
+  // Require explicit opt-in tick for deferred pendingChange acceptances so
+  // unrelated affirmative replies are never auto-applied without verification.
+  const [skippedKeys, setSkippedKeys] = useState<string[]>(() =>
+    rows.filter((r) => r.requiresBuilderVerification).map((r) => r.key)
+  );
 
   if (!activeProject) return null;
 
-  const rows = groupProposalChanges(activeProject, proposal);
   const selectedRows = rows.filter((r) => !skippedKeys.includes(r.key));
-  const setAsideFlags = proposal.reviewFlags.filter((f) => f.itemId === null);
+  const setAsideFlags = proposal.reviewFlags.filter(
+    (f) => f.itemId === null || f.kind === 'authorization-hold'
+  );
+  const hasAuthHold = proposal.reviewFlags.some(
+    (f) => f.kind === 'authorization-hold'
+  );
 
   return (
     <div className="space-y-4">
@@ -976,11 +1364,14 @@ function ProposalReviewer({
         <h2 className="text-base font-bold text-[#1A1B1F]">
           {rows.length > 0
             ? 'Review proposed changes from client reply'
-            : 'No verified changes found in this reply'}
+            : hasAuthHold
+              ? 'Reply held for explicit builder verification'
+              : 'No verified changes found in this reply'}
         </h2>
         <p className="text-xs text-[#43474F]">
-          Tick the changes you approve. Unticked items will not modify your
-          project brief.
+          {rows.some((r) => r.requiresBuilderVerification)
+            ? 'Deferred scope changes start unticked. Compare the exact client quote against each proposed diff before ticking to authorize.'
+            : 'Tick the changes you approve. Unticked items will not modify your project brief.'}
         </p>
       </div>
 
@@ -989,17 +1380,21 @@ function ProposalReviewer({
           const checked = !skippedKeys.includes(row.key);
           const badgeBg =
             row.tone === 'confirmed'
-              ? 'bg-[#E3ECDF] text-[#128770]'
+              ? 'bg-[#E2ECE0] text-[#128770]'
               : row.tone === 'unclear'
-                ? 'bg-[#F4EAD5] text-[#1A1B1F]'
+                ? 'bg-[#FFF0D9] text-[#1A1B1F]'
                 : row.tone === 'missing'
-                  ? 'bg-[#F0DEDB] text-[#BA1A1A]'
-                  : 'bg-[#F7F5F0] text-[#43474F]';
+                  ? 'bg-[#FCE4DC] text-[#BA1A1A]'
+                  : 'bg-[#ECECE8] text-[#43474F]';
 
           return (
             <li
               key={row.key}
-              className="rounded-xl border border-[#DDD9CE] bg-[#FAF9FE] p-4"
+              className={`rounded-xl border p-4 ${
+                row.requiresBuilderVerification
+                  ? 'border-[#1A1B1F]/30 bg-[#FFF0D9]/45'
+                  : 'border-[#D4D5CF] bg-[#F0F0EE]'
+              }`}
             >
               <label className="flex cursor-pointer items-start gap-3">
                 <input
@@ -1012,9 +1407,9 @@ function ProposalReviewer({
                         : [...prev, row.key]
                     )
                   }
-                  className="mt-1 h-4 w-4 accent-[#002555]"
+                  className="mt-1 h-4 w-4 accent-[#1A1B1F]"
                 />
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <span
                     className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeBg}`}
                   >
@@ -1022,16 +1417,21 @@ function ProposalReviewer({
                   </span>
                   {row.before && (
                     <p className="text-xs text-[#43474F] line-through">
-                      {row.before}
+                      Current: {row.before}
                     </p>
                   )}
                   <p className="text-sm font-bold text-[#1A1B1F]">{row.title}</p>
                   {row.detail && (
-                    <p className="text-xs text-[#43474F]">{row.detail}</p>
+                    <p className="text-xs font-medium text-[#1A1B1F]">
+                      {row.detail}
+                    </p>
                   )}
                   {row.evidence[0] && (
-                    <p className="rounded-lg bg-white px-3 py-1.5 text-xs italic text-[#43474F]">
-                      Quote: “{row.evidence[0].quote}”
+                    <p className="rounded-lg border border-[#D4D5CF] bg-white px-3 py-2 text-xs text-[#1A1B1F]">
+                      <span className="font-semibold not-italic text-[#43474F]">
+                        Client quote:{' '}
+                      </span>
+                      <span className="italic">“{row.evidence[0].quote}”</span>
                     </p>
                   )}
                 </div>
@@ -1042,13 +1442,22 @@ function ProposalReviewer({
       </ul>
 
       {setAsideFlags.length > 0 && (
-        <div className="rounded-xl border border-[#BA1A1A]/25 bg-[#F0DEDB]/45 p-3 text-xs text-[#1A1B1F]">
-          <p className="font-semibold text-[#BA1A1A]">Set aside / flagged:</p>
+        <div className="rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC]/55 p-3.5 text-xs text-[#1A1B1F]">
+          <p className="font-semibold text-[#BA1A1A]">
+            {hasAuthHold
+              ? 'Authorization hold (requires explicit verification):'
+              : 'Set aside / flagged:'}
+          </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {setAsideFlags.map((f) => (
               <li key={f.id}>{f.reason}</li>
             ))}
           </ul>
+          {proposal.source.text && (
+            <p className="mt-2 rounded-lg border border-[#D4D5CF] bg-white px-3 py-1.5 italic text-[#1A1B1F]">
+              Client reply: “{proposal.source.text}”
+            </p>
+          )}
         </div>
       )}
 
@@ -1065,6 +1474,15 @@ function ProposalReviewer({
           >
             Approve {selectedRows.length}{' '}
             {selectedRows.length === 1 ? 'change' : 'changes'}
+          </button>
+        )}
+        {hasAuthHold && openPendingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => onRecordAndBatchVerify(proposal)}
+            className="br-btn-sky text-xs"
+          >
+            Record reply &amp; verify pending changes
           </button>
         )}
         <button type="button" onClick={onDiscard} className="br-btn-outline">

@@ -3,13 +3,19 @@ import type {
   Decision,
   Evidence,
   Item,
+  PendingChange,
   ProjectState,
   Recommendation,
   ReviewFlag,
   Source,
   StateChange,
 } from '@/lib/contracts';
-import { compileArtifacts, prioritizeDecisions } from '@/lib/engine';
+import {
+  classifyReviewFlagKind,
+  compileArtifacts,
+  getSourceSequenceMap,
+  prioritizeDecisions,
+} from '@/lib/engine';
 import type { Category, Highlight } from '@/components/ui';
 import type { ProjectFolderMeta, QuestionPriority } from './types';
 
@@ -148,6 +154,143 @@ export function openReviewFlags(state: ProjectState): ReviewFlag[] {
   return state.reviewFlags.filter((f) => f.status === 'open');
 }
 
+export type PersistentGateKind =
+  | 'authorization-hold'
+  | 'conditional-scope'
+  | 'conflict';
+
+/**
+ * Returns true when a review flag represents an enforceable persistent gate
+ * (authorization hold, conditional scope, or conflict) rather than a dismissible
+ * advisory warning.
+ */
+export function isPersistentReviewGate(flag: ReviewFlag): boolean {
+  const kind = classifyReviewFlagKind(flag);
+  return (
+    kind === 'authorization-hold' ||
+    kind === 'conditional-scope' ||
+    kind === 'conflict'
+  );
+}
+
+export function persistentReviewGates(state: ProjectState): ReviewFlag[] {
+  return openReviewFlags(state).filter(isPersistentReviewGate);
+}
+
+export function advisoryReviewFlags(state: ProjectState): ReviewFlag[] {
+  return openReviewFlags(state).filter(
+    (f) => classifyReviewFlagKind(f) === 'advisory'
+  );
+}
+
+/**
+ * Authoritatively identifies active items currently held out of agreed scope
+ * under `"Conditional scope (pending confirmation)"` using the engine compiler
+ * and open `conditional-scope` review gates (zero duplicated heuristics).
+ */
+export function conditionalScopeItemIds(state: ProjectState): Set<string> {
+  const ids = new Set<string>();
+  for (const flag of openReviewFlags(state)) {
+    if (flag.itemId && classifyReviewFlagKind(flag) === 'conditional-scope') {
+      ids.add(flag.itemId);
+    }
+  }
+  const compiled = compileArtifacts(state);
+  if (compiled.ok) {
+    const marker = 'Conditional scope (pending confirmation)\n';
+    const start = compiled.value.brief.indexOf(marker);
+    if (start >= 0) {
+      const rest = compiled.value.brief.slice(start + marker.length);
+      const section = rest.split('\n\n')[0] ?? '';
+      const heldTitles = new Set(
+        section
+          .split('\n')
+          .map((line) => line.replace(/^- /, '').replace(/ \[conditional scope\]$/, '').trim())
+          .filter(Boolean)
+      );
+      for (const item of activeItems(state)) {
+        if (heldTitles.has(item.title)) {
+          ids.add(item.id);
+        }
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * Returns the highest canonical source sequence across an evidence array.
+ */
+export function highestEvidenceSequence(
+  state: ProjectState,
+  evidence: readonly Evidence[]
+): number {
+  const seqMap = getSourceSequenceMap(state.sources);
+  let maxSeq = 1;
+  for (const ev of evidence) {
+    const seq = seqMap.get(ev.sourceId);
+    if (seq !== undefined && seq > maxSeq) maxSeq = seq;
+  }
+  return maxSeq;
+}
+
+/**
+ * Returns reply sources strictly newer than `afterSequence` in canonical
+ * engine source sequence order.
+ */
+export function newerReplySourcesForSequence(
+  state: ProjectState,
+  afterSequence: number
+): Source[] {
+  const seqMap = getSourceSequenceMap(state.sources);
+  return state.sources.filter(
+    (s) => s.kind === 'reply' && (seqMap.get(s.id) ?? 0) > afterSequence
+  );
+}
+
+/**
+ * Produces a concise human-readable `previous -> next` diff (or withdrawal
+ * target) for a pending deferred change so exact client quotes can be verified
+ * right beside the proposed operation.
+ */
+export function describePendingOperation(
+  project: ProjectState,
+  pc: PendingChange
+): { headline: string; before?: string; after?: string; isWithdrawal: boolean } {
+  const target = project.items.find((i) => i.id === pc.targetItemId);
+  const targetTitle = target?.title ?? pc.targetItemId;
+  if (pc.operation.kind === 'supersede') {
+    return {
+      headline: `Remove "${targetTitle}" from active scope`,
+      before: targetTitle,
+      after: 'Removed (superseded)',
+      isWithdrawal: true,
+    };
+  }
+  const prevTitle = pc.operation.previous.title ?? targetTitle;
+  const nextTitle = pc.operation.next.title ?? targetTitle;
+  const prevDesc = pc.operation.previous.description;
+  const nextDesc = pc.operation.next.description;
+  const before =
+    prevTitle !== nextTitle
+      ? prevTitle
+      : prevDesc !== undefined && prevDesc !== nextDesc
+        ? `${targetTitle}: ${prevDesc || '(no description)'}`
+        : prevTitle;
+  const after =
+    prevTitle !== nextTitle
+      ? nextTitle
+      : nextDesc !== undefined && prevDesc !== nextDesc
+        ? `${targetTitle}: ${nextDesc}`
+        : nextTitle;
+  return {
+    headline: `Revise "${targetTitle}"`,
+    before,
+    after,
+    isWithdrawal: false,
+  };
+}
+
 /**
  * Generates concise, context-specific clarification guidance for Missing cards
  * without ever emitting "Original phrase", "Not specified", or "To be confirmed".
@@ -189,7 +332,7 @@ export function suggestionGuidanceForMissing(decision: Decision): string {
 
 /**
  * Builds exact UTF-16 source highlight spans for a given source message.
- * Only Confirmed (#E3ECDF) and Unclear (#F4EAD5) items are highlighted;
+ * Only Confirmed (#E2ECE0) and Unclear (#FFF0D9) items are highlighted;
  * Missing decisions are never given invented highlights.
  */
 export function highlightsForSource(
@@ -267,6 +410,9 @@ export interface ProposalReviewRow {
   detail?: string;
   evidence: Evidence[];
   pendingChangeStatus?: 'pending' | 'applied' | 'rejected' | 'invalidated';
+  decisionId?: string;
+  /** True when approving this row upgrades an untrusted AI candidate into a builder-verified AuthorizationBinding. */
+  requiresBuilderVerification?: boolean;
 }
 
 /**
@@ -314,6 +460,12 @@ export function groupProposalChanges(
     }
 
     let detail: string | undefined;
+    let before: string | undefined;
+    const isPendingAcceptance =
+      Boolean(decision?.pendingChange?.status === 'pending') &&
+      change.nextAnswer.optionId === decision?.pendingChange?.acceptOptionId &&
+      pcStatus === 'applied';
+
     if (targetItemId && pcStatus === 'applied') {
       const targetIdx = all.findIndex(
         (c, j) =>
@@ -325,10 +477,17 @@ export function groupProposalChanges(
         const targetChange = all[targetIdx]!;
         consumed.add(targetIdx);
         group.push(targetChange);
+        const existingTitle = itemById(targetItemId)?.title ?? targetItemId;
         if (targetChange.type === 'supersede_item') {
-          detail = `Applies deferred removal of "${itemById(targetItemId)?.title ?? targetItemId}"`;
+          before = existingTitle;
+          detail = `Withdrawal target: remove "${existingTitle}" from active scope`;
         } else if (targetChange.type === 'update_item') {
-          detail = `Applies deferred revision to "${targetChange.next.title ?? itemById(targetItemId)?.title ?? targetItemId}"`;
+          const nextTitle = targetChange.next.title ?? existingTitle;
+          before = existingTitle;
+          detail =
+            nextTitle !== existingTitle
+              ? `Proposed diff: "${existingTitle}" → "${nextTitle}"`
+              : `Proposed update to "${existingTitle}"`;
         }
       }
     } else if (pcStatus === 'rejected') {
@@ -340,8 +499,9 @@ export function groupProposalChanges(
     rows.push({
       key: `resolve-${change.decisionId}-${idx}`,
       changes: group,
-      label:
-        pcStatus === 'applied'
+      label: isPendingAcceptance
+        ? 'Deferred change — builder verification required'
+        : pcStatus === 'applied'
           ? 'Confirmed deferred change'
           : pcStatus === 'rejected'
             ? 'Rejected deferred change'
@@ -351,13 +511,18 @@ export function groupProposalChanges(
       tone:
         pcStatus === 'invalidated'
           ? 'missing'
-          : pcStatus === 'applied'
-            ? 'confirmed'
-            : 'neutral',
+          : isPendingAcceptance
+            ? 'unclear'
+            : pcStatus === 'applied'
+              ? 'confirmed'
+              : 'neutral',
+      before,
       title: `${decision?.question ?? 'Clarification'} → ${change.nextAnswer.text}`,
       detail,
       evidence: change.nextAnswer.evidence,
       pendingChangeStatus: pcStatus,
+      decisionId: change.decisionId,
+      requiresBuilderVerification: isPendingAcceptance,
     });
   });
 
@@ -1164,6 +1329,9 @@ export function formatStateChangeLabel(change: StateChange): string {
         return change.next.reviewStatus === 'reviewed'
           ? 'Requirement reviewed'
           : 'Review status updated';
+      }
+      if (nextKeys.length === 1 && nextKeys[0] === 'clearances') {
+        return 'Conditional scope cleared';
       }
       if (change.next.commitment === 'excluded') {
         return 'Requirement excluded';

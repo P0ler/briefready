@@ -12,9 +12,20 @@ import {
 import type {
   ChangeProposal,
   EngineResult,
+  Evidence,
   ProjectState,
 } from '@/lib/contracts';
-import { applyProposal, buildProposalFromReply, resolveDecision, updateItemManually } from '@/lib/engine';
+import {
+  applyAuthorizedBatch,
+  applyProposal,
+  authorizeProposalPendingChanges,
+  buildBuilderAuthorizationBinding,
+  buildProposalFromReply,
+  clearConditionalScope,
+  resolveDecision,
+  updateItemManually,
+  type AuthorizedBatchApproval,
+} from '@/lib/engine';
 import {
   analyseClientReply,
   analyseClientRequest,
@@ -210,6 +221,26 @@ export interface WorkspaceContextValue {
   runCommands: (...commands: EngineCommand[]) => boolean;
   readClientReply: (replyText: string, forceSample?: boolean) => Promise<void>;
   applyApprovedProposal: (approved: ChangeProposal) => boolean;
+  confirmPendingChangeDecision: (input: {
+    decisionId: string;
+    sourceId?: string;
+    quote: string;
+    newReplyText?: string;
+    answerText?: string;
+  }) => { ok: true } | { ok: false; message: string };
+  applyPendingChangesBatch: (input: {
+    decisionIds: readonly string[];
+    sourceId?: string;
+    quote: string;
+    newReplyText?: string;
+  }) => { ok: true } | { ok: false; message: string };
+  clearItemConditionalScope: (input: {
+    itemId: string;
+    sourceId?: string;
+    quote: string;
+    newReplyText?: string;
+    decisionId?: string;
+  }) => { ok: true } | { ok: false; message: string };
 
   importProjectFile: (file: File) => Promise<void>;
   exportActiveProject: () => void;
@@ -783,22 +814,68 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const applyApprovedProposal = useCallback(
     (approved: ChangeProposal): boolean => {
       if (!activeProject) return false;
+      const stamp = makeStamp();
+
+      // E12.1 Explicit Authorization: upgrade any builder-selected pendingChange
+      // acceptance from untrusted `ai-proposal` to `builder-verified` before applyProposal.
+      const pendingDecisionIds: string[] = [];
+      const pendingTargetItemIds = new Set<string>();
+      for (const change of approved.changes) {
+        if (change.type !== 'resolve_decision') continue;
+        const dec = activeProject.decisions.find(
+          (d) => d.id === change.decisionId
+        );
+        if (
+          dec?.pendingChange?.status === 'pending' &&
+          change.nextAnswer.optionId === dec.pendingChange.acceptOptionId
+        ) {
+          pendingDecisionIds.push(dec.id);
+          pendingTargetItemIds.add(dec.pendingChange.targetItemId);
+        }
+      }
+
+      let readyProposal = approved;
+      if (pendingDecisionIds.length > 0) {
+        const authRes = authorizeProposalPendingChanges({
+          project: activeProject,
+          proposal: approved,
+          decisionIds: pendingDecisionIds,
+          verifiedAt: stamp.now,
+        });
+        if (!authRes.ok) {
+          setError({ message: authRes.error.message, retryable: false });
+          return false;
+        }
+        readyProposal = authRes.value;
+      }
+
       const res = applyProposal({
         project: activeProject,
-        proposal: approved,
-        ...makeStamp(),
+        proposal: readyProposal,
+        ...stamp,
       });
       if (!res.ok) {
         setError({ message: res.error.message, retryable: false });
         return false;
       }
       let next = res.value;
-      for (const change of approved.changes) {
-        const id = change.type === 'add_item' ? change.item.id : change.type === 'update_item' ? change.itemId : null;
+      for (const change of readyProposal.changes) {
+        const id =
+          change.type === 'add_item'
+            ? change.item.id
+            : change.type === 'update_item'
+              ? change.itemId
+              : null;
+        if (!id || pendingTargetItemIds.has(id)) continue;
         const item = next.items.find((i) => i.id === id);
         if (!item || item.commitment !== 'confirmed' || item.reviewStatus !== 'pending') continue;
         if (next.reviewFlags.some((f) => f.itemId === item.id && f.status === 'open')) continue;
-        const reviewed = updateItemManually({ project: next, ...makeStamp(), itemId: item.id, patch: { reviewStatus: 'reviewed' } });
+        const reviewed = updateItemManually({
+          project: next,
+          ...makeStamp(),
+          itemId: item.id,
+          patch: { reviewStatus: 'reviewed' },
+        });
         if (reviewed.ok) next = reviewed.value;
       }
       persistProject(next);
@@ -810,6 +887,270 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return true;
     },
     [activeProject, persistProject]
+  );
+
+  /**
+   * Resolves a verbatim Evidence span against either an existing project source
+   * or a newly pasted client reply (ingested cleanly via ClarifyLoop so the
+   * engine assigns a canonical monotonic `Source.sequence`).
+   */
+  const resolveConfirmationEvidence = useCallback(
+    (
+      baseProject: ProjectState,
+      input: { sourceId?: string; quote: string; newReplyText?: string }
+    ):
+      | { ok: true; project: ProjectState; evidence: Evidence[]; quoteText: string }
+      | { ok: false; message: string } => {
+      const trimmedNew = input.newReplyText?.trim() ?? '';
+      let working = baseProject;
+      let targetSourceId = input.sourceId;
+
+      if (trimmedNew.length > 0) {
+        const { now, revisionId } = makeStamp();
+        const sourceId = `reply-${crypto.randomUUID().slice(0, 8)}`;
+        const built = buildProposalFromReply({
+          project: working,
+          source: {
+            id: sourceId,
+            kind: 'reply',
+            text: trimmedNew,
+            createdAt: now,
+          },
+          replyDraft: {
+            summary: 'Recorded client confirmation reply',
+            newItems: [],
+            itemUpdates: [],
+            decisionResolutions: [],
+            newDecisions: [],
+            newRecommendations: [],
+          },
+          proposalId: `prop-src-${crypto.randomUUID().slice(0, 8)}`,
+        });
+        if (!built.ok) {
+          return { ok: false, message: built.error.message };
+        }
+        const ingested = applyProposal({
+          project: working,
+          proposal: built.value,
+          now,
+          revisionId,
+        });
+        if (!ingested.ok) {
+          return { ok: false, message: ingested.error.message };
+        }
+        working = ingested.value;
+        targetSourceId = sourceId;
+      }
+
+      if (!targetSourceId) {
+        return {
+          ok: false,
+          message: 'Select a client reply or paste the client confirmation message first.',
+        };
+      }
+      const source = working.sources.find((s) => s.id === targetSourceId);
+      if (!source) {
+        return { ok: false, message: 'Selected client reply source was not found.' };
+      }
+      const rawQuote = input.quote.trim() || source.text.trim();
+      const idx = source.text.indexOf(rawQuote);
+      if (idx < 0 || rawQuote.length === 0) {
+        return {
+          ok: false,
+          message: 'The confirmation quote must appear verbatim inside the selected client reply.',
+        };
+      }
+      const evidence: Evidence[] = [
+        {
+          sourceId: source.id,
+          quote: rawQuote,
+          start: idx,
+          end: idx + rawQuote.length,
+        },
+      ];
+      return { ok: true, project: working, evidence, quoteText: rawQuote };
+    },
+    []
+  );
+
+  const confirmPendingChangeDecision = useCallback(
+    (input: {
+      decisionId: string;
+      sourceId?: string;
+      quote: string;
+      newReplyText?: string;
+      answerText?: string;
+    }): { ok: true } | { ok: false; message: string } => {
+      if (!activeProject) {
+        return { ok: false, message: 'No active project loaded.' };
+      }
+      const decision = activeProject.decisions.find(
+        (d) => d.id === input.decisionId
+      );
+      if (!decision?.pendingChange || decision.pendingChange.status !== 'pending') {
+        return {
+          ok: false,
+          message: 'This question does not have an open deferred change.',
+        };
+      }
+
+      const resolvedEv = resolveConfirmationEvidence(activeProject, input);
+      if (!resolvedEv.ok) {
+        setError({ message: resolvedEv.message, retryable: false });
+        return resolvedEv;
+      }
+
+      const { now, revisionId } = makeStamp();
+      const bindingRes = buildBuilderAuthorizationBinding({
+        project: resolvedEv.project,
+        decisionId: decision.id,
+        evidence: resolvedEv.evidence,
+        verifiedAt: now,
+        revisionId,
+      });
+      if (!bindingRes.ok) {
+        setError({ message: bindingRes.error.message, retryable: false });
+        return { ok: false, message: bindingRes.error.message };
+      }
+
+      const nextRes = resolveDecision({
+        project: resolvedEv.project,
+        decisionId: decision.id,
+        answer: {
+          optionId: decision.pendingChange.acceptOptionId,
+          text: input.answerText?.trim() || resolvedEv.quoteText,
+          evidence: resolvedEv.evidence,
+          authorizationBinding: bindingRes.value,
+        },
+        now,
+        revisionId,
+      });
+      if (!nextRes.ok) {
+        setError({ message: nextRes.error.message, retryable: false });
+        return { ok: false, message: nextRes.error.message };
+      }
+
+      persistProject(nextRes.value);
+      setError(null);
+      if (nextRes.warnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...nextRes.warnings])]);
+      }
+      return { ok: true };
+    },
+    [activeProject, persistProject, resolveConfirmationEvidence]
+  );
+
+  const applyPendingChangesBatch = useCallback(
+    (input: {
+      decisionIds: readonly string[];
+      sourceId?: string;
+      quote: string;
+      newReplyText?: string;
+    }): { ok: true } | { ok: false; message: string } => {
+      if (!activeProject) {
+        return { ok: false, message: 'No active project loaded.' };
+      }
+      if (input.decisionIds.length === 0) {
+        return { ok: false, message: 'Select at least one deferred change to authorize.' };
+      }
+
+      const resolvedEv = resolveConfirmationEvidence(activeProject, input);
+      if (!resolvedEv.ok) {
+        setError({ message: resolvedEv.message, retryable: false });
+        return resolvedEv;
+      }
+
+      const { now, revisionId } = makeStamp();
+      const approvals: AuthorizedBatchApproval[] = [];
+      for (const decisionId of input.decisionIds) {
+        const decision = resolvedEv.project.decisions.find(
+          (d) => d.id === decisionId
+        );
+        if (!decision?.pendingChange || decision.pendingChange.status !== 'pending') {
+          const msg = `Decision "${decisionId}" does not have an open deferred change.`;
+          setError({ message: msg, retryable: false });
+          return { ok: false, message: msg };
+        }
+        const bindingRes = buildBuilderAuthorizationBinding({
+          project: resolvedEv.project,
+          decisionId: decision.id,
+          evidence: resolvedEv.evidence,
+          verifiedAt: now,
+        });
+        if (!bindingRes.ok) {
+          setError({ message: bindingRes.error.message, retryable: false });
+          return { ok: false, message: bindingRes.error.message };
+        }
+        approvals.push({
+          decisionId: decision.id,
+          optionId: decision.pendingChange.acceptOptionId,
+          text: resolvedEv.quoteText,
+          evidence: resolvedEv.evidence,
+          authorizationBinding: bindingRes.value,
+        });
+      }
+
+      const batchRes = applyAuthorizedBatch({
+        project: resolvedEv.project,
+        approvals,
+        now,
+        revisionId,
+      });
+      if (!batchRes.ok) {
+        setError({ message: batchRes.error.message, retryable: false });
+        return { ok: false, message: batchRes.error.message };
+      }
+
+      persistProject(batchRes.value);
+      setProposal(null);
+      setError(null);
+      if (batchRes.warnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...batchRes.warnings])]);
+      }
+      return { ok: true };
+    },
+    [activeProject, persistProject, resolveConfirmationEvidence]
+  );
+
+  const clearItemConditionalScope = useCallback(
+    (input: {
+      itemId: string;
+      sourceId?: string;
+      quote: string;
+      newReplyText?: string;
+      decisionId?: string;
+    }): { ok: true } | { ok: false; message: string } => {
+      if (!activeProject) {
+        return { ok: false, message: 'No active project loaded.' };
+      }
+      const resolvedEv = resolveConfirmationEvidence(activeProject, input);
+      if (!resolvedEv.ok) {
+        setError({ message: resolvedEv.message, retryable: false });
+        return resolvedEv;
+      }
+
+      const { now, revisionId } = makeStamp();
+      const clearedRes = clearConditionalScope({
+        project: resolvedEv.project,
+        itemId: input.itemId,
+        evidence: resolvedEv.evidence,
+        ...(input.decisionId ? { decisionId: input.decisionId } : {}),
+        now,
+        revisionId,
+      });
+      if (!clearedRes.ok) {
+        setError({ message: clearedRes.error.message, retryable: false });
+        return { ok: false, message: clearedRes.error.message };
+      }
+
+      persistProject(clearedRes.value);
+      setError(null);
+      if (clearedRes.warnings.length > 0) {
+        setWarnings((prev) => [...new Set([...prev, ...clearedRes.warnings])]);
+      }
+      return { ok: true };
+    },
+    [activeProject, persistProject, resolveConfirmationEvidence]
   );
 
   // Import / export
@@ -1044,9 +1385,34 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return { ok: false, message: built.error.message };
         }
 
+        // E12.1 Explicit Authorization: upgrade pending-change acceptance after
+        // the builder reviewed the proposed diff and quote in the resolve modal.
+        let proposalToApply = built.value;
+        const acceptsPending =
+          decision?.pendingChange?.status === 'pending' &&
+          built.value.changes.some(
+            (c) =>
+              c.type === 'resolve_decision' &&
+              c.decisionId === decisionId &&
+              c.nextAnswer.optionId === decision.pendingChange!.acceptOptionId
+          );
+        if (acceptsPending) {
+          const authRes = authorizeProposalPendingChanges({
+            project: activeProject,
+            proposal: built.value,
+            decisionIds: [decisionId],
+            verifiedAt: now,
+          });
+          if (!authRes.ok) {
+            setError({ message: authRes.error.message, retryable: false });
+            return { ok: false, message: authRes.error.message };
+          }
+          proposalToApply = authRes.value;
+        }
+
         const applied = applyProposal({
           project: activeProject,
-          proposal: built.value,
+          proposal: proposalToApply,
           now,
           revisionId,
         });
@@ -1064,7 +1430,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           (d) => d.id === decisionId
         );
         if (!updatedDecision || updatedDecision.status !== 'resolved') {
-          if (built.value.changes.length > 0) {
+          if (proposalToApply.changes.length > 0) {
             persistProject(applied.value);
           }
           const reason =
@@ -1077,6 +1443,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         persistProject(applied.value);
         setError(null);
       } else {
+        const decision = activeProject.decisions.find((d) => d.id === decisionId);
+        if (
+          decision?.pendingChange?.status === 'pending' &&
+          optionId === decision.pendingChange.acceptOptionId
+        ) {
+          const msg =
+            'Confirming a deferred scope change requires verified client reply evidence.';
+          setError({ message: msg, retryable: false });
+          return { ok: false, message: msg };
+        }
         // Manual entry without client evidence — explicitly tracked with evidence: []
         const res = resolveDecision({
           project: activeProject,
@@ -1309,6 +1685,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     runCommands,
     readClientReply,
     applyApprovedProposal,
+    confirmPendingChangeDecision,
+    applyPendingChangesBatch,
+    clearItemConditionalScope,
     importProjectFile,
     exportActiveProject,
     toggleChecklistItem,

@@ -31,10 +31,21 @@ export function RequestInputSection() {
           Paste your client&apos;s original project request.
         </p>
 
+        {activeMeta.isSample && (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-[#D4D5CF] bg-[#E2ECE0]/70 px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
+          >
+            Sample project — displaying local synthetic data (no live AI call
+            was used). Edit the request and click Analyse request to run live
+            analysis.
+          </div>
+        )}
+
         {activeMeta.analysisOutdated && activeProject && (
           <div
             role="status"
-            className="mt-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5A114]/50 bg-[#F4EAD5] px-4 py-3 text-sm text-[#1A1B1F]"
+            className="mt-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5A114]/50 bg-[#FFF0D9] px-4 py-3 text-sm text-[#1A1B1F]"
           >
             <AlertTriangleIcon size={16} className="shrink-0 text-[#BA1A1A]" />
             <span>
@@ -56,7 +67,7 @@ export function RequestInputSection() {
             void analyseRequest(text);
           }}
         >
-          <div className="rounded-2xl border border-[#DDD9CE] bg-white transition-colors focus-within:border-[#002555] focus-within:ring-2 focus-within:ring-[#D8E2FE]">
+          <div className="rounded-2xl border border-[#D4D5CF] bg-white transition-colors focus-within:border-[#1A1B1F] focus-within:ring-2 focus-within:ring-[#DCE7D9]">
             <label htmlFor="br-client-request" className="sr-only">
               Original client project request
             </label>
@@ -79,7 +90,7 @@ export function RequestInputSection() {
                 type="button"
                 disabled={busy || !text}
                 onClick={() => setDraftRequestText('')}
-                className="min-h-[44px] cursor-pointer px-2 text-sm font-semibold text-[#1A1B1F] hover:text-[#002555] disabled:cursor-not-allowed disabled:opacity-40"
+                className="min-h-[44px] cursor-pointer px-2 text-sm font-semibold text-[#1A1B1F] hover:text-[#1A1B1F] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Clear
               </button>
@@ -87,8 +98,8 @@ export function RequestInputSection() {
           </div>
 
           {busy && (
-            <div className="mt-4 space-y-2.5 rounded-xl border border-[#DDD9CE] bg-[#F7F5F0] p-4">
-              <p className="text-sm font-medium text-[#002555]">
+            <div className="mt-4 space-y-2.5 rounded-xl border border-[#D4D5CF] bg-[#ECECE8] p-4">
+              <p className="text-sm font-medium text-[#1A1B1F]">
                 {busyLabel ?? 'Analysing request…'}
               </p>
               <div className="br-skeleton h-3 w-3/4" />
@@ -99,7 +110,7 @@ export function RequestInputSection() {
           {error && (
             <div
               role="alert"
-              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#F0DEDB] px-4 py-3 text-sm text-[#BA1A1A]"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC] px-4 py-3 text-sm text-[#BA1A1A]"
             >
               <span className="font-medium">{error.message}</span>
               <div className="flex items-center gap-2">
@@ -107,7 +118,7 @@ export function RequestInputSection() {
                   <button
                     type="button"
                     onClick={() => void analyseRequest(text)}
-                    className="rounded-lg bg-[#002555] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1B3B6F]"
+                    className="rounded-lg bg-[#1A1B1F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#33353B]"
                   >
                     Try again
                   </button>
@@ -116,7 +127,7 @@ export function RequestInputSection() {
                   <button
                     type="button"
                     onClick={loadSampleIntoActiveProject}
-                    className="rounded-lg border border-[#BA1A1A]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1B1F] hover:bg-[#FAF9FE]"
+                    className="rounded-lg border border-[#BA1A1A]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1B1F] hover:bg-[#F0F0EE]"
                   >
                     Load sample data instead
                   </button>

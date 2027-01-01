@@ -95,14 +95,30 @@ export function DropdownMenu({
   trigger,
   children,
   align = 'right',
+  onOpenChange,
 }: {
   label: string;
   trigger: ReactNode;
   children: (close: () => void) => ReactNode;
   align?: 'left' | 'right';
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  });
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    onOpenChangeRef.current?.(open);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

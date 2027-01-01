@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import './questions.css';
 import type { ChangeProposal, Decision } from '@/lib/contracts';
 import {
   prioritizeDecisions,
@@ -10,11 +11,12 @@ import {
 import { MAX_INPUT } from '@/lib/limits';
 import {
   CalendarIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   FileTextIcon,
+  GlobeIcon,
   LayoutIcon,
   ListChecksIcon,
+  MailIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
   PaletteIcon,
@@ -22,7 +24,13 @@ import {
   PlusIcon,
   RotateCcwIcon,
   TrashIcon,
+  WhatsAppIcon,
 } from './icons';
+import {
+  PRIORITY_META,
+  PrioritySelector,
+  PriorityShape,
+} from './PrioritySelector';
 import {
   CopyActionButton,
   DropdownMenu,
@@ -50,40 +58,71 @@ import { useWorkspaceContext } from './WorkspaceContext';
 
 type PriorityFilter = 'all' | QuestionPriority;
 
-const PRIORITY_STYLE: Record<
-  QuestionPriority,
-  { label: string; bg: string; fg: string; border: string; iconBg: string }
-> = {
-  high: {
-    label: 'High',
-    bg: '#FCE4DC',
-    fg: '#BA1A1A',
-    border: 'rgba(186, 26, 26, 0.25)',
-    iconBg: '#FCE4DC',
-  },
-  medium: {
-    label: 'Medium',
-    bg: '#FFF0D9',
-    fg: '#8A5800',
-    border: 'rgba(154, 99, 0, 0.25)',
-    iconBg: '#FFF0D9',
-  },
-  low: {
-    label: 'Low',
-    bg: '#E1F2FB',
-    fg: '#1A1B1F',
-    border: 'rgba(26, 27, 31, 0.16)',
-    iconBg: '#E1F2FB',
-  },
-};
-
 function iconForQuestion(text: string) {
   const lower = text.toLowerCase();
   if (/deadline|date|timeline|launch|when/.test(lower)) return CalendarIcon;
   if (/style|design|look|brand|colour|color/.test(lower)) return PaletteIcon;
+  if (/hosting|domain|server|dns|provider|url/.test(lower)) return GlobeIcon;
   if (/page|layout|sitemap|section/.test(lower)) return LayoutIcon;
   if (/criteria|complete|finish|accept|sign/.test(lower)) return ListChecksIcon;
   return FileTextIcon;
+}
+
+/**
+ * Top-level smooth height + opacity reveal wrapper so expanding the inline
+ * answer panel never remounts inputs or drops cursor focus while typing.
+ */
+function SmoothCollapse({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  const [mounted, setMounted] = useState(open);
+  const [visible, setVisible] = useState(open);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    if (open) {
+      let innerRaf = 0;
+      const outerRaf = window.requestAnimationFrame(() => {
+        setMounted(true);
+        innerRaf = window.requestAnimationFrame(() => {
+          setVisible(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(outerRaf);
+        if (innerRaf) window.cancelAnimationFrame(innerRaf);
+      };
+    }
+
+    if (mounted) {
+      const raf = window.requestAnimationFrame(() => {
+        setVisible(false);
+      });
+      timerRef.current = window.setTimeout(() => {
+        setMounted(false);
+        timerRef.current = null;
+      }, 230);
+      return () => window.cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [open, mounted]);
+
+  if (!mounted) return null;
+
+  return (
+    <div className="br-q-collapse" data-open={visible ? 'true' : 'false'}>
+      <div className="br-q-collapse-inner">{children}</div>
+    </div>
+  );
 }
 
 type UnifiedQuestionItem =
@@ -130,6 +169,8 @@ export function ClientQuestionsSection() {
   } = useWorkspaceContext();
 
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
+  const [openPriorityId, setOpenPriorityId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingKind, setEditingKind] = useState<'engine' | 'custom'>('engine');
@@ -279,7 +320,7 @@ export function ClientQuestionsSection() {
   }
 
   return (
-    <section className="br-fade-in mx-auto max-w-4xl space-y-6">
+    <section className="br-q-root br-fade-in mx-auto max-w-4xl space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="br-section-title">Questions for client</h1>
@@ -289,7 +330,7 @@ export function ClientQuestionsSection() {
             <button
               type="button"
               onClick={() => openBatchModal()}
-              className="br-btn-sky text-xs"
+              className="br-btn-apricot text-xs"
             >
               Batch verify ({openPendingDecisions.length})
             </button>
@@ -300,7 +341,7 @@ export function ClientQuestionsSection() {
               setReplyOpen((v) => !v);
               setReplyAppliedNotice(false);
             }}
-            className="br-btn-outline"
+            className="br-q-action-sky"
           >
             <MessageSquareIcon size={15} />
             Paste client reply
@@ -311,17 +352,19 @@ export function ClientQuestionsSection() {
           {copyAllPayload && (
             <>
               <a
-                className="br-btn-outline"
+                className="br-q-action-outline"
                 target="_blank"
                 rel="noreferrer"
                 href={`https://wa.me/?text=${encodeURIComponent(copyAllPayload)}`}
               >
+                <WhatsAppIcon size={15} />
                 WhatsApp
               </a>
               <a
-                className="br-btn-outline"
+                className="br-q-action-outline"
                 href={`mailto:?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(copyAllPayload)}`}
               >
+                <MailIcon size={15} />
                 Email
               </a>
             </>
@@ -483,7 +526,7 @@ export function ClientQuestionsSection() {
         <div
           role="group"
           aria-label="Filter questions by priority"
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex flex-wrap items-center gap-2"
         >
           {(
             [
@@ -494,33 +537,24 @@ export function ClientQuestionsSection() {
             ] as const
           ).map((pill) => {
             const active = priorityFilter === pill.id;
-            const style =
-              pill.id === 'all'
-                ? active
-                  ? { backgroundColor: '#1A1B1F', color: '#FFFFFF', borderColor: '#1A1B1F' }
-                  : { backgroundColor: '#F0F0EE', color: '#43474F', borderColor: '#D4D5CF' }
-                : active
-                  ? {
-                      backgroundColor: PRIORITY_STYLE[pill.id].bg,
-                      color: PRIORITY_STYLE[pill.id].fg,
-                      borderColor: PRIORITY_STYLE[pill.id].fg,
-                    }
-                  : {
-                      backgroundColor: '#F0F0EE',
-                      color: '#43474F',
-                      borderColor: '#D4D5CF',
-                    };
 
             return (
               <button
                 key={pill.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setPriorityFilter(pill.id)}
-                style={style}
-                className="min-h-[38px] cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors"
+                data-filter={pill.id}
+                data-selected={active ? 'true' : undefined}
+                onClick={() => {
+                  setOpenPriorityId(null);
+                  setPriorityFilter(pill.id);
+                }}
+                className="br-q-filter-pill"
               >
-                {pill.label}
+                {pill.id !== 'all' && (
+                  <PriorityShape priority={pill.id} size={12} />
+                )}
+                <span>{pill.label}</span>
               </button>
             );
           })}
@@ -528,14 +562,15 @@ export function ClientQuestionsSection() {
       </div>
 
       {/* Prioritized Horizontal Question Rows */}
-      <div className="space-y-3">
+      <div key={priorityFilter} className="br-q-list-fade space-y-3">
         {visibleQuestions.map((item) => {
           const Icon = iconForQuestion(item.text);
-          const pStyle = PRIORITY_STYLE[item.priority];
           const isEditing =
             editingId === item.id && editingKind === item.kind;
           const isAnswerOpen =
             item.kind === 'engine' && expandedAnswerId === item.id;
+          const isMenuOpen =
+            openPriorityId === item.id || openMenuId === item.id;
           const pc =
             item.kind === 'engine' ? item.decision.pendingChange : undefined;
           const showReason =
@@ -546,334 +581,366 @@ export function ClientQuestionsSection() {
           return (
             <div
               key={item.id}
-              className="br-card bg-white px-4 py-4 transition-colors hover:border-[#BFC1B9] sm:px-5"
+              data-priority={item.priority}
+              data-menu-open={isMenuOpen ? 'true' : undefined}
+              className="br-q-card"
             >
-              <div className="flex items-start gap-3.5 sm:gap-4">
-                <div
-                  className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: pStyle.iconBg, color: pStyle.fg }}
-                >
-                  <Icon size={18} />
-                </div>
+              {/* Curved 5px left priority accent strip */}
+              <div className="br-q-strip-frame" aria-hidden="true">
+                <div className="br-q-strip" data-priority={item.priority} />
+              </div>
 
-                <div className="min-w-0 flex-1">
-                  {isEditing ? (
-                    <form
-                      className="flex flex-wrap gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        saveEdit();
-                      }}
-                    >
-                      <input
-                        value={editingText}
-                        onChange={(e) => setEditingText(e.target.value)}
-                        className="br-input flex-1 py-1.5"
-                      />
-                      <button
-                        type="submit"
-                        className="br-btn-navy text-xs"
+              <div className="py-4 pl-5 pr-4 sm:pl-6 sm:pr-5">
+                <div className="flex items-start gap-3.5 sm:gap-4">
+                  <div
+                    className="br-q-icon-box mt-0.5"
+                    data-priority={item.priority}
+                  >
+                    <Icon size={18} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    {isEditing ? (
+                      <form
+                        className="flex flex-wrap gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveEdit();
+                        }}
                       >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        className="br-btn-outline text-xs"
-                      >
-                        Cancel
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <p className="br-card-title">{item.text}</p>
-
-                      {showReason && (
-                        <p className="mt-1 text-[12.5px] text-[#43474F]">
-                          {item.highReason}
-                        </p>
-                      )}
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        {/* Single combined editable Priority control */}
-                        <label className="sr-only" htmlFor={`prio-${item.id}`}>
-                          Priority for {item.text}
-                        </label>
-                        <select
-                          id={`prio-${item.id}`}
-                          aria-label={`Priority for ${item.text}`}
-                          value={item.priority}
-                          onChange={(e) =>
-                            handlePriorityChange(
-                              item,
-                              e.target.value as QuestionPriority
-                            )
-                          }
-                          style={{
-                            backgroundColor: pStyle.bg,
-                            color: pStyle.fg,
-                            borderColor: pStyle.border,
-                          }}
-                          className="min-h-[38px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1A1B1F]/30"
+                        <input
+                          value={editingText}
+                          onChange={(e) => setEditingText(e.target.value)}
+                          className="br-input flex-1 py-1.5"
+                        />
+                        <button
+                          type="submit"
+                          className="br-btn-navy text-xs"
                         >
-                          <option value="high">High</option>
-                          <option value="medium">Medium</option>
-                          <option value="low">Low</option>
-                        </select>
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="br-btn-outline text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <p className="br-card-title">{item.text}</p>
 
-                        {item.kind === 'engine' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setExpandedAnswerId((cur) =>
-                                cur === item.id ? null : item.id
-                              );
-                              setNoteInput('');
+                        {showReason && (
+                          <p className="mt-1 text-[13px] font-normal leading-[1.45] text-[#43474F]">
+                            {item.highReason}
+                          </p>
+                        )}
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                          {/* Custom accessible Bauhaus Priority selector */}
+                          <PrioritySelector
+                            id={`prio-${item.id}`}
+                            ariaLabel={`Priority for ${item.text}`}
+                            value={item.priority}
+                            onChange={(next) => handlePriorityChange(item, next)}
+                            open={openPriorityId === item.id}
+                            onOpenChange={(nextOpen) => {
+                              setOpenPriorityId(nextOpen ? item.id : null);
+                              if (nextOpen) setOpenMenuId(null);
                             }}
-                            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-full border border-[#D4D5CF] bg-[#F0F0EE] px-3 text-xs font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#DCE7D9]/50"
-                          >
-                            {isAnswerOpen ? (
-                              <ChevronDownIcon size={13} />
-                            ) : (
-                              <ChevronRightIcon size={13} />
-                            )}
-                            Record answer
-                          </button>
-                        )}
+                          />
 
-                        {item.kind === 'custom' && (
-                          <span className="text-xs text-[#43474F]">
-                            Added by you
-                          </span>
-                        )}
+                          {item.kind === 'engine' && (
+                            <button
+                              type="button"
+                              aria-expanded={isAnswerOpen}
+                              onClick={() => {
+                                setOpenPriorityId(null);
+                                setExpandedAnswerId((cur) =>
+                                  cur === item.id ? null : item.id
+                                );
+                                setNoteInput('');
+                              }}
+                              className="br-q-record-btn"
+                            >
+                              <ChevronRightIcon
+                                size={14}
+                                className="br-q-record-chevron shrink-0"
+                              />
+                              <span>Record answer</span>
+                            </button>
+                          )}
 
-                        {pc && (
-                          <span className="rounded-full bg-[#DCE7D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
-                            Pending {pc.operation.kind} · {pc.status}
-                          </span>
+                          {item.kind === 'custom' && (
+                            <span className="text-xs text-[#43474F]">
+                              Added by you
+                            </span>
+                          )}
+
+                          {pc && (
+                            <span className="rounded-full bg-[#DCE7D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
+                              Pending {pc.operation.kind} · {pc.status}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {!isEditing && (
+                    <div className="flex shrink-0 items-center gap-0.5 text-[#1A1B1F]">
+                      <CopyActionButton
+                        text={item.text}
+                        variant="icon"
+                        ariaLabel={`Copy question: ${item.text}`}
+                      />
+                      <DropdownMenu
+                        label={`More actions for ${item.text}`}
+                        trigger={<MoreHorizontalIcon size={16} />}
+                        onOpenChange={(nextOpen) => {
+                          setOpenMenuId(nextOpen ? item.id : null);
+                          if (nextOpen) setOpenPriorityId(null);
+                        }}
+                      >
+                        {(close) => (
+                          <>
+                            <MenuItem
+                              onClick={() => {
+                                close();
+                                startEdit(item.id, item.kind, item.text);
+                              }}
+                            >
+                              <PencilIcon size={14} /> Edit question
+                            </MenuItem>
+                            <MenuItem
+                              danger
+                              onClick={() => {
+                                close();
+                                if (item.kind === 'engine') {
+                                  toggleHideDecision(item.id);
+                                } else {
+                                  deleteCustomQuestion(item.id);
+                                }
+                              }}
+                            >
+                              <TrashIcon size={14} />
+                              {item.kind === 'engine'
+                                ? 'Hide from outgoing list'
+                                : 'Delete question'}
+                            </MenuItem>
+                          </>
                         )}
-                      </div>
-                    </>
+                      </DropdownMenu>
+                    </div>
                   )}
                 </div>
 
-                {!isEditing && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <CopyActionButton
-                      text={item.text}
-                      variant="icon"
-                      ariaLabel={`Copy question: ${item.text}`}
-                    />
-                    <DropdownMenu
-                      label={`More actions for ${item.text}`}
-                      trigger={<MoreHorizontalIcon size={16} />}
-                    >
-                      {(close) => (
-                        <>
-                          <MenuItem
-                            onClick={() => {
-                              close();
-                              startEdit(item.id, item.kind, item.text);
-                            }}
-                          >
-                            <PencilIcon size={14} /> Edit question
-                          </MenuItem>
-                          <MenuItem
-                            danger
-                            onClick={() => {
-                              close();
-                              if (item.kind === 'engine') {
-                                toggleHideDecision(item.id);
-                              } else {
-                                deleteCustomQuestion(item.id);
-                              }
-                            }}
-                          >
-                            <TrashIcon size={14} />
-                            {item.kind === 'engine'
-                              ? 'Hide from outgoing list'
-                              : 'Delete question'}
-                          </MenuItem>
-                        </>
-                      )}
-                    </DropdownMenu>
-                  </div>
-                )}
-              </div>
-
-              {/* Optional expandable DecisionGraph / PendingChange resolution controls */}
-              {item.kind === 'engine' && isAnswerOpen && (
-                <div className="mt-4 border-t border-[#E4E5E0] pt-3.5">
-                  {pc && pc.status === 'pending' ? (
-                    (() => {
-                      const diff = describePendingOperation(activeProject, pc);
-                      const minSeq = highestEvidenceSequence(
-                        activeProject,
-                        pc.proposalEvidence
-                      );
-                      const newerReplies = newerReplySourcesForSequence(
-                        activeProject,
-                        minSeq
-                      );
-                      return (
-                        <div className="space-y-3 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-4">
-                          <div className="space-y-1">
-                            <p className="text-xs font-semibold text-[#1A1B1F]">
-                              Explicit builder verification required before applying
-                            </p>
-                            <div className="rounded-lg border border-[#D4D5CF] bg-white px-3 py-2 text-xs">
-                              <p className="font-semibold text-[#1A1B1F]">
-                                {diff.headline}
-                              </p>
-                              {diff.before && diff.after && (
-                                <p className="mt-0.5 text-[#43474F]">
-                                  <span className="line-through">{diff.before}</span>{' '}
-                                  → <span className="font-semibold text-[#1A1B1F]">{diff.after}</span>
+                {/* Smoothly expandable inline DecisionGraph / PendingChange answer area */}
+                {item.kind === 'engine' && (
+                  <SmoothCollapse open={isAnswerOpen}>
+                    <div className="mt-4 border-t border-[#E4E5E0] pt-4">
+                      {pc && pc.status === 'pending' ? (
+                        (() => {
+                          const diff = describePendingOperation(activeProject, pc);
+                          const minSeq = highestEvidenceSequence(
+                            activeProject,
+                            pc.proposalEvidence
+                          );
+                          const newerReplies = newerReplySourcesForSequence(
+                            activeProject,
+                            minSeq
+                          );
+                          return (
+                            <div className="space-y-3 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-4">
+                              <div className="space-y-1">
+                                <p className="text-xs font-semibold text-[#1A1B1F]">
+                                  Explicit builder verification required before applying
                                 </p>
-                              )}
-                              {pc.proposalEvidence[0]?.quote && (
-                                <p className="mt-1 italic text-[#43474F]">
-                                  Tentative quote: “{pc.proposalEvidence[0].quote}”
-                                </p>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Explicit builder-verified confirmation using buildBuilderAuthorizationBinding */}
-                          <form
-                            className="space-y-2.5 rounded-lg border border-[#D4D5CF] bg-white p-3"
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              setSingleAuthError(null);
-                              const effectiveSourceId =
-                                singleSourceId || newerReplies[0]?.id || '';
-                              const effectiveSource = activeProject.sources.find(
-                                (s) => s.id === effectiveSourceId
-                              );
-                              const quoteText =
-                                singleNewReply.trim() ||
-                                singleQuote.trim() ||
-                                effectiveSource?.text.trim() ||
-                                '';
-                              const res = confirmPendingChangeDecision({
-                                decisionId: item.decision.id,
-                                sourceId: singleNewReply.trim()
-                                  ? undefined
-                                  : effectiveSourceId || undefined,
-                                quote: quoteText,
-                                newReplyText: singleNewReply.trim() || undefined,
-                                answerText: quoteText,
-                              });
-                              if (!res.ok) {
-                                setSingleAuthError(res.message);
-                                return;
-                              }
-                              setSingleQuote('');
-                              setSingleNewReply('');
-                              setSingleSourceId('');
-                              setExpandedAnswerId(null);
-                            }}
-                          >
-                            <p className="text-xs font-semibold text-[#1A1B1F]">
-                              Verify against a newer client confirmation quote
-                            </p>
-                            {newerReplies.length > 0 && (
-                              <div className="space-y-1.5">
-                                <label
-                                  htmlFor={`auth-src-${item.decision.id}`}
-                                  className="block text-[11px] font-medium text-[#43474F]"
-                                >
-                                  Select an existing newer client reply
-                                </label>
-                                <select
-                                  id={`auth-src-${item.decision.id}`}
-                                  value={singleSourceId || newerReplies[0]!.id}
-                                  onChange={(e) => {
-                                    const src = newerReplies.find(
-                                      (s) => s.id === e.target.value
-                                    );
-                                    setSingleSourceId(e.target.value);
-                                    if (src) setSingleQuote(src.text);
-                                    setSingleNewReply('');
-                                  }}
-                                  className="br-input py-1.5 text-xs"
-                                >
-                                  {newerReplies.map((src, sIdx) => (
-                                    <option key={src.id} value={src.id}>
-                                      Reply {sIdx + 1}: {src.text.slice(0, 72)}
-                                      {src.text.length > 72 ? '…' : ''}
-                                    </option>
-                                  ))}
-                                </select>
-                                <input
-                                  value={
-                                    singleQuote ||
-                                    newerReplies.find(
-                                      (s) =>
-                                        s.id ===
-                                        (singleSourceId || newerReplies[0]!.id)
-                                    )?.text ||
-                                    ''
-                                  }
-                                  onChange={(e) => {
-                                    setSingleQuote(e.target.value);
-                                    setSingleNewReply('');
-                                  }}
-                                  placeholder="Exact verbatim confirmation phrase from the selected reply"
-                                  className="br-input py-1.5 text-xs"
-                                />
+                                <div className="rounded-lg border border-[#D4D5CF] bg-white px-3 py-2 text-xs">
+                                  <p className="font-semibold text-[#1A1B1F]">
+                                    {diff.headline}
+                                  </p>
+                                  {diff.before && diff.after && (
+                                    <p className="mt-0.5 text-[#43474F]">
+                                      <span className="line-through">{diff.before}</span>{' '}
+                                      → <span className="font-semibold text-[#1A1B1F]">{diff.after}</span>
+                                    </p>
+                                  )}
+                                  {pc.proposalEvidence[0]?.quote && (
+                                    <p className="mt-1 italic text-[#43474F]">
+                                      Tentative quote: “{pc.proposalEvidence[0].quote}”
+                                    </p>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                            <div>
-                              <label
-                                htmlFor={`auth-new-${item.decision.id}`}
-                                className="block text-[11px] font-medium text-[#43474F]"
-                              >
-                                {newerReplies.length > 0
-                                  ? 'Or paste a new definitive client reply'
-                                  : 'Paste the definitive client reply confirming this change'}
-                              </label>
-                              <input
-                                id={`auth-new-${item.decision.id}`}
-                                value={singleNewReply}
-                                onChange={(e) => setSingleNewReply(e.target.value)}
-                                placeholder='e.g. "Yes, make it INR 25,000."'
-                                className="br-input mt-1 py-1.5 text-xs"
-                              />
-                            </div>
-                            {singleAuthError && (
-                              <p
-                                role="alert"
-                                className="rounded-lg bg-[#FCE4DC] px-2.5 py-1.5 text-xs font-medium text-[#BA1A1A]"
-                              >
-                                {singleAuthError}
-                              </p>
-                            )}
-                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                              <button
-                                type="submit"
-                                disabled={
-                                  !singleNewReply.trim() &&
-                                  newerReplies.length === 0
-                                }
-                                className="br-btn-navy min-h-[36px] text-xs"
-                              >
-                                Verify quote &amp; apply change
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setReplyOpen(true)}
-                                className="cursor-pointer text-xs font-semibold text-[#43474F] underline hover:text-[#1A1B1F]"
-                              >
-                                Open full reply reviewer
-                              </button>
-                            </div>
-                          </form>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            {item.decision.options
-                              .filter((o) => o.id !== pc.acceptOptionId)
-                              .map((opt) => (
+                              {/* Explicit builder-verified confirmation using buildBuilderAuthorizationBinding */}
+                              <form
+                                className="space-y-2.5 rounded-lg border border-[#D4D5CF] bg-white p-3"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  setSingleAuthError(null);
+                                  const effectiveSourceId =
+                                    singleSourceId || newerReplies[0]?.id || '';
+                                  const effectiveSource = activeProject.sources.find(
+                                    (s) => s.id === effectiveSourceId
+                                  );
+                                  const quoteText =
+                                    singleNewReply.trim() ||
+                                    singleQuote.trim() ||
+                                    effectiveSource?.text.trim() ||
+                                    '';
+                                  const res = confirmPendingChangeDecision({
+                                    decisionId: item.decision.id,
+                                    sourceId: singleNewReply.trim()
+                                      ? undefined
+                                      : effectiveSourceId || undefined,
+                                    quote: quoteText,
+                                    newReplyText: singleNewReply.trim() || undefined,
+                                    answerText: quoteText,
+                                  });
+                                  if (!res.ok) {
+                                    setSingleAuthError(res.message);
+                                    return;
+                                  }
+                                  setSingleQuote('');
+                                  setSingleNewReply('');
+                                  setSingleSourceId('');
+                                  setExpandedAnswerId(null);
+                                }}
+                              >
+                                <p className="text-xs font-semibold text-[#1A1B1F]">
+                                  Verify against a newer client confirmation quote
+                                </p>
+                                {newerReplies.length > 0 && (
+                                  <div className="space-y-1.5">
+                                    <label
+                                      htmlFor={`auth-src-${item.decision.id}`}
+                                      className="block text-[11px] font-medium text-[#43474F]"
+                                    >
+                                      Select an existing newer client reply
+                                    </label>
+                                    <select
+                                      id={`auth-src-${item.decision.id}`}
+                                      value={singleSourceId || newerReplies[0]!.id}
+                                      onChange={(e) => {
+                                        const src = newerReplies.find(
+                                          (s) => s.id === e.target.value
+                                        );
+                                        setSingleSourceId(e.target.value);
+                                        if (src) setSingleQuote(src.text);
+                                        setSingleNewReply('');
+                                      }}
+                                      className="br-input py-1.5 text-xs"
+                                    >
+                                      {newerReplies.map((src, sIdx) => (
+                                        <option key={src.id} value={src.id}>
+                                          Reply {sIdx + 1}: {src.text.slice(0, 72)}
+                                          {src.text.length > 72 ? '…' : ''}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      value={
+                                        singleQuote ||
+                                        newerReplies.find(
+                                          (s) =>
+                                            s.id ===
+                                            (singleSourceId || newerReplies[0]!.id)
+                                        )?.text ||
+                                        ''
+                                      }
+                                      onChange={(e) => {
+                                        setSingleQuote(e.target.value);
+                                        setSingleNewReply('');
+                                      }}
+                                      placeholder="Exact verbatim confirmation phrase from the selected reply"
+                                      className="br-input py-1.5 text-xs"
+                                    />
+                                  </div>
+                                )}
+                                <div>
+                                  <label
+                                    htmlFor={`auth-new-${item.decision.id}`}
+                                    className="block text-[11px] font-medium text-[#43474F]"
+                                  >
+                                    {newerReplies.length > 0
+                                      ? 'Or paste a new definitive client reply'
+                                      : 'Paste the definitive client reply confirming this change'}
+                                  </label>
+                                  <input
+                                    id={`auth-new-${item.decision.id}`}
+                                    value={singleNewReply}
+                                    onChange={(e) => setSingleNewReply(e.target.value)}
+                                    placeholder='e.g. "Yes, make it INR 25,000."'
+                                    className="br-input mt-1 py-1.5 text-xs"
+                                  />
+                                </div>
+                                {singleAuthError && (
+                                  <p
+                                    role="alert"
+                                    className="rounded-lg bg-[#FCE4DC] px-2.5 py-1.5 text-xs font-medium text-[#BA1A1A]"
+                                  >
+                                    {singleAuthError}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                  <button
+                                    type="submit"
+                                    disabled={
+                                      !singleNewReply.trim() &&
+                                      newerReplies.length === 0
+                                    }
+                                    className="br-btn-charcoal min-h-[38px] text-xs"
+                                  >
+                                    Verify quote &amp; apply change
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReplyOpen(true)}
+                                    className="cursor-pointer text-xs font-semibold text-[#43474F] underline hover:text-[#1A1B1F]"
+                                  >
+                                    Open full reply reviewer
+                                  </button>
+                                </div>
+                              </form>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {item.decision.options
+                                  .filter((o) => o.id !== pc.acceptOptionId)
+                                  .map((opt) => (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      onClick={() => {
+                                        runCommands((ctx) =>
+                                          resolveDecision({
+                                            ...ctx,
+                                            decisionId: item.decision.id,
+                                            answer: {
+                                              optionId: opt.id,
+                                              text: opt.label,
+                                              evidence: [],
+                                            },
+                                          })
+                                        );
+                                        setExpandedAnswerId(null);
+                                      }}
+                                      className="br-btn-outline min-h-[36px] text-xs"
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                              </div>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <div className="space-y-3 rounded-xl border border-[#D4D5CF]/80 bg-[#F0F0EE] p-4">
+                          {item.decision.options.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {item.decision.options.map((opt) => (
                                 <button
                                   key={opt.id}
                                   type="button"
@@ -891,85 +958,87 @@ export function ClientQuestionsSection() {
                                     );
                                     setExpandedAnswerId(null);
                                   }}
-                                  className="br-btn-outline min-h-[34px] text-xs"
+                                  className="br-q-action-outline min-h-[36px] px-3.5 text-xs"
                                 >
                                   {opt.label}
                                 </button>
                               ))}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div className="space-y-3">
-                      {item.decision.options.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {item.decision.options.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
+                              <span className="inline-flex items-center rounded-full bg-white/80 px-3 py-1 text-xs text-[#43474F]">
+                                Not decided yet? Leave open
+                              </span>
+                            </div>
+                          )}
+
+                          <form
+                            className="space-y-2.5"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (!noteInput.trim()) return;
+                              if (
                                 runCommands((ctx) =>
                                   resolveDecision({
                                     ...ctx,
                                     decisionId: item.decision.id,
                                     answer: {
-                                      optionId: opt.id,
-                                      text: opt.label,
+                                      optionId: null,
+                                      text: noteInput.trim(),
                                       evidence: [],
                                     },
                                   })
-                                );
+                                )
+                              ) {
+                                setNoteInput('');
                                 setExpandedAnswerId(null);
-                              }}
-                              className="br-btn-outline min-h-[34px] text-xs"
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                          <span className="inline-flex items-center rounded-full bg-[#ECECE8] px-3 py-1 text-xs text-[#43474F]">
-                            Not decided yet? Leave open
-                          </span>
+                              }
+                            }}
+                          >
+                            <div className="flex flex-wrap items-baseline justify-between gap-1">
+                              <label
+                                htmlFor={`answer-note-${item.decision.id}`}
+                                className="text-[12.5px] font-semibold text-[#1A1B1F]"
+                              >
+                                Client&apos;s answer
+                              </label>
+                              <span className="text-[11.5px] text-[#43474F]">
+                                Saved as a builder note (use Paste client reply for quote-verified confirmation)
+                              </span>
+                            </div>
+
+                            <textarea
+                              id={`answer-note-${item.decision.id}`}
+                              rows={2}
+                              value={noteInput}
+                              onChange={(e) => setNoteInput(e.target.value)}
+                              placeholder="Enter the client's response…"
+                              className="br-input resize-y bg-white text-[14px]"
+                            />
+
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNoteInput('');
+                                  setExpandedAnswerId(null);
+                                }}
+                                className="br-q-action-outline min-h-[38px] px-4 text-[13px]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={!noteInput.trim()}
+                                className="br-q-action-charcoal min-h-[38px] px-4 text-[13px] disabled:opacity-45"
+                              >
+                                Save answer
+                              </button>
+                            </div>
+                          </form>
                         </div>
                       )}
-                      <form
-                        className="flex flex-wrap gap-2"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (!noteInput.trim()) return;
-                          runCommands((ctx) =>
-                            resolveDecision({
-                              ...ctx,
-                              decisionId: item.decision.id,
-                              answer: {
-                                optionId: null,
-                                text: noteInput.trim(),
-                                evidence: [],
-                              },
-                            })
-                          );
-                          setNoteInput('');
-                          setExpandedAnswerId(null);
-                        }}
-                      >
-                        <input
-                          value={noteInput}
-                          onChange={(e) => setNoteInput(e.target.value)}
-                          placeholder="Other / builder note (does not fabricate client confirmation)"
-                          className="br-input flex-1 py-1.5 text-sm"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!noteInput.trim()}
-                          className="br-btn-navy min-h-[36px] text-xs"
-                        >
-                          Save note
-                        </button>
-                      </form>
                     </div>
-                  )}
-                </div>
-              )}
+                  </SmoothCollapse>
+                )}
+              </div>
             </div>
           );
         })}
@@ -978,7 +1047,7 @@ export function ClientQuestionsSection() {
           <div className="br-card bg-white p-6 text-center text-sm text-[#43474F]">
             {priorityFilter === 'all'
               ? 'No open questions remaining.'
-              : `No ${PRIORITY_STYLE[priorityFilter].label.toLowerCase()}-priority questions right now.`}
+              : `No ${PRIORITY_META[priorityFilter].label.toLowerCase()}-priority questions right now.`}
           </div>
         )}
 
@@ -986,11 +1055,12 @@ export function ClientQuestionsSection() {
         <button
           type="button"
           onClick={() => {
+            setOpenPriorityId(null);
             setNewQText('');
             setNewQPriority('medium');
             setAddOpen(true);
           }}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#D4D5CF] bg-white py-3.5 text-sm font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#ECECE8]"
+          className="br-q-add-btn"
         >
           <PlusIcon size={16} />
           Add question
@@ -1258,7 +1328,10 @@ export function ClientQuestionsSection() {
       <ModalDialog
         open={addOpen}
         title="Add clarification question"
-        onClose={() => setAddOpen(false)}
+        onClose={() => {
+          setOpenPriorityId(null);
+          setAddOpen(false);
+        }}
       >
         <form
           className="space-y-4"
@@ -1266,6 +1339,7 @@ export function ClientQuestionsSection() {
             e.preventDefault();
             if (!newQText.trim()) return;
             addCustomQuestion(newQText, priorityToCustomImpact(newQPriority));
+            setOpenPriorityId(null);
             setAddOpen(false);
           }}
         >
@@ -1288,27 +1362,29 @@ export function ClientQuestionsSection() {
           <div>
             <label
               htmlFor="new-q-priority"
-              className="mb-1 block text-sm font-semibold text-[#1A1B1F]"
+              className="mb-1.5 block text-sm font-semibold text-[#1A1B1F]"
             >
               Priority
             </label>
-            <select
+            <PrioritySelector
               id="new-q-priority"
+              ariaLabel="Priority for new question"
               value={newQPriority}
-              onChange={(e) =>
-                setNewQPriority(e.target.value as QuestionPriority)
+              onChange={setNewQPriority}
+              open={openPriorityId === '__add_modal__'}
+              onOpenChange={(nextOpen) =>
+                setOpenPriorityId(nextOpen ? '__add_modal__' : null)
               }
-              className="br-input"
-            >
-              <option value="high">High (blocks planning or quote)</option>
-              <option value="medium">Medium (shapes scope or design)</option>
-              <option value="low">Low (non-critical detail)</option>
-            </select>
+              fullWidth
+            />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setAddOpen(false)}
+              onClick={() => {
+                setOpenPriorityId(null);
+                setAddOpen(false);
+              }}
               className="br-btn-outline"
             >
               Cancel
@@ -1316,7 +1392,7 @@ export function ClientQuestionsSection() {
             <button
               type="submit"
               disabled={!newQText.trim()}
-              className="br-btn-navy"
+              className="br-q-action-charcoal disabled:opacity-45"
             >
               Add question
             </button>

@@ -9,6 +9,7 @@ import {
   clearConditionalScope,
   compileArtifacts,
   createProjectState,
+  getOpenQuoteBlockers,
   removeItem,
   reopenDecision,
   resolveDecision,
@@ -1591,5 +1592,175 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
       pastelBg: '#E2ECE0',
       accent: '#A8C3A8',
     });
+  });
+
+  it('excludes obsolete quote-blockers linked exclusively to superseded items while keeping genuine blockers active', () => {
+    const created = createProjectState({
+      projectId: 'proj_superseded_blocker',
+      now: T1,
+      source: {
+        id: 'src_sb_1',
+        kind: 'initial',
+        text: 'Build a restaurant website with table booking and contact form.',
+        createdAt: T1,
+      },
+      draft: {
+        projectTitle: 'Restaurant website',
+        items: [
+          {
+            tempId: 'i_site',
+            title: 'Restaurant website',
+            description: '',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['restaurant website'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_booking',
+            title: 'Table booking',
+            description: '',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['table booking'],
+            linkedDecisionTempIds: ['d_booking'],
+          },
+        ],
+        decisions: [
+          {
+            tempId: 'd_booking',
+            title: 'Booking confirmation mode',
+            question: 'Should table bookings auto-confirm or wait for approval?',
+            linkedItemTempIds: ['i_booking'],
+            evidenceQuotes: ['table booking'],
+            origin: 'missing',
+            impact: 'quote-blocking',
+            options: [],
+          },
+          {
+            tempId: 'd_deadline',
+            title: 'Launch date',
+            question: 'What is the target launch date?',
+            linkedItemTempIds: [],
+            evidenceQuotes: [],
+            origin: 'missing',
+            impact: 'quote-blocking',
+            options: [],
+          },
+        ],
+        dependencies: [],
+        recommendations: [],
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Review the active site item so only quote blockers affect readiness
+    const siteItem = created.value.items.find((i) => i.title === 'Restaurant website')!;
+    const bookingItem = created.value.items.find((i) => i.title === 'Table booking')!;
+    const reviewedSite = updateItemManually({
+      project: created.value,
+      itemId: siteItem.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_review_site',
+    });
+    expect(reviewedSite.ok).toBe(true);
+    if (!reviewedSite.ok) return;
+
+    // Before superseding: both d_booking and d_deadline block quotation
+    expect(
+      getOpenQuoteBlockers(reviewedSite.value.decisions, reviewedSite.value.items)
+    ).toHaveLength(2);
+    expect(computeReadiness(reviewedSite.value).quoteBlockersCount).toBe(2);
+    expect(dashboardReadinessStatus(reviewedSite.value).label).toBe(
+      'Blocked before quoting'
+    );
+
+    // Supersede (remove) Table booking -> its exclusively linked decision must stop blocking readiness
+    const afterRemove = removeItem({
+      project: reviewedSite.value,
+      itemId: bookingItem.id,
+      now: T2,
+      revisionId: 'rev_remove_booking',
+    });
+    expect(afterRemove.ok).toBe(true);
+    if (!afterRemove.ok) return;
+
+    // Genuine unlinked blocker (Launch date) STILL blocks readiness (count = 1, not 2)
+    const remainingBlockers = getOpenQuoteBlockers(
+      afterRemove.value.decisions,
+      afterRemove.value.items
+    );
+    expect(remainingBlockers).toHaveLength(1);
+    expect(remainingBlockers[0]?.title).toBe('Launch date');
+    expect(computeReadiness(afterRemove.value).quoteBlockersCount).toBe(1);
+    expect(dashboardReadinessStatus(afterRemove.value).label).toBe(
+      'Blocked before quoting'
+    );
+
+    // Resolving Launch date leaves ONLY the superseded item's obsolete open decision -> Ready to quote!
+    const afterResolveDeadline = resolveDecision({
+      project: afterRemove.value,
+      decisionId: remainingBlockers[0]!.id,
+      answer: { optionId: null, text: '20 January', evidence: [] },
+      now: T3,
+      revisionId: 'rev_resolve_deadline',
+    });
+    expect(afterResolveDeadline.ok).toBe(true);
+    if (!afterResolveDeadline.ok) return;
+
+    expect(
+      getOpenQuoteBlockers(
+        afterResolveDeadline.value.decisions,
+        afterResolveDeadline.value.items
+      )
+    ).toHaveLength(0);
+    expect(computeReadiness(afterResolveDeadline.value).quoteBlockersCount).toBe(0);
+    expect(computeReadiness(afterResolveDeadline.value).statusLabel).toBe(
+      'Ready to quote'
+    );
+    expect(dashboardReadinessStatus(afterResolveDeadline.value).label).toBe(
+      'Brief ready'
+    );
+  });
+
+  it('persists reviewed status on Unclear requirements without converting them to Confirmed or clearing quote blockers', () => {
+    const adapter = createMemoryStorage();
+    const sample = briefSampleState('proj_unclear_review');
+    const designStyle = unclearItems(sample).find((i) => i.title === 'Design style')!;
+    const blockersBefore = getOpenQuoteBlockers(sample.decisions, sample.items).length;
+    expect(designStyle.reviewStatus).toBe('pending');
+    expect(blockersBefore).toBeGreaterThan(0);
+
+    const reviewed = updateItemManually({
+      project: sample,
+      itemId: designStyle.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T2,
+      revisionId: 'rev_review_unclear',
+    });
+    expect(reviewed.ok).toBe(true);
+    if (!reviewed.ok) return;
+
+    // Must remain in Unclear (NOT Confirmed) with reviewStatus='reviewed' and intact quote blockers
+    expect(confirmedItems(reviewed.value).some((i) => i.id === designStyle.id)).toBe(false);
+    const updatedUnclear = unclearItems(reviewed.value).find(
+      (i) => i.id === designStyle.id
+    );
+    expect(updatedUnclear?.reviewStatus).toBe('reviewed');
+    expect(updatedUnclear?.commitment).toBe('tentative');
+    expect(
+      getOpenQuoteBlockers(reviewed.value.decisions, reviewed.value.items).length
+    ).toBe(blockersBefore);
+
+    // Persists cleanly across storage save & reload
+    expect(saveProjectState(reviewed.value, adapter).ok).toBe(true);
+    const reloaded = loadProjectStateById(sample.id, adapter);
+    expect(reloaded.ok).toBe(true);
+    if (!reloaded.ok) return;
+    expect(
+      unclearItems(reloaded.value).find((i) => i.id === designStyle.id)?.reviewStatus
+    ).toBe('reviewed');
   });
 });

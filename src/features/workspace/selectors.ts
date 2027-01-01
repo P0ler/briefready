@@ -13,7 +13,9 @@ import type {
 import {
   classifyReviewFlagKind,
   compileArtifacts,
+  getOpenQuoteBlockers,
   getSourceSequenceMap,
+  isDecisionRelevantToCurrentScope,
   prioritizeDecisions,
 } from '@/lib/engine';
 import type { Category, Highlight } from '@/components/ui';
@@ -722,14 +724,15 @@ export function computeReadiness(project: ProjectState): ReadinessSummary {
     (i) => i.provenance === 'builder-edited' && i.commitment !== 'excluded'
   ).length;
   const unclearCount = unclearItems(project).length;
-  const openDecisions = project.decisions.filter((d) => d.status === 'open');
-  const quoteBlockersCount = openDecisions.filter(
-    (d) => d.impact === 'quote-blocking'
-  ).length;
-  const effortShapingCount = openDecisions.filter(
+  const quoteBlockers = getOpenQuoteBlockers(project.decisions, project.items);
+  const quoteBlockersCount = quoteBlockers.length;
+  const relevantOpenDecisions = project.decisions.filter((d) =>
+    isDecisionRelevantToCurrentScope(d, project.items)
+  );
+  const effortShapingCount = relevantOpenDecisions.filter(
     (d) => d.impact === 'effort-shaping'
   ).length;
-  const detailQuestionsCount = openDecisions.filter(
+  const detailQuestionsCount = relevantOpenDecisions.filter(
     (d) => d.impact === 'detail'
   ).length;
   const openReviewFlagsCount = openReviewFlags(project).length;

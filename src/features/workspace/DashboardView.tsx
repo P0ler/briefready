@@ -126,12 +126,16 @@ export function DashboardView() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <label className="br-dash-outline-pill cursor-pointer">
+            <label
+              title="Import JSON"
+              className="br-dash-outline-pill file-picker cursor-pointer focus-within:ring-2 focus-within:ring-[#1A1B1F] focus-within:ring-offset-2"
+            >
               <UploadIcon size={15} />
-              <span className="hidden sm:inline">Import JSON</span>
+              <span className="sr-only sm:not-sr-only">Import JSON</span>
               <input
                 type="file"
                 accept="application/json"
+                aria-label="Import JSON"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];

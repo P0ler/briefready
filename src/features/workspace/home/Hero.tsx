@@ -132,10 +132,9 @@ export function Hero({ onPaste, onExample }: SectionProps) {
       {loading && <Loader onDone={(skipped) => { setLoading(false); if (skipped) setWait(0); }} />}
 
       <div className="h-head">
-        <h1 className="h-title">
-          <span className="sr-only">{FIRST} {PHRASES[0]}</span>
-          <span aria-hidden className="h-line">{FIRST}</span>
-          <span aria-hidden key={turn} className="h-line h-phrase" style={vars({ '--w': `${phraseWait}ms` })}>
+        <h1 className="h-title" aria-label={`${FIRST} ${PHRASES[0]}`}>
+          <span aria-hidden="true" className="h-line">{FIRST}{' '}</span>
+          <span aria-hidden="true" key={turn} className="h-line h-phrase" style={vars({ '--w': `${phraseWait}ms` })}>
             {[...phrase].map((letter, i) => <span key={i} style={vars({ '--i': i })}>{letter}</span>)}
           </span>
         </h1>

@@ -719,6 +719,16 @@ export function RequirementAnalysisSection() {
                           Linked to source
                         </span>
                       )}
+                      {item.reviewStatus === 'reviewed' && (
+                        <span
+                          data-reviewed="true"
+                          title="Reviewed as unclear — ambiguity still needs client clarification"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#E2ECE0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#128770]"
+                        >
+                          <CheckIcon size={12} />
+                          Reviewed
+                        </span>
+                      )}
                       {conditionalIds.has(item.id) && (
                         <button
                           type="button"

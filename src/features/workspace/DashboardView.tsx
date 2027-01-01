@@ -180,7 +180,7 @@ export function DashboardView() {
           aria-label="Clients"
           className="border-b border-[#DDD9CE] bg-[#F7F5F0]/75 p-5 md:border-b-0 md:border-r"
         >
-          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#43474F]">
+          <p className="text-[12px] font-semibold text-[#43474F]">
             Clients
           </p>
 

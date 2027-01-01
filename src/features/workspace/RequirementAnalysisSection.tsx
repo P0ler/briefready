@@ -438,7 +438,7 @@ export function RequirementAnalysisSection() {
                   key={item.id}
                   id={`req-card-${item.id}`}
                   onClick={() => focusSourceFromCard(item.id)}
-                  className={`br-card flex cursor-pointer items-center gap-3.5 bg-white px-4 py-4 transition-all sm:gap-4 sm:px-5 ${
+                  className={`br-card flex cursor-pointer items-center gap-3.5 bg-white px-4 py-4 transition-[border-color,box-shadow] sm:gap-4 sm:px-5 ${
                     isSelected
                       ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
                       : 'hover:border-[#C5BFB2]'
@@ -609,7 +609,7 @@ export function RequirementAnalysisSection() {
                   key={item.id}
                   id={`req-card-${item.id}`}
                   onClick={() => focusSourceFromCard(item.id)}
-                  className={`br-card flex cursor-pointer items-start gap-3.5 bg-white px-4 py-4 transition-all sm:gap-4 sm:px-5 ${
+                  className={`br-card flex cursor-pointer items-start gap-3.5 bg-white px-4 py-4 transition-[border-color,box-shadow] sm:gap-4 sm:px-5 ${
                     isSelected
                       ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
                       : 'hover:border-[#D9930F]/60'

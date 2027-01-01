@@ -180,7 +180,7 @@ export function DashboardView() {
           aria-label="Clients"
           className="border-b border-[#DDD9CE] bg-[#F7F5F0]/75 p-5 md:border-b-0 md:border-r"
         >
-          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#43474F]">
+          <p className="text-[12px] font-semibold text-[#43474F]">
             Clients
           </p>
 
@@ -329,8 +329,8 @@ export function DashboardView() {
                     No projects for {selectedClient.name} yet
                   </p>
                   <p className="mt-1 text-sm text-[#43474F]">
-                    Create a colourful project folder to paste a client request
-                    and generate an evidence-backed brief.
+                    Create a project folder to paste a client request and get a
+                    brief backed by the client&apos;s words.
                   </p>
                   <button
                     type="button"

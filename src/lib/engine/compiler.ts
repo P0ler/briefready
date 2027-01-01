@@ -12,7 +12,7 @@ import {
   detectContextualSignals,
   extractNormalizedAmounts,
   fingerprintItemSemantics,
-  getBudgetConflictStatus,
+  getItemConflictStatus,
   getSourceSequenceMap,
   hasDeferralQualifier,
   hasExactEvidenceSpan,
@@ -121,10 +121,12 @@ export function compileArtifacts(
   const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
   const activeItems = state.items.filter((item) => item.lifecycle === "active");
 
-  // Conflicting budget items stay excluded from agreed scope while the conflict
-  // decision is open OR after it is resolved in favor of a competing amount.
+  // Generalized conflict isolation (P2 / P13): isolates budget conflicts as
+  // well as multi-item tension/ambiguity clusters (deadlines, quantities,
+  // platforms, Indian shorthand, tax-inclusive/exclusive terms) while preserving
+  // confirmed parent deliverables linked 1-to-1 to implementation choices.
   const conflictingBudgetEntries = activeItems
-    .map((item) => ({ item, conflict: getBudgetConflictStatus(item, state) }))
+    .map((item) => ({ item, conflict: getItemConflictStatus(item, state) }))
     .filter((entry) => entry.conflict !== "none");
   const conflictingIds = new Set(conflictingBudgetEntries.map((e) => e.item.id));
   const unresolvedBudgetItems = conflictingBudgetEntries

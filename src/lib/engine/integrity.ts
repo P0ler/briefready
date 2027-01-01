@@ -114,8 +114,9 @@ export function validateProjectState(
   const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
   const decisionMap = new Map(state.decisions.map((d) => [d.id, d]));
 
-  // 1b. Canonical source sequence uniqueness (when assigned).
+  // 1b. Canonical source sequence uniqueness & timestamp-order advisory check.
   const seenSequences = new Set<number>();
+  const sequencedSources: Array<{ id: string; seq: number; time: number }> = [];
   for (const src of state.sources) {
     if (src.sequence !== undefined) {
       if (seenSequences.has(src.sequence)) {
@@ -125,6 +126,21 @@ export function validateProjectState(
         );
       }
       seenSequences.add(src.sequence);
+      sequencedSources.push({
+        id: src.id,
+        seq: src.sequence,
+        time: Date.parse(src.createdAt),
+      });
+    }
+  }
+  const bySeq = [...sequencedSources].sort((a, b) => a.seq - b.seq);
+  for (let i = 1; i < bySeq.length; i++) {
+    const prev = bySeq[i - 1]!;
+    const curr = bySeq[i]!;
+    if (Number.isFinite(prev.time) && Number.isFinite(curr.time) && curr.time < prev.time) {
+      warnings.push(
+        `Source "${curr.id}" (sequence ${curr.seq}) has an earlier timestamp than "${prev.id}" (sequence ${prev.seq}). Verify imported chronology.`
+      );
     }
   }
 

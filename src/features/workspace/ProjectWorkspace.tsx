@@ -281,21 +281,24 @@ export function ProjectWorkspace() {
           </div>
         </div>
 
-        {/* Gooey Liquid Glass Navigation + Bauhaus Geometric Composition */}
+        {/* Extended Full-Width Liquid Glass Navigation Plate + Integrated Geometric Artwork */}
         <div className="br-nav-row">
-          <div className="mx-auto flex max-w-[86rem] items-center justify-between gap-4 px-4 py-2 sm:px-6">
-            <LiquidGlassNav
-              embedded
-              items={WORKSPACE_TABS.map((tab) => ({
-                id: tab.id,
-                label: tab.label,
-                disabled: tab.requiresProject && !activeProject,
-              }))}
-              activeId={section}
-              onSelect={setSection}
-              ariaLabel="Project workspace sections"
-            />
-            <NavGeometricStrip />
+          <div className="mx-auto max-w-[86rem] px-4 py-2 sm:px-6">
+            <div className="br-nav-plate">
+              <LiquidGlassNav
+                embedded
+                items={WORKSPACE_TABS.map((tab) => ({
+                  id: tab.id,
+                  label: tab.label,
+                  disabled: tab.requiresProject && !activeProject,
+                }))}
+                activeId={section}
+                onSelect={setSection}
+                ariaLabel="Project workspace sections"
+              />
+              <span className="br-nav-divider" aria-hidden="true" />
+              <NavGeometricStrip integrated />
+            </div>
           </div>
         </div>
       </header>

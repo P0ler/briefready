@@ -42,6 +42,7 @@ Whenever beginning a new task or synchronizing with `main`:
 - Preserve module ownership boundaries.
 - Validate all untrusted AI outputs, API payloads, and imported data.
 - Preserve verbatim evidence, provenance, revision history, and human oversight.
+- Evidence recovery belongs to the engine only (`src/lib/engine/evidence.ts`, `verifyEvidenceWithRecovery`). `src/lib/ai/` and `src/lib/server/` pass the model's quotes through unchanged; improve quoting in the prompts, not by rewriting quotes.
 - Write meaningful automated tests covering intended behavior and failure paths.
 - Avoid unnecessary dependencies, speculative optimization, and unrelated refactoring.
 - Report genuine defects, limitations, and failed checks honestly.

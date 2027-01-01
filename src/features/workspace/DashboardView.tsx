@@ -96,23 +96,23 @@ export function DashboardView() {
   }
 
   return (
-    <div className="br-fade-in flex min-h-dvh flex-col bg-[#FAF9FE] text-[#1A1B1F]">
-      {/* Top Header matching approved screenshot */}
-      <header className="sticky top-0 z-30 border-b border-[#DDD9CE] bg-[#FAF9FE]">
+    <div className="br-fade-in flex min-h-dvh flex-col bg-[#F0F0EE] text-[#1A1B1F]">
+      {/* Top Header matching unified Bauhaus visual identity */}
+      <header className="br-workspace-header sticky top-0 z-30">
         <div className="mx-auto flex max-w-[92rem] flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
+              className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F]"
             >
               briefready.
             </button>
-            <span className="hidden h-5 w-px bg-[#DDD9CE] sm:inline-block" aria-hidden="true" />
+            <span className="hidden h-5 w-px bg-[#A8C3A8]/70 sm:inline-block" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#1A1B1F] transition-colors hover:bg-white/55"
             >
               <HomeIcon size={15} />
               <span>Home</span>
@@ -120,7 +120,7 @@ export function DashboardView() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <label className="br-btn-outline cursor-pointer">
+            <label className="br-btn-soft cursor-pointer">
               <UploadIcon size={15} />
               <span className="hidden sm:inline">Import JSON</span>
               <input
@@ -140,7 +140,7 @@ export function DashboardView() {
                 setNewClientName('');
                 setNewClientOpen(true);
               }}
-              className="br-btn-navy"
+              className="br-btn-charcoal"
             >
               <PlusIcon size={15} />
               New client
@@ -155,7 +155,7 @@ export function DashboardView() {
           {error && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#F0DEDB] px-4 py-3 text-sm font-medium text-[#BA1A1A]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC] px-4 py-3 text-sm font-medium text-[#BA1A1A]"
             >
               <span>{error.message}</span>
               <button
@@ -178,7 +178,7 @@ export function DashboardView() {
         {/* Left Sidebar — YOUR CLIENTS */}
         <aside
           aria-label="Clients"
-          className="border-b border-[#DDD9CE] bg-[#F7F5F0]/75 p-5 md:border-b-0 md:border-r"
+          className="border-b border-[#D4D5CF] bg-[#ECECE8]/75 p-5 md:border-b-0 md:border-r"
         >
           <p className="text-[12px] font-semibold text-[#43474F]">
             Clients
@@ -218,21 +218,21 @@ export function DashboardView() {
                     }}
                     className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl px-4 py-3 transition-colors ${
                       isSelected
-                        ? 'bg-[#D8E2FE] text-[#002555]'
+                        ? 'bg-[#DCE7D9] text-[#1A1B1F]'
                         : 'bg-[#FFFFFF]/80 text-[#1A1B1F] hover:bg-[#FFFFFF]'
                     }`}
                   >
                     <div className="min-w-0">
                       <p
                         className={`truncate text-[15px] font-semibold ${
-                          isSelected ? 'text-[#002555]' : 'text-[#1A1B1F]'
+                          isSelected ? 'text-[#1A1B1F]' : 'text-[#1A1B1F]'
                         }`}
                       >
                         {client.name}
                       </p>
                       <p
                         className={`text-[13px] ${
-                          isSelected ? 'text-[#002555]/80' : 'text-[#43474F]'
+                          isSelected ? 'text-[#1A1B1F]/80' : 'text-[#43474F]'
                         }`}
                       >
                         {count} {count === 1 ? 'project' : 'projects'}
@@ -272,7 +272,7 @@ export function DashboardView() {
           </ul>
 
           {filteredClients.length === 0 && (
-            <p className="mt-4 rounded-xl border border-dashed border-[#DDD9CE] p-4 text-center text-sm text-[#43474F]">
+            <p className="mt-4 rounded-xl border border-dashed border-[#D4D5CF] p-4 text-center text-sm text-[#43474F]">
               {clients.length ? 'No matching clients.' : 'No clients yet.'}
             </p>
           )}
@@ -324,7 +324,7 @@ export function DashboardView() {
               </div>
 
               {visibleProjects.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-[#DDD9CE] bg-[#F7F5F0]/70 p-10 text-center">
+                <div className="mt-6 rounded-2xl border border-dashed border-[#D4D5CF] bg-[#ECECE8]/70 p-10 text-center">
                   <p className="font-semibold text-[#1A1B1F]">
                     No projects for {selectedClient.name} yet
                   </p>
@@ -359,7 +359,7 @@ export function DashboardView() {
                             openProject(folder.id);
                           }
                         }}
-                        className="br-folder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#002555]"
+                        className="br-folder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1A1B1F]"
                       >
                         {/* Raised Folder Tab */}
                         <div

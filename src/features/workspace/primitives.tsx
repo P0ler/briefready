@@ -169,8 +169,8 @@ export function MenuItem({
       onClick={onClick}
       className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors disabled:opacity-45 ${
         danger
-          ? 'text-[#BA1A1A] hover:bg-[#F0DEDB]/60'
-          : 'text-[#1A1B1F] hover:bg-[#F7F5F0]'
+          ? 'text-[#BA1A1A] hover:bg-[#FCE4DC]/60'
+          : 'text-[#1A1B1F] hover:bg-[#ECECE8]'
       }`}
     >
       {children}
@@ -201,7 +201,7 @@ export function ColorPicker({
             onClick={() => onChange(key)}
             style={{ backgroundColor: swatch.hex }}
             className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 ${
-              selected ? 'border-[#002555] ring-2 ring-[#D8E2FE]' : 'border-white shadow-sm'
+              selected ? 'border-[#1A1B1F] ring-2 ring-[#DCE7D9]' : 'border-white shadow-sm'
             }`}
           >
             {selected && <CheckIcon size={14} style={{ color: swatch.text }} />}

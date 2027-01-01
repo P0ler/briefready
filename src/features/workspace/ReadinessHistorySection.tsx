@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { classifyReviewFlagKind } from '@/lib/engine';
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
@@ -9,10 +10,11 @@ import {
   ShieldCheckIcon,
 } from './icons';
 import {
+  advisoryReviewFlags,
   computeReadiness,
   formatStateChangeLabel,
   inactiveItems,
-  openReviewFlags,
+  persistentReviewGates,
   supersededItems,
 } from './selectors';
 import { useWorkspaceContext } from './WorkspaceContext';
@@ -27,17 +29,18 @@ export function ReadinessSection() {
   const blockers = activeProject.decisions.filter(
     (d) => d.status === 'open' && d.impact === 'quote-blocking'
   );
-  const flags = openReviewFlags(activeProject);
+  const persistentGates = persistentReviewGates(activeProject);
+  const advisoryFlags = advisoryReviewFlags(activeProject);
 
   const badgeStyle =
     readiness.statusLabel === 'Ready to quote'
-      ? 'bg-[#E3ECDF] text-[#128770]'
+      ? 'bg-[#E2ECE0] text-[#128770]'
       : readiness.statusLabel === 'Blocked before quoting'
-        ? 'bg-[#F0DEDB] text-[#BA1A1A]'
-        : 'bg-[#F4EAD5] text-[#9A6300]';
+        ? 'bg-[#FCE4DC] text-[#BA1A1A]'
+        : 'bg-[#FFF0D9] text-[#9A6300]';
 
   const noticeCount =
-    flags.length +
+    advisoryFlags.length +
     readiness.pendingDeferredChangesCount +
     readiness.invalidatedChangesCount;
 
@@ -45,7 +48,7 @@ export function ReadinessSection() {
     <section className="br-fade-in mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="br-section-title">Project readiness</h1>
-        <span className="br-mono rounded-lg border border-[#DDD9CE] bg-[#F7F5F0] px-3 py-1.5 text-xs font-medium text-[#43474F]">
+        <span className="br-mono rounded-lg border border-[#D4D5CF] bg-[#ECECE8] px-3 py-1.5 text-xs font-medium text-[#43474F]">
           Project v{activeProject.version}
         </span>
       </div>
@@ -54,7 +57,7 @@ export function ReadinessSection() {
       <div className="br-card bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D8E2FE] text-[#002555]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DCE7D9] text-[#1A1B1F]">
               <ShieldCheckIcon size={20} />
             </div>
             <div>
@@ -84,23 +87,23 @@ export function ReadinessSection() {
           <MetricTile
             label="Reviewed"
             value={readiness.confirmedReviewedCount}
-            bg="#E3ECDF"
+            bg="#E2ECE0"
           />
           <MetricTile
             label="Quote blockers"
             value={readiness.quoteBlockersCount}
-            bg="#F0DEDB"
+            bg="#FCE4DC"
             alert={readiness.quoteBlockersCount > 0}
           />
           <MetricTile
             label="Unclear"
             value={readiness.unclearCount}
-            bg="#F4EAD5"
+            bg="#FFF0D9"
           />
           <MetricTile
             label="Pending review"
             value={readiness.confirmedPendingReviewCount}
-            bg="#D8E2FE"
+            bg="#DCE7D9"
           />
         </div>
       </div>
@@ -115,7 +118,7 @@ export function ReadinessSection() {
             <button
               type="button"
               onClick={() => setSection('questions')}
-              className="inline-flex min-h-[40px] cursor-pointer items-center text-[13px] font-semibold text-[#002555] hover:underline"
+              className="inline-flex min-h-[40px] cursor-pointer items-center text-[13px] font-semibold text-[#1A1B1F] hover:underline"
             >
               Resolve in Questions
             </button>
@@ -131,7 +134,7 @@ export function ReadinessSection() {
             {blockers.map((d) => (
               <li
                 key={d.id}
-                className="flex items-start gap-2.5 rounded-xl bg-[#F0DEDB]/55 px-4 py-3 text-[14px] text-[#1A1B1F]"
+                className="flex items-start gap-2.5 rounded-xl bg-[#FCE4DC]/55 px-4 py-3 text-[14px] text-[#1A1B1F]"
               >
                 <AlertTriangleIcon
                   size={16}
@@ -147,7 +150,66 @@ export function ReadinessSection() {
         )}
       </div>
 
-      {/* Compact Expandable Verification & ClarifyLoop Notices */}
+      {/* Enforceable Persistent Review Gates — distinct from dismissible advisories */}
+      {persistentGates.length > 0 && (
+        <div
+          role="region"
+          aria-label="Persistent review gates"
+          className="br-card border-[#BA1A1A]/35 bg-[#FCE4DC]/45 p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="br-sub-heading">
+                Enforceable review gates ({persistentGates.length})
+              </h2>
+              <p className="br-support mt-0.5">
+                These gates cannot be dismissed or cleared by ordinary review until verified through client evidence.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSection('analysis')}
+                className="br-btn-sky min-h-[36px] px-3 text-xs"
+              >
+                Review in Analysis
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection('questions')}
+                className="br-btn-apricot min-h-[36px] px-3 text-xs"
+              >
+                Verify in Questions
+              </button>
+            </div>
+          </div>
+
+          <ul className="mt-3 space-y-2">
+            {persistentGates.map((flag) => {
+              const kind = classifyReviewFlagKind(flag);
+              const label =
+                kind === 'authorization-hold'
+                  ? 'Authorization hold'
+                  : kind === 'conditional-scope'
+                    ? 'Conditional scope'
+                    : 'Conflict';
+              return (
+                <li
+                  key={flag.id}
+                  className="rounded-xl border border-[#D4D5CF] bg-white px-4 py-2.5 text-[13px] text-[#1A1B1F]"
+                >
+                  <span className="inline-block rounded-full bg-[#FCE4DC] px-2.5 py-0.5 text-[11px] font-semibold text-[#BA1A1A]">
+                    {label}
+                  </span>
+                  <p className="mt-1">{flag.reason}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {/* Compact Expandable Advisory & ClarifyLoop Notices */}
       {noticeCount > 0 && (
         <div className="br-card bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,7 +245,7 @@ export function ReadinessSection() {
               type="button"
               aria-expanded={showFlagDetails}
               onClick={() => setShowFlagDetails((v) => !v)}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg px-3 text-[13px] font-semibold text-[#002555] hover:bg-[#F7F5F0]"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg px-3 text-[13px] font-semibold text-[#1A1B1F] hover:bg-[#ECECE8]"
             >
               {showFlagDetails ? (
                 <ChevronDownIcon size={14} />
@@ -195,9 +257,9 @@ export function ReadinessSection() {
           </div>
 
           {showFlagDetails && (
-            <div className="mt-3 space-y-2 border-t border-[#ECE9E0] pt-3">
+            <div className="mt-3 space-y-2 border-t border-[#E4E5E0] pt-3">
               {readiness.invalidatedChangesCount > 0 && (
-                <p className="rounded-xl bg-[#F0DEDB] px-4 py-2.5 text-[13px] font-medium text-[#BA1A1A]">
+                <p className="rounded-xl bg-[#FCE4DC] px-4 py-2.5 text-[13px] font-medium text-[#BA1A1A]">
                   {readiness.invalidatedChangesCount} deferred{' '}
                   {readiness.invalidatedChangesCount === 1
                     ? 'change was'
@@ -205,10 +267,10 @@ export function ReadinessSection() {
                   invalidated after target requirements changed.
                 </p>
               )}
-              {flags.map((f) => (
+              {advisoryFlags.map((f) => (
                 <p
                   key={f.id}
-                  className="rounded-xl border border-[#DDD9CE] bg-[#FAF9FE] px-4 py-2.5 text-[13px] text-[#43474F]"
+                  className="rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] px-4 py-2.5 text-[13px] text-[#43474F]"
                 >
                   {f.reason}
                 </p>
@@ -261,7 +323,7 @@ export function RequirementHistorySection() {
       {/* Revisions Timeline */}
       <div className="br-card bg-white p-6">
         <div className="mb-4 flex items-center gap-2">
-          <HistoryIcon size={18} className="text-[#002555]" />
+          <HistoryIcon size={18} className="text-[#1A1B1F]" />
           <h2 className="br-sub-heading">
             Revisions ({revisions.length})
           </h2>
@@ -276,7 +338,7 @@ export function RequirementHistorySection() {
             {revisions.map((rev, idx) => (
               <li
                 key={rev.id}
-                className="rounded-xl border border-[#ECE9E0] bg-[#FAF9FE] px-4 py-3.5"
+                className="rounded-xl border border-[#E4E5E0] bg-[#F0F0EE] px-4 py-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="br-card-title">{rev.summary}</span>
@@ -290,7 +352,7 @@ export function RequirementHistorySection() {
                     {rev.changes.map((c, cIdx) => (
                       <span
                         key={`${rev.id}-${cIdx}`}
-                        className="rounded-full border border-[#DDD9CE] bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#43474F]"
+                        className="rounded-full border border-[#D4D5CF] bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#43474F]"
                       >
                         {formatStateChangeLabel(c)}
                       </span>
@@ -321,7 +383,7 @@ export function RequirementHistorySection() {
             {superseded.map((item) => (
               <li
                 key={item.id}
-                className="rounded-xl border border-[#ECE9E0] bg-[#F7F5F0] px-4 py-3"
+                className="rounded-xl border border-[#E4E5E0] bg-[#ECECE8] px-4 py-3"
               >
                 <p className="text-[14px] font-medium text-[#43474F] line-through">
                   {item.title}
@@ -347,7 +409,7 @@ export function RequirementHistorySection() {
             {inactive.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECE9E0] bg-[#FAF9FE] px-4 py-3 text-[14px]"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E5E0] bg-[#F0F0EE] px-4 py-3 text-[14px]"
               >
                 <span className="font-medium text-[#43474F]">{item.title}</span>
                 <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-[#43474F]">

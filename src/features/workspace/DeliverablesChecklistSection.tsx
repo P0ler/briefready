@@ -30,6 +30,7 @@ import {
 import {
   buildChecklistCopyText,
   confirmedItems,
+  describePendingOperation,
   orderedChecklistRows,
   resolvedSpecifications,
   type UnifiedChecklistRow,
@@ -174,7 +175,7 @@ export function DeliverablesChecklistSection() {
         <div
           role="status"
           aria-live="polite"
-          className="br-fade-in flex items-center gap-2 rounded-xl border border-[#128770]/35 bg-[#E3ECDF] px-4 py-2.5 text-sm font-medium text-[#128770]"
+          className="br-fade-in flex items-center gap-2 rounded-xl border border-[#128770]/35 bg-[#E2ECE0] px-4 py-2.5 text-sm font-medium text-[#128770]"
         >
           <CheckIcon size={15} />
           <span>Checklist copied to clipboard.</span>
@@ -182,7 +183,7 @@ export function DeliverablesChecklistSection() {
       )}
 
       {pendingConfirmedCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDD9CE] bg-[#D8E2FE]/60 px-4 py-3 text-sm text-[#002555]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4D5CF] bg-[#DCE7D9]/60 px-4 py-3 text-sm text-[#1A1B1F]">
           <span>
             {pendingConfirmedCount} quoted{' '}
             {pendingConfirmedCount === 1
@@ -218,8 +219,8 @@ export function DeliverablesChecklistSection() {
               onDragEnd={() => setDraggingId(null)}
               className={`br-card px-4 py-4 transition-colors sm:px-5 ${
                 isChecked
-                  ? 'border-[#128770]/45 bg-[#E3ECDF]/45'
-                  : 'bg-white hover:border-[#C5BFB2]'
+                  ? 'border-[#128770]/45 bg-[#E2ECE0]/45'
+                  : 'bg-white hover:border-[#BFC1B9]'
               } ${draggingId === row.id ? 'opacity-60' : ''}`}
             >
               <div className="flex items-center gap-2 sm:gap-3.5">
@@ -236,7 +237,7 @@ export function DeliverablesChecklistSection() {
                   aria-checked={isChecked}
                   aria-label={`Mark "${row.text}" as ${isChecked ? 'incomplete' : 'completed'}`}
                   onClick={() => toggleChecklistItem(row.id)}
-                  className="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#002555]"
+                  className="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#1A1B1F]"
                 >
                   <span className="br-check-circle" data-checked={isChecked}>
                     {isChecked && <CheckIcon size={13} strokeWidth={2.5} />}
@@ -255,7 +256,7 @@ export function DeliverablesChecklistSection() {
                       {row.text}
                     </p>
                     {row.kind === 'manual' && (
-                      <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#43474F]">
+                      <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#43474F]">
                         Internal task
                       </span>
                     )}
@@ -270,7 +271,7 @@ export function DeliverablesChecklistSection() {
                           [row.id]: !prev[row.id],
                         }))
                       }
-                      className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[12.5px] font-medium text-[#43474F] hover:text-[#002555]"
+                      className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[12.5px] font-medium text-[#43474F] hover:text-[#1A1B1F]"
                     >
                       {showEvidence ? (
                         <ChevronDownIcon size={12} />
@@ -342,12 +343,12 @@ export function DeliverablesChecklistSection() {
               </div>
 
               {showEvidence && row.quote && (
-                <p className="mt-3 rounded-lg bg-[#FAF9FE] px-3.5 py-2 text-xs italic text-[#43474F]">
+                <p className="mt-3 rounded-lg bg-[#F0F0EE] px-3.5 py-2 text-xs italic text-[#43474F]">
                   Client quote: “{row.quote}”
                 </p>
               )}
               {showEvidence && !row.quote && row.note && (
-                <p className="mt-3 rounded-lg bg-[#FAF9FE] px-3.5 py-2 text-xs text-[#43474F]">
+                <p className="mt-3 rounded-lg bg-[#F0F0EE] px-3.5 py-2 text-xs text-[#43474F]">
                   {row.note}
                 </p>
               )}
@@ -370,7 +371,7 @@ export function DeliverablesChecklistSection() {
             setNewItemNote('');
             setAddOpen(true);
           }}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#DDD9CE] bg-white py-3.5 text-sm font-semibold text-[#1A1B1F] transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#D4D5CF] bg-white py-3.5 text-sm font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#ECECE8]"
         >
           <PlusIcon size={16} />
           Add item
@@ -399,7 +400,7 @@ export function DeliverablesChecklistSection() {
 
       {/* Resolved Project Specifications (auto-synced from ClarifyLoop + manual resolution) */}
       {resolvedSpecs.length > 0 && (
-        <div className="border-t border-[#DDD9CE] pt-6">
+        <div className="border-t border-[#D4D5CF] pt-6">
           <h2 className="br-sub-heading">
             Resolved project specifications
           </h2>
@@ -410,7 +411,7 @@ export function DeliverablesChecklistSection() {
             {resolvedSpecs.map((spec) => (
               <li
                 key={spec.decisionId}
-                className="rounded-xl border border-[#DDD9CE] bg-white px-4 py-3.5 sm:px-5"
+                className="rounded-xl border border-[#D4D5CF] bg-white px-4 py-3.5 sm:px-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -419,17 +420,17 @@ export function DeliverablesChecklistSection() {
                         {spec.title}
                       </span>
                       <span className="text-sm text-[#43474F]">—</span>
-                      <span className="text-[15px] font-semibold text-[#002555]">
+                      <span className="text-[15px] font-semibold text-[#1A1B1F]">
                         {spec.value}
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                       {spec.clientConfirmed ? (
-                        <span className="rounded-full bg-[#E3ECDF] px-2.5 py-0.5 font-semibold text-[#128770]">
+                        <span className="rounded-full bg-[#E2ECE0] px-2.5 py-0.5 font-semibold text-[#128770]">
                           Client-confirmed
                         </span>
                       ) : (
-                        <span className="rounded-full bg-[#F4EAD5] px-2.5 py-0.5 font-semibold text-[#9A7236]">
+                        <span className="rounded-full bg-[#FFF0D9] px-2.5 py-0.5 font-semibold text-[#9A7236]">
                           Manually added — awaiting client confirmation
                         </span>
                       )}
@@ -460,7 +461,7 @@ export function DeliverablesChecklistSection() {
       )}
 
       {/* Unresolved fields — dynamically linked with "Mark as resolved" */}
-      <div className="border-t border-[#DDD9CE] pt-6">
+      <div className="border-t border-[#D4D5CF] pt-6">
         <h2 className="br-sub-heading">
           Unresolved fields
         </h2>
@@ -474,7 +475,7 @@ export function DeliverablesChecklistSection() {
             {unresolvedDecisions.map((dec) => (
               <li
                 key={dec.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ECE9E0] bg-white px-4 py-3.5 sm:px-5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E5E0] bg-white px-4 py-3.5 sm:px-5"
               >
                 <div className="min-w-0">
                   <p className="br-card-title font-medium">
@@ -489,7 +490,7 @@ export function DeliverablesChecklistSection() {
                   <button
                     type="button"
                     onClick={() => openResolveModal(dec)}
-                    className="br-btn-outline px-3 text-xs font-semibold text-[#002555]"
+                    className="br-btn-outline px-3 text-xs font-semibold text-[#1A1B1F]"
                   >
                     Mark as resolved
                   </button>
@@ -678,6 +679,32 @@ export function DeliverablesChecklistSection() {
               setResolveStep('review');
             }}
           >
+            {resolvingDecision.pendingChange?.status === 'pending' && (() => {
+              const diff = describePendingOperation(
+                activeProject,
+                resolvingDecision.pendingChange!
+              );
+              return (
+                <div className="rounded-xl border border-[#D4D5CF] bg-[#FFF0D9]/55 p-3 text-xs text-[#1A1B1F]">
+                  <p className="font-semibold">
+                    Deferred change — client reply quote required to accept
+                  </p>
+                  <p className="mt-0.5 text-[#43474F]">
+                    {diff.before && diff.after ? (
+                      <>
+                        <span className="line-through">{diff.before}</span> →{' '}
+                        <span className="font-semibold text-[#1A1B1F]">
+                          {diff.after}
+                        </span>
+                      </>
+                    ) : (
+                      diff.headline
+                    )}
+                  </p>
+                </div>
+              );
+            })()}
+
             {resolvingDecision.options.length > 0 && (
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-[#43474F]">
@@ -688,7 +715,8 @@ export function DeliverablesChecklistSection() {
                     .filter(
                       (opt) =>
                         opt.id !==
-                        resolvingDecision.pendingChange?.acceptOptionId
+                          resolvingDecision.pendingChange?.acceptOptionId ||
+                        resolveEvidence.trim().length > 0
                     )
                     .map((opt) => (
                       <button
@@ -700,8 +728,8 @@ export function DeliverablesChecklistSection() {
                         }}
                         className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                           resolveOptionId === opt.id
-                            ? 'border-[#002555] bg-[#D8E2FE] text-[#002555]'
-                            : 'border-[#DDD9CE] bg-white text-[#1A1B1F] hover:bg-[#F7F5F0]'
+                            ? 'border-[#1A1B1F] bg-[#DCE7D9] text-[#1A1B1F]'
+                            : 'border-[#D4D5CF] bg-white text-[#1A1B1F] hover:bg-[#ECECE8]'
                         }`}
                       >
                         {opt.label}
@@ -752,7 +780,7 @@ export function DeliverablesChecklistSection() {
                 type="checkbox"
                 checked={resolveAddTask}
                 onChange={(e) => setResolveAddTask(e.target.checked)}
-                className="h-4 w-4 accent-[#002555]"
+                className="h-4 w-4 accent-[#1A1B1F]"
               />
               <span>
                 Also add as an internal checklist task (leave unticked for
@@ -763,7 +791,7 @@ export function DeliverablesChecklistSection() {
             {resolveError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[#F0DEDB] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
+                className="rounded-lg bg-[#FCE4DC] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
               >
                 {resolveError}
               </p>
@@ -790,7 +818,7 @@ export function DeliverablesChecklistSection() {
 
         {resolvingDecision && resolveStep === 'review' && (
           <div className="space-y-4">
-            <div className="space-y-2 rounded-xl border border-[#DDD9CE] bg-[#FAF9FE] p-4 text-sm">
+            <div className="space-y-2 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-4 text-sm">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#43474F]">
                 Proposed update
               </p>
@@ -803,7 +831,7 @@ export function DeliverablesChecklistSection() {
 
               {resolveEvidence.trim() ? (
                 <div className="space-y-1 pt-1">
-                  <span className="inline-block rounded-full bg-[#E3ECDF] px-2.5 py-0.5 text-[11px] font-semibold text-[#128770]">
+                  <span className="inline-block rounded-full bg-[#E2ECE0] px-2.5 py-0.5 text-[11px] font-semibold text-[#128770]">
                     Client-confirmed with verified quote
                   </span>
                   <p className="rounded-lg bg-white px-3 py-1.5 text-xs italic text-[#43474F]">
@@ -812,7 +840,7 @@ export function DeliverablesChecklistSection() {
                 </div>
               ) : (
                 <div className="pt-1">
-                  <span className="inline-block rounded-full bg-[#F4EAD5] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A7236]">
+                  <span className="inline-block rounded-full bg-[#FFF0D9] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A7236]">
                     Manually added — awaiting client confirmation
                   </span>
                   <p className="mt-1 text-xs text-[#43474F]">
@@ -824,7 +852,7 @@ export function DeliverablesChecklistSection() {
               )}
 
               {resolveAddTask && (
-                <p className="text-xs font-medium text-[#002555]">
+                <p className="text-xs font-medium text-[#1A1B1F]">
                   + Will also add “{resolveValue.trim()}” as a labelled internal
                   checklist task.
                 </p>

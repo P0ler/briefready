@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Decision, Item } from '@/lib/contracts';
 import {
+  classifyReviewFlagKind,
   removeItem,
   updateItemManually,
   updateRecommendationStatus,
@@ -27,20 +28,26 @@ import {
   UsersIcon,
   WalletIcon,
 } from './icons';
+import { CategoryCardArtwork } from './GeometricArt';
 import { DropdownMenu, MenuItem, ModalDialog } from './primitives';
 import {
   addedSuggestions,
+  advisoryReviewFlags,
   classifyDecisionType,
   classifyRequirementType,
+  conditionalScopeItemIds,
   confirmedItems,
   excludedItems,
   explainAmbiguity,
   hasVerifiedSourceLink,
+  highestEvidenceSequence,
   itemColumnKind,
   missingDecisions,
+  newerReplySourcesForSequence,
   openPendingChangeForItem,
   openReviewFlags,
   pendingChangeDecisions,
+  persistentReviewGates,
   suggestionGuidanceForMissing,
   suggestions,
   unclearItems,
@@ -59,30 +66,22 @@ const CATEGORY_META: Record<
     label: string;
     heading: string;
     bg: string;
-    activeBorder: string;
-    iconColor: string;
   }
 > = {
   confirmed: {
     label: 'Confirmed',
     heading: 'Confirmed',
-    bg: '#E3ECDF',
-    activeBorder: '#128770',
-    iconColor: '#128770',
+    bg: '#E2ECE0',
   },
   unclear: {
     label: 'Unclear',
     heading: 'Unclear',
-    bg: '#F4EAD5',
-    activeBorder: '#D9930F',
-    iconColor: '#B57400',
+    bg: '#FFF0D9',
   },
   missing: {
     label: 'Missing',
     heading: 'Missing',
-    bg: '#F0DEDB',
-    activeBorder: '#BA1A1A',
-    iconColor: '#BA1A1A',
+    bg: '#FCE4DC',
   },
 };
 
@@ -90,16 +89,21 @@ const TYPE_STYLE: Record<
   RequirementType,
   { bg: string; fg: string; Icon: typeof PackageIcon }
 > = {
-  Deliverable: { bg: '#E8ECFD', fg: '#002555', Icon: PackageIcon },
-  Feature: { bg: '#E3ECDF', fg: '#128770', Icon: GridIcon },
+  Deliverable: { bg: '#E1F2FB', fg: '#1A1B1F', Icon: PackageIcon },
+  Feature: { bg: '#E2ECE0', fg: '#128770', Icon: GridIcon },
   Constraint: { bg: '#FBF1DC', fg: '#9A6300', Icon: WalletIcon },
   Date: { bg: '#ECE9FD', fg: '#5B4AD6', Icon: CalendarIcon },
   Responsibility: { bg: '#F9E6E4', fg: '#A83232', Icon: UsersIcon },
 };
 
 export function RequirementAnalysisSection() {
-  const { activeProject, activeMeta, runCommands, setSection } =
-    useWorkspaceContext();
+  const {
+    activeProject,
+    activeMeta,
+    runCommands,
+    clearItemConditionalScope,
+    setSection,
+  } = useWorkspaceContext();
 
   const [selectedCategory, setSelectedCategory] =
     useState<CarouselCategory>('confirmed');
@@ -107,6 +111,11 @@ export function RequirementAnalysisSection() {
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [clearingItem, setClearingItem] = useState<Item | null>(null);
+  const [clearSourceId, setClearSourceId] = useState('');
+  const [clearQuote, setClearQuote] = useState('');
+  const [clearNewReply, setClearNewReply] = useState('');
+  const [clearError, setClearError] = useState<string | null>(null);
   const [showAdditional, setShowAdditional] = useState(false);
   const [showDeferredDetails, setShowDeferredDetails] = useState(false);
 
@@ -120,7 +129,20 @@ export function RequirementAnalysisSection() {
   const acceptedRecs = addedSuggestions(activeProject);
   const deferredChanges = pendingChangeDecisions(activeProject);
   const openFlags = openReviewFlags(activeProject);
+  const persistentGates = persistentReviewGates(activeProject);
+  const advisoryFlags = advisoryReviewFlags(activeProject);
+  const conditionalIds = conditionalScopeItemIds(activeProject);
   const pendingConfirmed = confirmed.filter((i) => i.reviewStatus === 'pending');
+
+  function openConditionalClearModal(item: Item) {
+    const minSeq = highestEvidenceSequence(activeProject!, item.evidence);
+    const newer = newerReplySourcesForSequence(activeProject!, minSeq);
+    setClearingItem(item);
+    setClearSourceId(newer[0]?.id ?? '');
+    setClearQuote(newer[0]?.text ?? '');
+    setClearNewReply('');
+    setClearError(null);
+  }
 
   const counts: Record<CarouselCategory, number> = {
     confirmed: confirmed.length,
@@ -202,16 +224,16 @@ export function RequirementAnalysisSection() {
                   )
                 )
               }
-              className="br-btn-outline"
+              className="br-btn-sky"
             >
-              <CheckIcon size={15} className="text-[#128770]" />
+              <CheckIcon size={15} className="text-[#1A1B1F]" />
               Review {pendingConfirmed.length} quoted
             </button>
           )}
           <button
             type="button"
             onClick={() => setSection('questions')}
-            className="br-btn-navy br-btn-pill-navy"
+            className="br-btn-apricot"
           >
             Questions (
             {activeProject.decisions.filter((d) => d.status === 'open').length})
@@ -237,6 +259,77 @@ export function RequirementAnalysisSection() {
         ))}
       </div>
 
+      {/* Persistent Enforceable Review Gates (distinct from dismissible warnings — no dismiss X) */}
+      {persistentGates.length > 0 && (
+        <div
+          role="region"
+          aria-label="Enforceable review gates"
+          className="br-card border-[#BA1A1A]/35 bg-[#FCE4DC]/55 px-4 py-3.5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-[14px] font-semibold text-[#1A1B1F]">
+                {persistentGates.length === 1
+                  ? '1 persistent review gate requires governed resolution'
+                  : `${persistentGates.length} persistent review gates require governed resolution`}
+              </p>
+              <p className="mt-0.5 text-[12.5px] text-[#43474F]">
+                Enforceable gates stay active until explicitly verified or cleared with client evidence — ordinary review or warning dismissal does not clear them.
+              </p>
+            </div>
+          </div>
+
+          <ul className="mt-3 space-y-2">
+            {persistentGates.map((flag) => {
+              const kind = classifyReviewFlagKind(flag);
+              const kindLabel =
+                kind === 'authorization-hold'
+                  ? 'Authorization hold'
+                  : kind === 'conditional-scope'
+                    ? 'Conditional scope'
+                    : 'Conflict';
+              const targetItem = flag.itemId
+                ? activeProject.items.find((i) => i.id === flag.itemId)
+                : undefined;
+
+              return (
+                <li
+                  key={flag.id}
+                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#D4D5CF] bg-white px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block rounded-full bg-[#FCE4DC] px-2.5 py-0.5 text-[11px] font-semibold text-[#BA1A1A]">
+                      {kindLabel}
+                    </span>
+                    <p className="mt-1 text-[#1A1B1F]">{flag.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {kind === 'conditional-scope' && targetItem && (
+                      <button
+                        type="button"
+                        onClick={() => openConditionalClearModal(targetItem)}
+                        className="br-btn-sky min-h-[34px] px-3 text-xs"
+                      >
+                        Confirm with client reply
+                      </button>
+                    )}
+                    {kind === 'authorization-hold' && (
+                      <button
+                        type="button"
+                        onClick={() => setSection('questions')}
+                        className="br-btn-apricot min-h-[34px] px-3 text-xs"
+                      >
+                        Verify in Questions
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {/* Compact Deferred PendingChange Summary (ClarifyLoop contract update) */}
       {(() => {
         const activeDeferred = deferredChanges.filter(
@@ -246,7 +339,7 @@ export function RequirementAnalysisSection() {
         );
         if (activeDeferred.length === 0) return null;
         return (
-          <div className="br-card border-[#E5A114]/60 bg-[#F4EAD5]/55 px-4 py-3">
+          <div className="br-card border-[#E5A114]/60 bg-[#FFF0D9]/55 px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold text-[#1A1B1F]">
@@ -283,7 +376,7 @@ export function RequirementAnalysisSection() {
             </div>
 
             {showDeferredDetails && (
-              <ul className="mt-3 space-y-2 border-t border-[#DDD9CE] pt-3">
+              <ul className="mt-3 space-y-2 border-t border-[#D4D5CF] pt-3">
                 {activeDeferred.map((dec) => {
                   const pc = dec.pendingChange!;
                   const target = activeProject.items.find(
@@ -291,12 +384,12 @@ export function RequirementAnalysisSection() {
                   );
                   const badgeClass =
                     pc.status === 'invalidated'
-                      ? 'bg-[#F0DEDB] text-[#BA1A1A]'
-                      : 'bg-[#D8E2FE] text-[#002555]';
+                      ? 'bg-[#FCE4DC] text-[#BA1A1A]'
+                      : 'bg-[#DCE7D9] text-[#1A1B1F]';
                   return (
                     <li
                       key={dec.id}
-                      className="rounded-xl border border-[#DDD9CE] bg-white px-4 py-2.5 text-[13px]"
+                      className="rounded-xl border border-[#D4D5CF] bg-white px-4 py-2.5 text-[13px]"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span
@@ -324,7 +417,7 @@ export function RequirementAnalysisSection() {
         );
       })()}
 
-      {/* Compact Horizontal Carousel Category Selector matching approved reference */}
+      {/* Compact Horizontal Geometric Carousel Category Selector */}
       <div
         role="region"
         aria-label="Requirement category selector"
@@ -334,7 +427,7 @@ export function RequirementAnalysisSection() {
           type="button"
           aria-label="Previous requirement category"
           onClick={() => rotate(-1)}
-          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="br-carousel-arrow"
         >
           <ChevronLeftIcon size={18} />
         </button>
@@ -348,12 +441,6 @@ export function RequirementAnalysisSection() {
             const cfg = CATEGORY_META[cat];
             const selected = cat === selectedCategory;
             const count = counts[cat];
-            const Icon =
-              cat === 'confirmed'
-                ? CheckCircleIcon
-                : cat === 'unclear'
-                  ? HelpCircleIcon
-                  : AlertCircleIcon;
 
             return (
               <button
@@ -363,31 +450,16 @@ export function RequirementAnalysisSection() {
                 aria-selected={selected}
                 data-selected={selected}
                 onClick={() => setSelectedCategory(cat)}
-                style={{
-                  backgroundColor: cfg.bg,
-                  borderColor: selected ? cfg.activeBorder : 'transparent',
-                }}
-                className={`br-carousel-pill flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 px-2.5 py-2.5 text-left sm:gap-2.5 sm:px-5 sm:py-3.5 ${
-                  selected ? 'min-h-[64px] sm:min-h-[68px]' : 'min-h-[56px]'
-                }`}
+                style={{ backgroundColor: cfg.bg }}
+                className="br-carousel-pill"
               >
-                <Icon
-                  size={selected ? 20 : 18}
-                  style={{ color: cfg.iconColor }}
-                  className="hidden shrink-0 sm:inline-block"
-                />
-                <div className="min-w-0 text-center sm:text-left">
-                  <p
-                    className={`truncate font-semibold leading-tight text-[#1A1B1F] ${
-                      selected ? 'text-[14px] sm:text-[15.5px]' : 'text-[13px] sm:text-[14px]'
-                    }`}
-                  >
-                    {cfg.label}
-                  </p>
-                  <p className="text-[12px] font-medium text-[#43474F]">
+                <span className="br-cat-text">
+                  <span className="br-cat-name">{cfg.label}</span>
+                  <span className="br-cat-count">
                     {count} {count === 1 ? 'item' : 'items'}
-                  </p>
-                </div>
+                  </span>
+                </span>
+                <CategoryCardArtwork category={cat} />
               </button>
             );
           })}
@@ -397,7 +469,7 @@ export function RequirementAnalysisSection() {
           type="button"
           aria-label="Next requirement category"
           onClick={() => rotate(1)}
-          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DDD9CE] bg-white text-[#1A1B1F] shadow-xs transition-colors hover:border-[#002555] hover:bg-[#F7F5F0]"
+          className="br-carousel-arrow"
         >
           <ChevronRightIcon size={18} />
         </button>
@@ -440,8 +512,8 @@ export function RequirementAnalysisSection() {
                   onClick={() => focusSourceFromCard(item.id)}
                   className={`br-card flex cursor-pointer items-center gap-3.5 bg-white px-4 py-4 transition-[border-color,box-shadow] sm:gap-4 sm:px-5 ${
                     isSelected
-                      ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
-                      : 'hover:border-[#C5BFB2]'
+                      ? 'border-[#1A1B1F] ring-2 ring-[#DCE7D9]'
+                      : 'hover:border-[#BFC1B9]'
                   }`}
                 >
                   {/* Pastel Requirement Type Icon */}
@@ -477,20 +549,37 @@ export function RequirementAnalysisSection() {
                               })
                             );
                           }}
-                          className="cursor-pointer rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#002555] hover:bg-[#c6d6fd]"
+                          className="cursor-pointer rounded-full bg-[#DCE7D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F] hover:bg-[#CFDDCB]"
                         >
                           Needs review · Approve
                         </button>
                       )}
                       {item.provenance === 'builder-edited' && (
-                        <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-[11.5px] font-medium text-[#43474F]">
+                        <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-[11.5px] font-medium text-[#43474F]">
                           Builder-edited
                         </span>
                       )}
                       {pendingDec && (
-                        <span className="rounded-full bg-[#F4EAD5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
+                        <span className="rounded-full bg-[#FFF0D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
                           Pending revision
                         </span>
+                      )}
+                      {conditionalIds.has(item.id) && (
+                        <>
+                          <span className="rounded-full bg-[#FCE4DC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#BA1A1A]">
+                            Conditional scope (pending confirmation)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openConditionalClearModal(item);
+                            }}
+                            className="cursor-pointer rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F] hover:bg-[#a9dcf4]"
+                          >
+                            Confirm with client reply
+                          </button>
+                        </>
                       )}
                     </div>
 
@@ -530,7 +619,7 @@ export function RequirementAnalysisSection() {
                             })
                           );
                         }}
-                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[#43474F]/60 hover:bg-[#E3ECDF] hover:text-[#128770]"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[#43474F]/60 hover:bg-[#E2ECE0] hover:text-[#128770]"
                       >
                         <CheckCircleIcon size={20} />
                       </button>
@@ -611,11 +700,11 @@ export function RequirementAnalysisSection() {
                   onClick={() => focusSourceFromCard(item.id)}
                   className={`br-card flex cursor-pointer items-start gap-3.5 bg-white px-4 py-4 transition-[border-color,box-shadow] sm:gap-4 sm:px-5 ${
                     isSelected
-                      ? 'border-[#002555] ring-2 ring-[#D8E2FE]'
+                      ? 'border-[#1A1B1F] ring-2 ring-[#DCE7D9]'
                       : 'hover:border-[#D9930F]/60'
                   }`}
                 >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F4EAD5] text-[#9A6300]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF0D9] text-[#9A6300]">
                     <HelpCircleIcon size={20} />
                   </div>
 
@@ -629,6 +718,18 @@ export function RequirementAnalysisSection() {
                           <LinkIcon size={12} />
                           Linked to source
                         </span>
+                      )}
+                      {conditionalIds.has(item.id) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openConditionalClearModal(item);
+                          }}
+                          className="cursor-pointer rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F] hover:bg-[#a9dcf4]"
+                        >
+                          Confirm with client reply
+                        </button>
                       )}
                     </div>
                     <h3 className="br-card-title mt-0.5">
@@ -733,7 +834,7 @@ export function RequirementAnalysisSection() {
                   key={dec.id}
                   className="br-card flex items-start gap-3.5 bg-white px-4 py-4 sm:gap-4 sm:px-5"
                 >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F0DEDB] text-[#BA1A1A]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FCE4DC] text-[#BA1A1A]">
                     <AlertCircleIcon size={20} />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -778,7 +879,7 @@ export function RequirementAnalysisSection() {
               <span className="text-sm font-bold text-[#1A1B1F]">
                 Additional scope signals
               </span>
-              <span className="rounded-full bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#43474F]">
+              <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-xs font-medium text-[#43474F]">
                 Excluded ({excluded.length}) · Suggestions (
                 {pendingRecs.length + acceptedRecs.length}) · Flags (
                 {openFlags.length})
@@ -792,7 +893,7 @@ export function RequirementAnalysisSection() {
           </button>
 
           {showAdditional && (
-            <div className="mt-4 grid gap-4 border-t border-[#ECE9E0] pt-4 md:grid-cols-3">
+            <div className="mt-4 grid gap-4 border-t border-[#E4E5E0] pt-4 md:grid-cols-3">
               {/* Excluded */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#43474F]">
@@ -804,7 +905,7 @@ export function RequirementAnalysisSection() {
                   excluded.map((item) => (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-[#DDD9CE] bg-[#FAF9FE] p-3"
+                      className="rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-3"
                     >
                       <p className="text-sm font-semibold text-[#1A1B1F]">
                         {item.title}
@@ -830,7 +931,7 @@ export function RequirementAnalysisSection() {
                   [...pendingRecs, ...acceptedRecs].map((rec) => (
                     <div
                       key={rec.id}
-                      className="rounded-xl border border-[#DDD9CE] bg-[#FAF9FE] p-3"
+                      className="rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-3"
                     >
                       <p className="text-sm font-semibold text-[#1A1B1F]">
                         {rec.title}
@@ -851,12 +952,12 @@ export function RequirementAnalysisSection() {
                                 })
                               )
                             }
-                            className="cursor-pointer rounded-lg bg-[#D8E2FE] px-2.5 py-1 text-xs font-semibold text-[#002555]"
+                            className="cursor-pointer rounded-lg bg-[#DCE7D9] px-2.5 py-1 text-xs font-semibold text-[#1A1B1F]"
                           >
                             Note for proposal
                           </button>
                         ) : (
-                          <span className="rounded-full bg-[#E3ECDF] px-2 py-0.5 text-[11px] font-semibold text-[#128770]">
+                          <span className="rounded-full bg-[#E2ECE0] px-2 py-0.5 text-[11px] font-semibold text-[#128770]">
                             Noted (builder idea)
                           </span>
                         )}
@@ -881,24 +982,26 @@ export function RequirementAnalysisSection() {
                 )}
               </div>
 
-              {/* Open Review Flags */}
+              {/* Open Advisory Flags (persistent gates shown separately above) */}
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#BA1A1A]">
-                  Verification flags ({openFlags.length})
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#43474F]">
+                  Advisory flags ({advisoryFlags.length})
                 </h3>
-                {openFlags.length === 0 ? (
+                {advisoryFlags.length === 0 ? (
                   <p className="text-xs text-[#43474F]">
-                    All quotes verified cleanly.
+                    {openFlags.length > 0
+                      ? 'No advisory flags (enforceable gates shown above).'
+                      : 'All quotes verified cleanly.'}
                   </p>
                 ) : (
-                  openFlags.map((flag) => (
+                  advisoryFlags.map((flag) => (
                     <div
                       key={flag.id}
-                      className="flex items-start gap-2 rounded-xl border border-[#BA1A1A]/25 bg-[#F0DEDB]/45 p-3 text-xs text-[#1A1B1F]"
+                      className="flex items-start gap-2 rounded-xl border border-[#D4D5CF] bg-[#FFF0D9]/55 p-3 text-xs text-[#1A1B1F]"
                     >
                       <AlertTriangleIcon
                         size={14}
-                        className="mt-0.5 shrink-0 text-[#BA1A1A]"
+                        className="mt-0.5 shrink-0 text-[#9A6300]"
                       />
                       <span>{flag.reason}</span>
                     </div>
@@ -909,6 +1012,145 @@ export function RequirementAnalysisSection() {
           )}
         </div>
       )}
+
+      {/* Governed Conditional-Scope Clearance Modal (clearConditionalScope) */}
+      <ModalDialog
+        open={Boolean(clearingItem)}
+        title={
+          clearingItem
+            ? `Confirm conditional scope: ${clearingItem.title}`
+            : 'Confirm conditional scope'
+        }
+        description="Unlocks conditional scope into agreed deliverables using strictly newer, non-conditional client confirmation evidence. Material edits to the requirement later will invalidate this clearance."
+        onClose={() => setClearingItem(null)}
+      >
+        {clearingItem && (() => {
+          const minSeq = highestEvidenceSequence(
+            activeProject,
+            clearingItem.evidence
+          );
+          const newerReplies = newerReplySourcesForSequence(
+            activeProject,
+            minSeq
+          );
+          return (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setClearError(null);
+                const res = clearItemConditionalScope({
+                  itemId: clearingItem.id,
+                  sourceId: clearNewReply.trim()
+                    ? undefined
+                    : clearSourceId || undefined,
+                  quote: clearNewReply.trim() || clearQuote.trim(),
+                  newReplyText: clearNewReply.trim() || undefined,
+                });
+                if (!res.ok) {
+                  setClearError(res.message);
+                  return;
+                }
+                setClearingItem(null);
+              }}
+            >
+              {clearingItem.evidence[0]?.quote && (
+                <p className="rounded-lg border border-[#D4D5CF] bg-[#F0F0EE] px-3 py-2 text-xs text-[#43474F]">
+                  Original conditional phrase:{' '}
+                  <span className="italic text-[#1A1B1F]">
+                    “{clearingItem.evidence[0].quote}”
+                  </span>
+                </p>
+              )}
+
+              {newerReplies.length > 0 && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="clear-cond-source"
+                    className="block text-xs font-semibold text-[#1A1B1F]"
+                  >
+                    Select a strictly newer client reply
+                  </label>
+                  <select
+                    id="clear-cond-source"
+                    value={clearSourceId}
+                    onChange={(e) => {
+                      const src = newerReplies.find(
+                        (s) => s.id === e.target.value
+                      );
+                      setClearSourceId(e.target.value);
+                      if (src) setClearQuote(src.text);
+                      setClearNewReply('');
+                    }}
+                    className="br-input text-xs"
+                  >
+                    {newerReplies.map((src, idx) => (
+                      <option key={src.id} value={src.id}>
+                        Newer reply {idx + 1}: {src.text.slice(0, 68)}
+                        {src.text.length > 68 ? '…' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={clearQuote}
+                    onChange={(e) => {
+                      setClearQuote(e.target.value);
+                      setClearNewReply('');
+                    }}
+                    placeholder="Exact verbatim confirmation quote from the selected reply"
+                    className="br-input text-xs"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="clear-cond-new"
+                  className="block text-xs font-semibold text-[#1A1B1F]"
+                >
+                  {newerReplies.length > 0
+                    ? 'Or paste a new definitive client reply'
+                    : 'Paste the newer client confirmation reply'}
+                </label>
+                <textarea
+                  id="clear-cond-new"
+                  rows={3}
+                  value={clearNewReply}
+                  onChange={(e) => setClearNewReply(e.target.value)}
+                  placeholder='e.g. "Sales crossed 2L — definitely include online ordering."'
+                  className="br-input mt-1 resize-y text-xs"
+                />
+              </div>
+
+              {clearError && (
+                <p
+                  role="alert"
+                  className="rounded-lg bg-[#FCE4DC] px-3 py-2 text-xs font-medium text-[#BA1A1A]"
+                >
+                  {clearError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setClearingItem(null)}
+                  className="br-btn-outline"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!clearNewReply.trim() && !clearSourceId}
+                  className="br-btn-navy"
+                >
+                  Confirm conditional scope
+                </button>
+              </div>
+            </form>
+          );
+        })()}
+      </ModalDialog>
 
       {/* Edit Requirement Modal */}
       <ModalDialog

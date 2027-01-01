@@ -4,6 +4,7 @@ import { ArrowLeftIcon, DownloadIcon, HomeIcon } from './icons';
 import { ClientQuestionsSection } from './ClientQuestionsSection';
 import { DeliverablesChecklistSection } from './DeliverablesChecklistSection';
 import { EditableBriefSection } from './EditableBriefSection';
+import { NavGeometricStrip } from './GeometricArt';
 import { LiquidGlassNav } from './LiquidGlassNav';
 import {
   ReadinessSection,
@@ -11,7 +12,7 @@ import {
 } from './ReadinessHistorySection';
 import { RequestInputSection } from './RequestInputSection';
 import { RequirementAnalysisSection } from './RequirementAnalysisSection';
-import { FOLDER_COLORS, type WorkspaceSection } from './types';
+import type { WorkspaceSection } from './types';
 import { WarningBanner } from './WarningBanner';
 import { useWorkspaceContext } from './WorkspaceContext';
 
@@ -47,90 +48,93 @@ export function ProjectWorkspace() {
     return null;
   }
 
-  const folderSwatch = FOLDER_COLORS[activeMeta.color];
-
   return (
-    <div className="br-fade-in flex min-h-dvh flex-col bg-[#FAF9FE] text-[#1A1B1F]">
-      {/* Sticky Workspace Header */}
-      <header className="sticky top-0 z-30 border-b border-[#DDD9CE] bg-[#FAF9FE]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-3 px-6 py-3.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setScreen('landing')}
-              className="br-heading min-h-[44px] cursor-pointer text-[20px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
-            >
-              briefready.
-            </button>
-
-            <span className="hidden h-5 w-px bg-[#DDD9CE] sm:inline-block" aria-hidden="true" />
-
-            <button
-              type="button"
-              onClick={() => setScreen('landing')}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
-            >
-              <HomeIcon size={15} />
-              <span>Home</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('dashboard')}
-              className="br-btn-outline min-h-[44px] px-3.5 text-[13px]"
-            >
-              <ArrowLeftIcon size={14} />
-              <span>Client Workspace</span>
-            </button>
-
-            <div className="min-w-0 pl-1">
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-3 w-3 shrink-0 rounded-full"
-                  style={{ backgroundColor: folderSwatch.hex }}
-                  aria-hidden="true"
-                />
-                <span className="truncate text-sm font-bold text-[#1A1B1F]">
-                  {activeMeta.name}
-                </span>
-                {activeMeta.isSample && (
-                  <span className="rounded-full bg-[#D8E2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#002555]">
-                    Sample mode · No AI used
-                  </span>
-                )}
-              </div>
-              <p className="truncate text-xs text-[#43474F]">
-                Home / Client Dashboard / {activeClient?.name ?? 'Client'} /{' '}
-                {activeMeta.name}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {activeProject && (
+    <div className="br-fade-in flex min-h-dvh flex-col bg-[#F0F0EE] text-[#1A1B1F]">
+      {/* Sticky Workspace Header (Sage top band + Neutral nav band with geometric artwork) */}
+      <header className="sticky top-0 z-30">
+        <div className="br-workspace-header">
+          <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={exportActiveProject}
-                className="br-btn-outline min-h-[38px] px-3.5 text-xs"
+                onClick={() => setScreen('landing')}
+                className="br-heading min-h-[44px] cursor-pointer text-[20px] font-bold tracking-tight text-[#1A1B1F]"
               >
-                <DownloadIcon size={14} />
-                Export JSON
+                briefready.
               </button>
-            )}
+
+              <span
+                className="hidden h-5 w-px bg-[#A8C3A8]/70 sm:inline-block"
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                onClick={() => setScreen('landing')}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#1A1B1F] transition-colors hover:bg-white/55"
+              >
+                <HomeIcon size={15} />
+                <span>Home</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreen('dashboard')}
+                className="br-btn-soft"
+              >
+                <ArrowLeftIcon size={14} />
+                <span>Client Workspace</span>
+              </button>
+
+              <div className="min-w-0 pl-1">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full bg-[#FA8F65]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-sm font-bold text-[#1A1B1F]">
+                    {activeMeta.name}
+                  </span>
+                </div>
+                <p className="truncate text-xs text-[#43474F]">
+                  Home / Client Dashboard / {activeClient?.name ?? 'Client'} /{' '}
+                  {activeMeta.name}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activeProject && (
+                <button
+                  type="button"
+                  onClick={exportActiveProject}
+                  className="br-btn-charcoal"
+                >
+                  <DownloadIcon size={14} />
+                  Export JSON
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Gooey Liquid Glass Workspace Navigation */}
-        <LiquidGlassNav
-          items={WORKSPACE_TABS.map((tab) => ({
-            id: tab.id,
-            label: tab.label,
-            disabled: tab.requiresProject && !activeProject,
-          }))}
-          activeId={section}
-          onSelect={setSection}
-          ariaLabel="Project workspace sections"
-        />
+        {/* Gooey Liquid Glass Navigation + Bauhaus Geometric Composition */}
+        <div className="br-nav-row">
+          <div className="mx-auto flex max-w-[86rem] items-center justify-between gap-4 px-4 py-2 sm:px-6">
+            <LiquidGlassNav
+              embedded
+              items={WORKSPACE_TABS.map((tab) => ({
+                id: tab.id,
+                label: tab.label,
+                disabled: tab.requiresProject && !activeProject,
+              }))}
+              activeId={section}
+              onSelect={setSection}
+              ariaLabel="Project workspace sections"
+            />
+            <NavGeometricStrip />
+          </div>
+        </div>
       </header>
 
       {/* Non-blocking Warnings & Storage Notice */}
@@ -139,7 +143,7 @@ export function ProjectWorkspace() {
           {!storageSaved && (
             <p
               role="status"
-              className="rounded-xl border border-[#E5A114]/45 bg-[#F4EAD5] px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
+              className="rounded-xl border border-[#E5A114]/45 bg-[#FFF0D9] px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
             >
               Browser storage could not save the latest change. Use Export JSON
               to keep a backup copy.
@@ -170,7 +174,7 @@ export function ProjectWorkspace() {
         {section === 'history' && activeProject && <RequirementHistorySection />}
       </main>
 
-      <footer className="mt-8 border-t border-[#DDD9CE] bg-[#FAF9FE]">
+      <footer className="mt-8 border-t border-[#D4D5CF] bg-[#F0F0EE]">
         <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-[#43474F]">
           <span className="font-semibold text-[#1A1B1F]">
             briefready. — Clarity Before Creation

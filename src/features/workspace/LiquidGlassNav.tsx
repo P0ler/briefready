@@ -28,6 +28,8 @@ interface LiquidGlassNavProps<T extends string> {
   activeId: T;
   onSelect: (id: T) => void;
   ariaLabel?: string;
+  /** When true, omits the standalone outer max-width row wrapper so a parent row can place artwork beside it. */
+  embedded?: boolean;
 }
 
 /** Extra canvas padding around the rail so 4.5px Gaussian blur never clips. */
@@ -52,6 +54,7 @@ export function LiquidGlassNav<T extends string>({
   activeId,
   onSelect,
   ariaLabel = 'Project workspace sections',
+  embedded = false,
 }: LiquidGlassNavProps<T>) {
   const rawId = useId();
   const filterId = `br-goo-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -289,7 +292,13 @@ export function LiquidGlassNav<T extends string>({
   }
 
   return (
-    <div className="br-liquid-nav-scroll mx-auto max-w-[86rem] overflow-x-auto border-t border-[#ECE9E0] px-4 py-2 sm:px-6">
+    <div
+      className={
+        embedded
+          ? 'br-liquid-nav-scroll min-w-0 flex-1 overflow-x-auto'
+          : 'br-liquid-nav-scroll mx-auto max-w-[86rem] overflow-x-auto border-t border-[#ECE9E0] px-4 py-2 sm:px-6'
+      }
+    >
       <nav
         aria-label={ariaLabel}
         className="inline-flex min-w-max items-center"

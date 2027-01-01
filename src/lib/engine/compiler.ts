@@ -5,7 +5,10 @@ import type {
   ProjectState,
 } from "@/lib/contracts";
 import { validateProjectState } from "./integrity";
-import { prioritizeDecisions } from "./scopeguard";
+import {
+  isDecisionRelevantToCurrentScope,
+  prioritizeDecisions,
+} from "./scopeguard";
 import {
   canBeClientConfirmed,
   classifyReviewFlagKind,
@@ -30,10 +33,24 @@ function formatBriefSection(heading: string, lines: readonly string[]): string[]
 }
 
 function itemLabel(item: Item): string {
-  if (item.specStatus === "under-specified" && item.commitment !== "excluded") {
-    return `${item.title} (To be confirmed: implementation details)`;
+  const title = item.title.trim();
+  const desc = item.description.trim();
+  let base = title;
+  if (desc.length > 0) {
+    const tLow = title.toLowerCase();
+    const dLow = desc.toLowerCase();
+    if (dLow === tLow || tLow.includes(dLow)) {
+      base = title;
+    } else if (dLow.includes(tLow)) {
+      base = desc;
+    } else {
+      base = `${title}: ${desc}`;
+    }
   }
-  return item.title;
+  if (item.specStatus === "under-specified" && item.commitment !== "excluded") {
+    return `${base} (To be confirmed: implementation details)`;
+  }
+  return base;
 }
 
 /**
@@ -321,9 +338,11 @@ export function compileArtifacts(
       item.commitment === "excluded" && canBeClientConfirmed(item, sourceMap)
   );
 
-  // Open decisions prioritized by ScopeGuard
+  // Open decisions prioritized by ScopeGuard using the shared relevance predicate.
   const openDecisions = prioritizeDecisions(
-    state.decisions.filter((decision) => decision.status === "open")
+    state.decisions.filter((decision) =>
+      isDecisionRelevantToCurrentScope(decision, state.items)
+    )
   );
 
   const staleRecs = findStaleRecommendationWarnings(state);
@@ -378,7 +397,7 @@ export function compileArtifacts(
     ),
     ...formatBriefSection(
       "Conditional scope (pending confirmation)",
-      conditionalScopeItems.map((item) => `${item.title} [conditional scope]`)
+      conditionalScopeItems.map((item) => `${itemLabel(item)} [conditional scope]`)
     ),
     ...formatBriefSection(
       "Pending adequate client evidence (not agreed)",
@@ -386,7 +405,7 @@ export function compileArtifacts(
     ),
     ...formatBriefSection(
       "Conflicting commitments (pending resolution)",
-      unresolvedBudgetItems.map((item) => `${item.title} [conflict unresolved]`)
+      unresolvedBudgetItems.map((item) => `${itemLabel(item)} [conflict unresolved]`)
     ),
     ...formatBriefSection(
       "Superseded conflicting commitments (not agreed)",
@@ -400,15 +419,15 @@ export function compileArtifacts(
     ),
     ...formatBriefSection(
       "Tentative requirements (To be confirmed)",
-      tentativeItems.map((item) => `${item.title} (To be confirmed)`)
+      tentativeItems.map((item) => `${itemLabel(item)} (To be confirmed)`)
     ),
     ...formatBriefSection(
       "Builder-added or edited proposals (not client-confirmed)",
-      builderProposals.map((item) => `${item.title} [builder-edited]`)
+      builderProposals.map((item) => `${itemLabel(item)} [builder-edited]`)
     ),
     ...formatBriefSection(
       "Explicit exclusions",
-      exclusions.map((item) => item.title)
+      exclusions.map(itemLabel)
     ),
     ...formatBriefSection(
       "Open clarification questions (To be confirmed)",

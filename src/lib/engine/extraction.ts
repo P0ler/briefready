@@ -102,12 +102,17 @@ export function validateExtraction(
   const reviewFlags: ReviewFlag[] = [];
   const warnings: string[] = [];
 
-  const pushFlag = (itemId: string | null, reason: string) => {
+  const pushFlag = (
+    itemId: string | null,
+    reason: string,
+    kind: ReviewFlag["kind"] = "advisory"
+  ) => {
     reviewFlags.push({
       id: nextFlagId("flag"),
       itemId,
       reason,
       status: "open",
+      kind,
     });
   };
 

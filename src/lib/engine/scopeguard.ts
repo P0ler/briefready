@@ -1,4 +1,9 @@
-import type { Decision, DecisionImpact, DecisionStatus } from "@/lib/contracts";
+import type {
+  Decision,
+  DecisionImpact,
+  DecisionStatus,
+  Item,
+} from "@/lib/contracts";
 
 const STATUS_RANK: Record<DecisionStatus, number> = {
   open: 0,
@@ -11,6 +16,31 @@ const IMPACT_RANK: Record<DecisionImpact, number> = {
   "effort-shaping": 1,
   detail: 2,
 };
+
+/**
+ * Shared predicate determining whether an open decision remains relevant to
+ * current active/reactivable project scope.
+ *
+ * - Decisions with pending authorization changes remain relevant.
+ * - Unlinked decisions remain relevant.
+ * - Decisions linked to at least one non-superseded item (including
+ *   dependency-`inactive` items that can be reactivated) remain relevant.
+ * - Decisions whose linked items are ALL `superseded` are retired from active
+ *   questions and quote-blocker readiness while staying preserved in history.
+ */
+export function isDecisionRelevantToCurrentScope(
+  decision: Decision,
+  items: readonly Item[]
+): boolean {
+  if (decision.status !== "open") return false;
+  if (decision.pendingChange?.status === "pending") return true;
+  if (decision.linkedItemIds.length === 0) return true;
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  return decision.linkedItemIds.some((id) => {
+    const linked = itemById.get(id);
+    return linked !== undefined && linked.lifecycle !== "superseded";
+  });
+}
 
 /**
  * ScopeGuard deterministic decision prioritization.
@@ -34,14 +64,22 @@ export function prioritizeDecisions(
 
 /**
  * Returns genuinely open, quotation-blocking decisions in stable order.
+ * When `items` is supplied, excludes decisions linked exclusively to
+ * superseded items via the shared `isDecisionRelevantToCurrentScope` predicate.
  */
 export function getOpenQuoteBlockers(
-  decisions: readonly Decision[]
+  decisions: readonly Decision[],
+  items?: readonly Item[]
 ): Decision[] {
   return prioritizeDecisions(
-    decisions.filter(
-      (decision) =>
-        decision.status === "open" && decision.impact === "quote-blocking"
-    )
+    decisions.filter((decision) => {
+      if (decision.status !== "open" || decision.impact !== "quote-blocking") {
+        return false;
+      }
+      if (items !== undefined) {
+        return isDecisionRelevantToCurrentScope(decision, items);
+      }
+      return true;
+    })
   );
 }

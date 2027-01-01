@@ -482,7 +482,7 @@ describe("E10.2 — conditional scope protection", () => {
         revisionId: "rev_rec_clr",
       })
     ).value;
-    expect(unwrap(compileArtifacts(cleared)).value.checklist.map((c) => c.text)).toContain("Online ordering");
+    expect(unwrap(compileArtifacts(cleared)).value.checklist.some((c) => c.text.startsWith("Online ordering"))).toBe(true);
   });
 
   it("blocks trailing scope-gating conditions and keeps inadequate evidence blocked after JSON import", () => {

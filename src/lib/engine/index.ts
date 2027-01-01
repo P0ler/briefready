@@ -54,7 +54,11 @@ export { validateExtraction } from "./extraction";
 export { createProjectState } from "./state";
 export { validateProjectState } from "./integrity";
 export { detectGaps } from "./gaps";
-export { getOpenQuoteBlockers, prioritizeDecisions } from "./scopeguard";
+export {
+  getOpenQuoteBlockers,
+  isDecisionRelevantToCurrentScope,
+  prioritizeDecisions,
+} from "./scopeguard";
 export { compileArtifacts } from "./compiler";
 export {
   hasDependencyCycle,

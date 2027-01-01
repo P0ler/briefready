@@ -275,6 +275,7 @@ export function resolveDecision({
             itemId: target ? target.id : null,
             reason: flagMsg,
             status: "open",
+            kind: "authorization-hold",
           },
         ];
       } else if (pc.operation.kind === "supersede") {

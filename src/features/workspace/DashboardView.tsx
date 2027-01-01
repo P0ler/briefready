@@ -207,7 +207,7 @@ export function DashboardView() {
             </div>
 
             <ul className="mt-4 space-y-2.5">
-              {filteredClients.map((client, clientIdx) => {
+              {filteredClients.map((client) => {
                 const isSelected = selectedClient?.id === client.id;
                 const count = countForClient(client.id);
                 return (
@@ -228,7 +228,7 @@ export function DashboardView() {
                       <div className="flex min-w-0 items-center gap-3">
                         <ClientAvatar
                           name={client.name}
-                          index={clientIdx}
+                          index={clients.indexOf(client)}
                           selected={isSelected}
                         />
                         <div className="min-w-0">
@@ -350,7 +350,7 @@ export function DashboardView() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-6 grid gap-6 sm:grid-cols-2">
+                <div className="mt-6 grid gap-6 lg:grid-cols-2">
                   {visibleProjects.map((folder, folderIdx) => {
                     const palette = FOLDER_COLORS[folder.color];
                     const analysed = Boolean(projectsById[folder.id]);

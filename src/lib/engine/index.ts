@@ -39,7 +39,17 @@ export const engine: DeterministicEngine = {
   updateRecommendationStatus,
 };
 
-export { findAllExactOccurrences, verifyEvidence } from "./evidence";
+export {
+  findAllExactOccurrences,
+  recoverEvidenceQuote,
+  verifyEvidence,
+  verifyEvidenceWithRecovery,
+} from "./evidence";
+export type {
+  EvidenceRecoveryKind,
+  EvidenceRecoveryRecord,
+  RecoveredEvidenceResult,
+} from "./evidence";
 export { validateExtraction } from "./extraction";
 export { createProjectState } from "./state";
 export { validateProjectState } from "./integrity";

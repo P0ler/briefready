@@ -11,7 +11,7 @@ import {
   type ReviewFlag,
   type Source,
 } from "@/lib/contracts";
-import { verifyEvidence } from "./evidence";
+import { verifyEvidenceWithRecovery } from "./evidence";
 import {
   createSequentialIdFactory,
   detectContextualSignals,
@@ -131,7 +131,7 @@ export function validateExtraction(
       continue;
     }
 
-    const evResult = verifyEvidence(originalSource, item.evidenceQuotes);
+    const evResult = verifyEvidenceWithRecovery(originalSource, item.evidenceQuotes);
     if (!evResult.ok) {
       return evResult;
     }
@@ -211,7 +211,7 @@ export function validateExtraction(
       continue;
     }
 
-    const evResult = verifyEvidence(originalSource, decision.evidenceQuotes);
+    const evResult = verifyEvidenceWithRecovery(originalSource, decision.evidenceQuotes);
     if (!evResult.ok) {
       return evResult;
     }

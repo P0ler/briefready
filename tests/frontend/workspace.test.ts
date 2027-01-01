@@ -10,6 +10,7 @@ import {
   compileArtifacts,
   createProjectState,
   getOpenQuoteBlockers,
+  reactivateItemManually,
   removeItem,
   reopenDecision,
   resolveDecision,
@@ -44,10 +45,12 @@ import {
   buildFilteredProposal,
   buildHighlightSegments,
   buildStructuredBrief,
+  canManuallyReactivateItem,
   classifyRequirementType,
   clearAppWarnings,
   clearProjectWarnings,
   computeReadiness,
+  conditionalScopeEntries,
   conditionalScopeItemIds,
   confirmedItems,
   createScopedWarningStore,
@@ -59,6 +62,7 @@ import {
   hasVerifiedSourceLink,
   highPriorityReason,
   highlightsForSource,
+  inactiveItems,
   itemColumnKind,
   migrateProjectWarnings,
   missingDecisions,
@@ -1762,5 +1766,714 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     expect(
       unclearItems(reloaded.value).find((i) => i.id === designStyle.id)?.reviewStatus
     ).toBe('reviewed');
+  });
+});
+
+describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review Analysis', () => {
+  const T1 = '2026-12-31T10:00:00.000Z';
+  const T2 = '2026-12-31T11:00:00.000Z';
+  const T3 = '2026-12-31T12:00:00.000Z';
+
+  it('renders engine-generated Conditional scope (pending confirmation) in the Brief strictly separate from confirmed deliverables and updates across confirm/reject/supersede', () => {
+    const initialText =
+      'Build a restaurant website with a menu page. Include online ordering only if sales cross 2L.';
+    const created = createProjectState({
+      projectId: 'proj_cond_brief',
+      source: { id: 's1', kind: 'initial', text: initialText, createdAt: T1 },
+      draft: {
+        projectTitle: 'Olive Bistro',
+        items: [
+          {
+            tempId: 'i_site',
+            title: 'Restaurant website',
+            description: 'Core restaurant website with menu page',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['restaurant website with a menu page'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_order',
+            title: 'Online ordering',
+            description: 'Add online ordering module if sales cross 2L',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['online ordering'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [],
+        dependencies: [],
+        recommendations: [],
+      },
+      now: T1,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Review both items so engine compiles Confirmed vs Conditional scope
+    const siteItem = created.value.items.find((i) => i.title === 'Restaurant website')!;
+    const orderItem = created.value.items.find((i) => i.title === 'Online ordering')!;
+    const r1 = updateItemManually({
+      project: created.value,
+      itemId: siteItem.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_r1',
+    });
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    const r2 = updateItemManually({
+      project: r1.value,
+      itemId: orderItem.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_r2',
+    });
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+
+    // Engine holds Online ordering under Conditional scope (pending confirmation)
+    const entries = conditionalScopeEntries(r2.value);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.itemId).toBe(orderItem.id);
+    expect(entries[0]!.label).toContain('online ordering');
+    expect(conditionalScopeItemIds(r2.value).has(orderItem.id)).toBe(true);
+
+    // Structured Brief includes Conditional scope strictly separate from Confirmed deliverables
+    const meta = {
+      id: r2.value.id,
+      clientId: 'client-1',
+      name: 'Olive Bistro',
+      color: 'cobalt' as const,
+      createdAt: T1,
+      updatedAt: T1,
+      draftRequestText: initialText,
+      analysisOutdated: false,
+      completedItemIds: [],
+      manualChecklistItems: [],
+      customQuestions: [],
+      questionTextOverrides: {},
+      questionPriorityOverrides: {},
+      hiddenDecisionIds: [],
+      briefDraft: null,
+      customBriefSections: [
+        { id: 'sec-1', heading: 'Hosting', content: 'Vercel' },
+      ],
+    };
+    const brief = buildStructuredBrief(r2.value, 'Olive & Co.', 'Olive Bistro', meta);
+    const confirmedIdx = brief.indexOf('Confirmed deliverables:');
+    const condIdx = brief.indexOf('Conditional scope (pending confirmation):');
+    const designIdx = brief.indexOf('Design preferences:');
+    expect(confirmedIdx).toBeGreaterThan(-1);
+    expect(condIdx).toBeGreaterThan(confirmedIdx);
+    expect(designIdx).toBeGreaterThan(condIdx);
+
+    const confirmedBlock = brief.slice(confirmedIdx, condIdx);
+    const conditionalBlock = brief.slice(condIdx, designIdx);
+    expect(confirmedBlock).toContain('Core restaurant website with menu page');
+    expect(confirmedBlock).not.toContain('online ordering');
+    expect(conditionalBlock).toContain(entries[0]!.label);
+    // Custom section preserved and no duplicated Pending review entry
+    expect(brief).toContain('Hosting:\nVercel');
+    expect(brief).not.toContain('Pending builder review (not yet agreed):');
+
+    // 1) Confirming conditional scope via clearConditionalScope moves it into Confirmed deliverables
+    const confirmText = 'Confirmed: include online ordering in phase 1 launch.';
+    const withConfirmSource = {
+      ...r2.value,
+      sources: [
+        ...r2.value.sources,
+        { id: 's2_confirm', kind: 'reply' as const, text: confirmText, createdAt: T2 },
+      ],
+    };
+    const confirmedRes = clearConditionalScope({
+      project: withConfirmSource,
+      itemId: orderItem.id,
+      evidence: [
+        {
+          sourceId: 's2_confirm',
+          quote: confirmText,
+          start: 0,
+          end: confirmText.length,
+        },
+      ],
+      now: T2,
+      revisionId: 'rev_clear_order',
+    });
+    expect(confirmedRes.ok).toBe(true);
+    if (!confirmedRes.ok) return;
+    expect(conditionalScopeEntries(confirmedRes.value)).toHaveLength(0);
+    const briefAfterConfirm = buildStructuredBrief(
+      confirmedRes.value,
+      'Olive & Co.',
+      'Olive Bistro',
+      meta
+    );
+    expect(briefAfterConfirm).not.toContain('Conditional scope (pending confirmation):');
+    expect(briefAfterConfirm).toContain('Add online ordering module if sales cross 2L');
+
+    // 2) Rejecting (excluding) the conditional item removes it from Conditional scope
+    const excludedRes = updateItemManually({
+      project: r2.value,
+      itemId: orderItem.id,
+      patch: { commitment: 'excluded' },
+      now: T2,
+      revisionId: 'rev_exclude_order',
+    });
+    expect(excludedRes.ok).toBe(true);
+    if (!excludedRes.ok) return;
+    expect(conditionalScopeEntries(excludedRes.value)).toHaveLength(0);
+    const briefAfterReject = buildStructuredBrief(
+      excludedRes.value,
+      'Olive & Co.',
+      'Olive Bistro'
+    );
+    expect(briefAfterReject).not.toContain('Conditional scope (pending confirmation):');
+
+    // 3) Superseding / removing the conditional item removes it from Conditional scope
+    const removedRes = removeItem({
+      project: r2.value,
+      itemId: orderItem.id,
+      now: T3,
+      revisionId: 'rev_remove_order',
+    });
+    expect(removedRes.ok).toBe(true);
+    if (!removedRes.ok) return;
+    expect(conditionalScopeEntries(removedRes.value)).toHaveLength(0);
+    const briefAfterRemove = buildStructuredBrief(
+      removedRes.value,
+      'Olive & Co.',
+      'Olive Bistro'
+    );
+    expect(briefAfterRemove).not.toContain('Conditional scope (pending confirmation):');
+  });
+
+  it('keeps Pending review independent from Unclear in Analysis after an authorised revision and when an open review flag is present', () => {
+    const initialText = 'Build a 5-page brochure website with a modern look.';
+    const created = createProjectState({
+      projectId: 'proj_pending_review_analysis',
+      source: { id: 's1', kind: 'initial', text: initialText, createdAt: T1 },
+      draft: {
+        projectTitle: 'Studio Site',
+        items: [
+          {
+            tempId: 'i_site',
+            title: '5-page brochure website',
+            description: 'Five static brochure pages',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['5-page brochure website'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_modern',
+            title: 'Modern design',
+            description: 'Visual style direction',
+            commitment: 'tentative',
+            specStatus: 'under-specified',
+            evidenceQuotes: ['modern look'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [],
+        dependencies: [],
+        recommendations: [],
+      },
+      now: T1,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const siteItem = created.value.items.find(
+      (i) => i.title === '5-page brochure website'
+    )!;
+    const modernItem = created.value.items.find(
+      (i) => i.title === 'Modern design'
+    )!;
+
+    // Even when a confirmed item has reviewStatus='pending' AND an open review flag,
+    // Analysis must keep it in Confirmed (NOT misclassify it into Unclear)
+    const flaggedPendingState = {
+      ...created.value,
+      decisions: [],
+      reviewFlags: [
+        {
+          id: 'flag_rev_check',
+          itemId: siteItem.id,
+          reason: 'Revised requirement needs review.',
+          status: 'open' as const,
+        },
+      ],
+    };
+    expect(itemColumnKind(flaggedPendingState, siteItem)).toBe('confirmed');
+    expect(confirmedItems(flaggedPendingState).map((i) => i.id)).toContain(siteItem.id);
+    expect(unclearItems(flaggedPendingState).map((i) => i.id)).not.toContain(siteItem.id);
+    expect(unclearItems(flaggedPendingState).map((i) => i.id)).toContain(modernItem.id);
+    expect(
+      highlightsForSource(flaggedPendingState, flaggedPendingState.sources[0]!).find(
+        (h) => h.itemId === siteItem.id
+      )?.kind
+    ).toBe('confirmed');
+    expect(computeReadiness(flaggedPendingState).confirmedPendingReviewCount).toBe(1);
+    expect(computeReadiness(flaggedPendingState).statusLabel).toBe('Review required');
+
+    // Approve initial site item, then execute an authorised revision via ClarifyLoop
+    const reviewedInitial = updateItemManually({
+      project: created.value,
+      itemId: siteItem.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T1,
+      revisionId: 'rev_approve_init',
+    });
+    expect(reviewedInitial.ok).toBe(true);
+    if (!reviewedInitial.ok) return;
+
+    // Create a pending change (tentative revision -> held as pendingChange)
+    const changeProposal = buildProposalFromReply({
+      project: reviewedInitial.value,
+      source: {
+        id: 's2_change',
+        kind: 'reply',
+        text: 'Maybe expand to an 8-page brochure website, not sure yet.',
+        createdAt: T2,
+      },
+      replyDraft: {
+        summary: 'Client tentatively asked to revise page count to 8 pages',
+        newItems: [],
+        itemUpdates: [
+          {
+            targetItemId: siteItem.id,
+            title: '8-page brochure website',
+            description: 'Eight static brochure pages',
+            evidenceQuotes: ['Maybe expand to an 8-page brochure website'],
+          },
+        ],
+        decisionResolutions: [],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+      proposalId: 'prop_revise_1',
+    });
+    expect(changeProposal.ok).toBe(true);
+    if (!changeProposal.ok) return;
+
+    const deferred = applyProposal({
+      project: reviewedInitial.value,
+      proposal: changeProposal.value,
+      now: T2,
+      revisionId: 'rev_defer_1',
+    });
+    expect(deferred.ok).toBe(true);
+    if (!deferred.ok) return;
+
+    const pendingDec = deferred.value.decisions.find(
+      (d) => d.pendingChange?.targetItemId === siteItem.id
+    )!;
+    expect(pendingDec).toBeDefined();
+
+    // Confirm the revision with explicit builder authorization
+    const confirmQuote = 'Yes, confirmed — make it an 8-page brochure website.';
+    const confirmProp = buildProposalFromReply({
+      project: deferred.value,
+      source: {
+        id: 's3_auth',
+        kind: 'reply',
+        text: confirmQuote,
+        createdAt: T3,
+      },
+      replyDraft: {
+        summary: 'Client confirmed 8-page brochure website revision',
+        newItems: [],
+        itemUpdates: [],
+        decisionResolutions: [
+          {
+            targetDecisionId: pendingDec.id,
+            selectedOptionId: pendingDec.pendingChange!.acceptOptionId,
+            customAnswerText: null,
+            evidenceQuotes: [confirmQuote],
+          },
+        ],
+        newDecisions: [],
+        newRecommendations: [],
+      },
+      proposalId: 'prop_auth_confirm',
+    });
+    expect(confirmProp.ok).toBe(true);
+    if (!confirmProp.ok) return;
+
+    const authorized = authorizeProposalPendingChanges({
+      project: deferred.value,
+      proposal: confirmProp.value,
+      decisionIds: [pendingDec.id],
+      verifiedAt: T3,
+    });
+    expect(authorized.ok).toBe(true);
+    if (!authorized.ok) return;
+
+    const appliedRevision = applyProposal({
+      project: deferred.value,
+      proposal: authorized.value,
+      now: T3,
+      revisionId: 'rev_apply_auth',
+    });
+    expect(appliedRevision.ok).toBe(true);
+    if (!appliedRevision.ok) return;
+
+    const revisedItem = appliedRevision.value.items.find(
+      (i) => i.lifecycle === 'active' && i.title === '8-page brochure website'
+    )!;
+    expect(revisedItem).toBeDefined();
+    expect(revisedItem.commitment).toBe('confirmed');
+    expect(revisedItem.reviewStatus).toBe('pending');
+
+    // Revised item MUST stay in Confirmed (NOT Unclear) while reviewStatus is 'pending'
+    expect(itemColumnKind(appliedRevision.value, revisedItem)).toBe('confirmed');
+    expect(confirmedItems(appliedRevision.value).map((i) => i.id)).toContain(
+      revisedItem.id
+    );
+    expect(unclearItems(appliedRevision.value).map((i) => i.id)).not.toContain(
+      revisedItem.id
+    );
+    expect(computeReadiness(appliedRevision.value).confirmedPendingReviewCount).toBe(1);
+
+    // Approving clears Pending review and updates readiness count accurately
+    const approvedRevised = updateItemManually({
+      project: appliedRevision.value,
+      itemId: revisedItem.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T3,
+      revisionId: 'rev_approve_revised',
+    });
+    expect(approvedRevised.ok).toBe(true);
+    if (!approvedRevised.ok) return;
+    expect(computeReadiness(approvedRevised.value).confirmedPendingReviewCount).toBe(0);
+    expect(
+      confirmedItems(approvedRevised.value).find((i) => i.id === revisedItem.id)
+        ?.reviewStatus
+    ).toBe('reviewed');
+  });
+});
+
+describe('Manual Reactivation UI — eligibility, engine integration & persistence', () => {
+  const T1 = '2026-12-31T10:00:00.000Z';
+  const T2 = '2026-12-31T11:00:00.000Z';
+  const T3 = '2026-12-31T12:00:00.000Z';
+
+  function buildReactivationFixture(projectId = 'proj_manual_reactivate') {
+    const s1Text =
+      'Build a restaurant website with a shopping cart, loyalty points, fast turnaround, and no online payment.';
+    const s2Text = 'Yes, include e-commerce shopping cart.';
+    const span = (sourceId: string, text: string, quote: string) => {
+      const start = text.indexOf(quote);
+      if (start < 0) throw new Error(`Missing quote: ${quote}`);
+      return { sourceId, quote, start, end: start + quote.length };
+    };
+
+    const base = createProjectState({
+      projectId,
+      source: { id: 's1', kind: 'initial', text: s1Text, createdAt: T1 },
+      draft: {
+        projectTitle: 'Manual Reactivation Test',
+        items: [
+          {
+            tempId: 'i_site',
+            title: 'Restaurant website',
+            description: 'Main public website',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['restaurant website'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_cart',
+            title: 'Shopping cart',
+            description: 'Cart and checkout flow',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['shopping cart'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_loyalty',
+            title: 'Loyalty points',
+            description: 'Customer rewards program',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['loyalty points'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_fast',
+            title: 'Fast turnaround',
+            description: 'Timeline wording',
+            commitment: 'tentative',
+            specStatus: 'under-specified',
+            evidenceQuotes: ['fast turnaround'],
+            linkedDecisionTempIds: [],
+          },
+          {
+            tempId: 'i_nopay',
+            title: 'Online payment',
+            description: 'Excluded by client',
+            commitment: 'excluded',
+            specStatus: 'actionable',
+            evidenceQuotes: ['no online payment'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [
+          {
+            tempId: 'd_ecom',
+            title: 'Include e-commerce?',
+            question: 'Should e-commerce features be included?',
+            origin: 'missing',
+            impact: 'quote-blocking',
+            options: [
+              { tempId: 'opt_yes', label: 'Yes' },
+              { tempId: 'opt_no', label: 'No' },
+            ],
+            evidenceQuotes: [],
+            linkedItemTempIds: ['i_cart'],
+          },
+        ],
+        dependencies: [],
+        recommendations: [],
+      },
+      now: T1,
+    });
+    if (!base.ok) throw new Error(base.error.message);
+
+    const byTitle = (t: string) => base.value.items.find((i) => i.title === t)!;
+    const site = byTitle('Restaurant website');
+    const cart = byTitle('Shopping cart');
+    const loyalty = byTitle('Loyalty points');
+    const fast = byTitle('Fast turnaround');
+    const nopay = byTitle('Online payment');
+    const dEcom = base.value.decisions.find((d) => d.title === 'Include e-commerce?')!;
+    const optYes = dEcom.options.find((o) => o.label === 'Yes')!;
+
+    // Construct a schema-valid state with:
+    // - site: active confirmed reviewed
+    // - cart: inactive + deactivationOrigin='manual' (confirmed, pending review!) with satisfied activate dependency
+    // - loyalty: inactive + deactivationOrigin='dependency' (paused by unsatisfied dependency rule)
+    // - fast: inactive + deactivationOrigin='manual' (tentative, pending review!)
+    // - nopay: active + commitment='excluded' (client exclusion)
+    const state = {
+      ...base.value,
+      sources: [
+        ...base.value.sources,
+        { id: 's2', kind: 'reply' as const, text: s2Text, createdAt: T2, sequence: 2 },
+      ],
+      items: [
+        { ...site, reviewStatus: 'reviewed' as const },
+        {
+          ...cart,
+          lifecycle: 'inactive' as const,
+          deactivationOrigin: 'manual' as const,
+          reviewStatus: 'pending' as const,
+        },
+        {
+          ...loyalty,
+          lifecycle: 'inactive' as const,
+          deactivationOrigin: 'dependency' as const,
+          reviewStatus: 'reviewed' as const,
+        },
+        {
+          ...fast,
+          lifecycle: 'inactive' as const,
+          deactivationOrigin: 'manual' as const,
+          reviewStatus: 'pending' as const,
+        },
+        nopay,
+      ],
+      decisions: base.value.decisions.map((d) =>
+        d.id === dEcom.id
+          ? {
+              ...d,
+              status: 'resolved' as const,
+              answer: {
+                optionId: optYes.id,
+                text: 'Yes',
+                evidence: [span('s2', s2Text, 'Yes, include e-commerce shopping cart.')],
+              },
+            }
+          : d
+      ),
+      dependencies: [
+        {
+          id: 'dep_ecom_cart',
+          triggerDecisionId: dEcom.id,
+          condition: { operator: 'equals' as const, optionId: optYes.id },
+          effects: [
+            { targetType: 'item' as const, targetId: cart.id, action: 'activate' as const },
+          ],
+        },
+        {
+          id: 'dep_ecom_loyalty',
+          triggerDecisionId: dEcom.id,
+          condition: { operator: 'not-equals' as const, optionId: optYes.id },
+          effects: [
+            { targetType: 'item' as const, targetId: loyalty.id, action: 'activate' as const },
+          ],
+        },
+      ],
+    };
+
+    return {
+      state,
+      site: state.items[0]!,
+      cart: state.items[1]!,
+      loyalty: state.items[2]!,
+      fast: state.items[3]!,
+      nopay: state.items[4]!,
+    };
+  }
+
+  it('distinguishes eligible manual pauses from ineligible excluded, superseded, active, and dependency-paused items', () => {
+    const { state, site, cart, loyalty, fast, nopay } = buildReactivationFixture();
+
+    // Eligible: manual pauses (confirmed + tentative)
+    expect(canManuallyReactivateItem(state, cart).eligible).toBe(true);
+    expect(canManuallyReactivateItem(state, cart).dependencyNote).toBeUndefined();
+    expect(canManuallyReactivateItem(state, fast).eligible).toBe(true);
+
+    // Manual pause whose governing dependency currently evaluates off is eligible with an honest dependencyNote
+    const manualOnUnsatisfiedDep = canManuallyReactivateItem(state, {
+      ...loyalty,
+      deactivationOrigin: 'manual',
+    });
+    expect(manualOnUnsatisfiedDep.eligible).toBe(true);
+    expect(manualOnUnsatisfiedDep.dependencyNote).toBeTruthy();
+
+    // Ineligible: active, excluded, dependency-paused, and superseded
+    expect(canManuallyReactivateItem(state, site).eligible).toBe(false);
+    expect(canManuallyReactivateItem(state, nopay).eligible).toBe(false);
+    expect(canManuallyReactivateItem(state, loyalty).eligible).toBe(false);
+    expect(
+      canManuallyReactivateItem(state, { ...cart, lifecycle: 'superseded' }).eligible
+    ).toBe(false);
+
+    // Legacy inactive without deactivationOrigin: conservative if dependency-governed, eligible if standalone
+    expect(
+      canManuallyReactivateItem(state, {
+        ...loyalty,
+        deactivationOrigin: undefined,
+      }).eligible
+    ).toBe(false);
+    expect(
+      canManuallyReactivateItem(state, {
+        ...fast,
+        deactivationOrigin: undefined,
+      }).eligible
+    ).toBe(true);
+  });
+
+  it('reactivates manually paused items via reactivateItemManually without auto-confirming or auto-reviewing, updates all views, and persists isolated across projects', () => {
+    const adapter = createMemoryStorage();
+    const { state, cart, fast, loyalty } = buildReactivationFixture('proj_react_a');
+    const otherProject = briefSampleState('proj_react_b');
+    expect(saveProjectState(state, adapter).ok).toBe(true);
+    expect(saveProjectState(otherProject, adapter).ok).toBe(true);
+
+    // Before reactivation: cart and fast are inactive, NOT in confirmed/unclear/checklist
+    expect(inactiveItems(state).map((i) => i.id)).toEqual(
+      expect.arrayContaining([cart.id, fast.id, loyalty.id])
+    );
+    expect(confirmedItems(state).some((i) => i.id === cart.id)).toBe(false);
+    expect(unclearItems(state).some((i) => i.id === fast.id)).toBe(false);
+    expect(orderedChecklistRows(state).some((r) => r.itemId === cart.id)).toBe(false);
+
+    // 1) Reactivate manually paused confirmed+pending item (cart)
+    const reactCart = reactivateItemManually({
+      project: state,
+      itemId: cart.id,
+      now: T2,
+      revisionId: 'rev_react_cart',
+    });
+    expect(reactCart.ok).toBe(true);
+    if (!reactCart.ok) return;
+
+    const restoredCart = reactCart.value.items.find((i) => i.id === cart.id)!;
+    expect(restoredCart.lifecycle).toBe('active');
+    expect(restoredCart.deactivationOrigin).toBeUndefined();
+    // Preserves pending reviewStatus & original evidence — NEVER auto-marks reviewed!
+    expect(restoredCart.commitment).toBe('confirmed');
+    expect(restoredCart.reviewStatus).toBe('pending');
+    expect(restoredCart.evidence[0]?.quote).toBe('shopping cart');
+
+    // Enters Confirmed in Analysis, Pending review in Readiness & Brief, NOT confirmed Checklist yet
+    expect(confirmedItems(reactCart.value).some((i) => i.id === cart.id)).toBe(true);
+    expect(inactiveItems(reactCart.value).some((i) => i.id === cart.id)).toBe(false);
+    expect(orderedChecklistRows(reactCart.value).some((r) => r.itemId === cart.id)).toBe(false);
+    expect(computeReadiness(reactCart.value).confirmedPendingReviewCount).toBe(1);
+    const briefWhilePending = buildStructuredBrief(
+      reactCart.value,
+      'Olive & Co.',
+      'Manual Reactivation Test'
+    );
+    expect(briefWhilePending).toContain('Pending builder review (not yet agreed):');
+    expect(briefWhilePending).toContain('• Shopping cart');
+
+    // History records accurate summary and semantic change label
+    const lastRev = reactCart.value.revisions.at(-1)!;
+    expect(lastRev.summary).toBe('Restored "Shopping cart".');
+    expect(
+      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Requirement reactivated')
+    ).toBe(true);
+
+    // 2) Reactivate manually paused tentative+pending item (fast) -> stays Unclear & pending
+    const reactFast = reactivateItemManually({
+      project: reactCart.value,
+      itemId: fast.id,
+      now: T3,
+      revisionId: 'rev_react_fast',
+    });
+    expect(reactFast.ok).toBe(true);
+    if (!reactFast.ok) return;
+
+    const restoredFast = reactFast.value.items.find((i) => i.id === fast.id)!;
+    expect(restoredFast.lifecycle).toBe('active');
+    expect(restoredFast.commitment).toBe('tentative');
+    expect(restoredFast.reviewStatus).toBe('pending');
+    expect(unclearItems(reactFast.value).some((i) => i.id === fast.id)).toBe(true);
+    expect(confirmedItems(reactFast.value).some((i) => i.id === fast.id)).toBe(false);
+
+    // 3) Rejects superseded item without mutating state
+    const supersededState = removeItem({
+      project: reactFast.value,
+      itemId: cart.id,
+      now: T3,
+      revisionId: 'rev_sup_cart',
+    });
+    expect(supersededState.ok).toBe(true);
+    if (!supersededState.ok) return;
+    const rejectedSup = reactivateItemManually({
+      project: supersededState.value,
+      itemId: cart.id,
+      now: T3,
+      revisionId: 'rev_reject_sup',
+    });
+    expect(rejectedSup.ok).toBe(false);
+
+    // 4) Persists across reload and stays strictly isolated from other saved projects
+    expect(saveProjectState(reactFast.value, adapter).ok).toBe(true);
+    const reloadedA = loadProjectStateById('proj_react_a', adapter);
+    const reloadedB = loadProjectStateById('proj_react_b', adapter);
+    expect(reloadedA.ok).toBe(true);
+    expect(reloadedB.ok).toBe(true);
+    if (!reloadedA.ok || !reloadedB.ok) return;
+
+    expect(
+      reloadedA.value.items.find((i) => i.id === cart.id)?.lifecycle
+    ).toBe('active');
+    expect(
+      reloadedA.value.items.find((i) => i.id === fast.id)?.lifecycle
+    ).toBe('active');
+    expect(
+      reloadedA.value.items.find((i) => i.id === loyalty.id)?.lifecycle
+    ).toBe('inactive');
+    expect(reloadedB.value.items.length).toBe(otherProject.items.length);
+    expect(reloadedB.value.version).toBe(otherProject.version);
   });
 });

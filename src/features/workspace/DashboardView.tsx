@@ -113,7 +113,7 @@ export function DashboardView() {
               onClick={() => setScreen('landing')}
               className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F] hover:opacity-75"
             >
-              briefready.
+              BriefReady
             </button>
             <button
               type="button"

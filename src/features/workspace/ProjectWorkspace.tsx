@@ -223,7 +223,7 @@ export function ProjectWorkspace() {
                 onClick={() => setScreen('landing')}
                 className="br-heading min-h-[44px] cursor-pointer text-[20px] font-bold tracking-tight text-[#1A1B1F]"
               >
-                briefready.
+                BriefReady
               </button>
 
               <span
@@ -371,7 +371,7 @@ export function ProjectWorkspace() {
       <footer className="mt-8 border-t border-[#D4D5CF] bg-[#F0F0EE]">
         <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-[#43474F]">
           <span className="font-semibold text-[#1A1B1F]">
-            briefready. — Clarity Before Creation
+            BriefReady — Clarity Before Creation
           </span>
           <span>
             Saved locally in unencrypted browser storage. Always confirm final

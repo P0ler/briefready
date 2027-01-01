@@ -23,6 +23,7 @@ import {
   buildBuilderAuthorizationBinding,
   buildProposalFromReply,
   clearConditionalScope,
+  reactivateItemManually,
   resolveDecision,
   updateItemManually,
   type AuthorizedBatchApproval,
@@ -54,6 +55,7 @@ import {
 import {
   addAppWarnings,
   addProjectWarnings,
+  canManuallyReactivateItem,
   clearAppWarnings,
   clearProjectWarnings,
   createScopedWarningStore,
@@ -271,6 +273,9 @@ export interface WorkspaceContextValue {
     newReplyText?: string;
     decisionId?: string;
   }) => { ok: true } | { ok: false; message: string };
+  reactivateInactiveItem: (
+    itemId: string
+  ) => { ok: true; warning?: string } | { ok: false; message: string };
 
   importProjectFile: (file: File) => Promise<void>;
   exportActiveProject: () => void;
@@ -1527,6 +1532,58 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ]
   );
 
+  const reactivateInactiveItem = useCallback(
+    (
+      itemId: string
+    ): { ok: true; warning?: string } | { ok: false; message: string } => {
+      if (!activeProject) {
+        return { ok: false, message: 'No active project loaded.' };
+      }
+      const projectId = activeProject.id;
+      const target = activeProject.items.find((i) => i.id === itemId);
+      if (!target) {
+        const msg = 'The selected requirement could not be found.';
+        setProjectError(projectId, { message: msg, retryable: false });
+        return { ok: false, message: msg };
+      }
+
+      const eligibility = canManuallyReactivateItem(activeProject, target);
+      if (!eligibility.eligible) {
+        setProjectError(projectId, {
+          message: eligibility.reason,
+          retryable: false,
+        });
+        return { ok: false, message: eligibility.reason };
+      }
+
+      const { now, revisionId } = makeStamp();
+      const res = reactivateItemManually({
+        project: activeProject,
+        itemId,
+        now,
+        revisionId,
+      });
+      if (!res.ok) {
+        setProjectError(projectId, {
+          message: res.error.message,
+          retryable: false,
+        });
+        return { ok: false, message: res.error.message };
+      }
+
+      if (!persistProject(res.value)) {
+        return {
+          ok: false,
+          message: 'Could not save because a newer project version exists.',
+        };
+      }
+      setProjectError(projectId, null);
+      appendProjectWarnings(projectId, res.warnings);
+      return { ok: true, warning: res.warnings[0] };
+    },
+    [activeProject, persistProject, setProjectError, appendProjectWarnings]
+  );
+
   // Import / export
   const importProjectFile = useCallback(
     async (file: File) => {
@@ -2235,6 +2292,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     confirmPendingChangeDecision,
     applyPendingChangesBatch,
     clearItemConditionalScope,
+    reactivateInactiveItem,
     importProjectFile,
     exportActiveProject,
     toggleChecklistItem,

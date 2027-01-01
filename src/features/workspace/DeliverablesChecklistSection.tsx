@@ -78,7 +78,9 @@ export function DeliverablesChecklistSection() {
   const [resolveStep, setResolveStep] = useState<'form' | 'review'>('form');
   const [resolveError, setResolveError] = useState<string | null>(null);
 
-  // Drag-and-drop reorder tracking
+  // Drag-and-drop reorder tracking (armed only from the grip handle so
+  // clicking checkboxes with minor pointer drift never initiates a drag)
+  const [dragArmedId, setDragArmedId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
   if (!activeProject || !activeMeta) return null;
@@ -121,6 +123,7 @@ export function DeliverablesChecklistSection() {
     ids.splice(to, 0, moved!);
     reorderChecklistItems(ids);
     setDraggingId(null);
+    setDragArmedId(null);
   }
 
   function openResolveModal(dec: Decision) {
@@ -212,11 +215,23 @@ export function DeliverablesChecklistSection() {
           return (
             <div
               key={row.id}
-              draggable
-              onDragStart={() => setDraggingId(row.id)}
+              draggable={dragArmedId === row.id}
+              onDragStart={(e) => {
+                if (dragArmedId !== row.id) {
+                  e.preventDefault();
+                  return;
+                }
+                setDraggingId(row.id);
+              }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => handleDrop(row.id)}
-              onDragEnd={() => setDraggingId(null)}
+              onDragEnd={() => {
+                setDraggingId(null);
+                setDragArmedId(null);
+              }}
+              onPointerUp={() => {
+                if (dragArmedId === row.id) setDragArmedId(null);
+              }}
               className={`br-card px-4 py-4 transition-colors sm:px-5 ${
                 isChecked
                   ? 'border-[#128770]/45 bg-[#E2ECE0]/45'
@@ -226,6 +241,8 @@ export function DeliverablesChecklistSection() {
               <div className="flex items-center gap-2 sm:gap-3.5">
                 <span
                   title="Drag to reorder"
+                  onPointerDown={() => setDragArmedId(row.id)}
+                  onPointerCancel={() => setDragArmedId(null)}
                   className="hidden cursor-grab text-[#43474F]/55 hover:text-[#1A1B1F] sm:inline-flex"
                 >
                   <GripVerticalIcon size={15} />
@@ -234,12 +251,18 @@ export function DeliverablesChecklistSection() {
                 <button
                   type="button"
                   role="checkbox"
+                  draggable={false}
                   aria-checked={isChecked}
                   aria-label={`Mark "${row.text}" as ${isChecked ? 'incomplete' : 'completed'}`}
+                  onDragStart={(e) => e.preventDefault()}
                   onClick={() => toggleChecklistItem(row.id)}
-                  className="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#1A1B1F]"
+                  className="-ml-2 inline-flex h-11 w-11 shrink-0 cursor-pointer select-none touch-manipulation items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1B1F] hover:[&_.br-check-circle]:border-[#128770]"
                 >
-                  <span className="br-check-circle" data-checked={isChecked}>
+                  <span
+                    aria-hidden="true"
+                    className="br-check-circle pointer-events-none"
+                    data-checked={isChecked}
+                  >
                     {isChecked && <CheckIcon size={13} strokeWidth={2.5} />}
                   </span>
                 </button>

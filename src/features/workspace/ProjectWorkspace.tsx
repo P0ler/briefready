@@ -19,6 +19,7 @@ import { NavGeometricStrip } from './GeometricArt';
 import { LiquidGlassNav } from './LiquidGlassNav';
 import { downloadProjectJson, formatProjectJson } from './persistence';
 import { CopyActionButton, DropdownMenu, MenuItem } from './primitives';
+import { confirmedItems, missingDecisions, unclearItems } from './selectors';
 import {
   ReadinessSection,
   RequirementHistorySection,
@@ -215,6 +216,19 @@ export function ProjectWorkspace() {
     return null;
   }
 
+  const analysisCount = activeProject
+    ? confirmedItems(activeProject).length +
+      unclearItems(activeProject).length +
+      missingDecisions(activeProject).length
+    : undefined;
+
+  const openQuestionsCount = activeProject
+    ? activeProject.decisions.filter(
+        (d) =>
+          d.status === 'open' && !activeMeta.hiddenDecisionIds.includes(d.id)
+      ).length + activeMeta.customQuestions.length
+    : undefined;
+
   return (
     <div className="br-fade-in flex min-h-dvh flex-col bg-[#F0F0EE] text-[#1A1B1F]">
       {/* Workspace Header: 56px non-sticky single row on phones (<768px) with only tabs pinned; full sticky header on >=768px */}
@@ -347,6 +361,12 @@ export function ProjectWorkspace() {
                 items={WORKSPACE_TABS.map((tab) => ({
                   id: tab.id,
                   label: tab.label,
+                  count:
+                    tab.id === 'analysis'
+                      ? analysisCount
+                      : tab.id === 'questions'
+                        ? openQuestionsCount
+                        : undefined,
                   disabled: tab.requiresProject && !activeProject,
                 }))}
                 activeId={section}

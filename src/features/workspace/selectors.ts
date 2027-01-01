@@ -1550,3 +1550,59 @@ export function summarizeWarnings(
     linkToQuestions: false,
   };
 }
+
+const UUID_RE =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const LEGACY_REVISION_SUMMARY_RE =
+  /\b(?:applied\s+proposal|from\s+source|proposal\s+[0-9a-f-]{8,}|source\s+[0-9a-f-]{8,}|src_[a-z0-9_-]+|prop_[a-z0-9_-]+)\b/i;
+
+/**
+ * Display-only formatter for revision summaries in History.
+ * - Preserves already readable summaries unchanged.
+ * - For legacy technical summaries containing raw proposal UUIDs or source IDs,
+ *   derives an accurate plain-English summary strictly from structured `changes`
+ *   without inventing counts or modifying persisted history.
+ */
+export function formatRevisionSummary(
+  summary: string,
+  changes: readonly StateChange[]
+): string {
+  const isLegacyTechnical =
+    UUID_RE.test(summary) || LEGACY_REVISION_SUMMARY_RE.test(summary);
+  if (!isLegacyTechnical) return summary;
+
+  if (/initial\s+project|created\s+project/i.test(summary)) {
+    return 'Initial project state created from source.';
+  }
+
+  if (changes.length === 0) {
+    return 'Updated project state.';
+  }
+
+  const parts: string[] = [];
+  const added = changes.filter((c) => c.type === 'add_item').length;
+  const updated = changes.filter((c) => c.type === 'update_item').length;
+  const superseded = changes.filter((c) => c.type === 'supersede_item').length;
+  const addedDecs = changes.filter((c) => c.type === 'add_decision').length;
+  const resolvedDecs = changes.filter((c) => c.type === 'resolve_decision').length;
+  const reopenedDecs = changes.filter((c) => c.type === 'reopen_decision').length;
+  const resolvedFlags = changes.filter((c) => c.type === 'resolve_review_flag').length;
+
+  const plural = (n: number, singular: string, pluralWord: string) =>
+    `${n} ${n === 1 ? singular : pluralWord}`;
+
+  if (added > 0) parts.push(`added ${plural(added, 'requirement', 'requirements')}`);
+  if (updated > 0) parts.push(`updated ${plural(updated, 'requirement', 'requirements')}`);
+  if (superseded > 0) parts.push(`removed ${plural(superseded, 'requirement', 'requirements')}`);
+  if (addedDecs > 0) parts.push(`added ${plural(addedDecs, 'question', 'questions')}`);
+  if (resolvedDecs > 0) parts.push(`answered ${plural(resolvedDecs, 'question', 'questions')}`);
+  if (reopenedDecs > 0) parts.push(`reopened ${plural(reopenedDecs, 'question', 'questions')}`);
+  if (resolvedFlags > 0) parts.push(`resolved ${plural(resolvedFlags, 'review note', 'review notes')}`);
+
+  if (parts.length === 0) {
+    return `Applied ${plural(changes.length, 'project update', 'project updates')}.`;
+  }
+
+  const joined = parts.join(', ');
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+}

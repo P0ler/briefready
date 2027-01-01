@@ -12,6 +12,7 @@ import {
 import {
   advisoryReviewFlags,
   computeReadiness,
+  formatRevisionSummary,
   formatStateChangeLabel,
   inactiveItems,
   persistentReviewGates,
@@ -48,9 +49,6 @@ export function ReadinessSection() {
     <section className="br-fade-in mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="br-section-title">Project readiness</h1>
-        <span className="br-mono rounded-lg border border-[#D4D5CF] bg-[#ECECE8] px-3 py-1.5 text-xs font-medium text-[#43474F]">
-          Project v{activeProject.version}
-        </span>
       </div>
 
       {/* Main Status Card */}
@@ -341,9 +339,11 @@ export function RequirementHistorySection() {
                 className="rounded-xl border border-[#E4E5E0] bg-[#F0F0EE] px-4 py-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="br-card-title">{rev.summary}</span>
+                  <span className="br-card-title">
+                    {formatRevisionSummary(rev.summary, rev.changes)}
+                  </span>
                   <span className="br-mono text-xs text-[#43474F]">
-                    v{revisions.length - idx} ·{' '}
+                    Revision {revisions.length - idx} ·{' '}
                     {new Date(rev.createdAt).toLocaleString()}
                   </span>
                 </div>

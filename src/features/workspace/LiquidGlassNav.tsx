@@ -301,9 +301,20 @@ export function LiquidGlassNav<T extends string>({
     >
       <nav
         aria-label={ariaLabel}
-        className="inline-flex min-w-max items-center"
+        className={
+          embedded
+            ? 'flex min-w-max items-center lg:w-full lg:min-w-0'
+            : 'inline-flex min-w-max items-center'
+        }
       >
-        <div ref={railRef} className="br-liquid-glass">
+        <div
+          ref={railRef}
+          className={
+            embedded
+              ? 'br-liquid-glass br-liquid-glass--embedded'
+              : 'br-liquid-glass'
+          }
+        >
           {/* Gooey SVG liquid layer rendered strictly behind tab labels */}
           <svg
             ref={svgRef}

@@ -15,15 +15,27 @@
  *   4. Arch            — Soft apricot  (#F3BC76)
  *   5. Diamond         — Sage green    (#A8C3A8)
  */
-export function NavGeometricStrip() {
+export function NavGeometricStrip({
+  integrated = false,
+}: {
+  integrated?: boolean;
+} = {}) {
   return (
     <div
       aria-hidden="true"
-      className="hidden shrink-0 items-center lg:flex"
+      className={
+        integrated
+          ? 'hidden shrink-0 items-center pr-1.5 lg:flex'
+          : 'hidden shrink-0 items-center lg:flex'
+      }
     >
       <svg
         viewBox="0 0 250 50"
-        className="block h-[46px] w-[230px] xl:h-[50px] xl:w-[250px]"
+        className={
+          integrated
+            ? 'block h-[36px] w-[180px] xl:h-[40px] xl:w-[200px]'
+            : 'block h-[46px] w-[230px] xl:h-[50px] xl:w-[250px]'
+        }
         focusable="false"
       >
         {/* 1. Full circle — Electric lime */}

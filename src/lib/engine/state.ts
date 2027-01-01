@@ -247,6 +247,7 @@ export function createProjectState(
         itemId: item.id,
         reason: `Conflicting budget commitment "${item.title}" is linked to an open ambiguity/tension decision over competing amounts. Resolve the conflict before treating as finalized scope.`,
         status: "open",
+        kind: "advisory",
       });
     }
   }

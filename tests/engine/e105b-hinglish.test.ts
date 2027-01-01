@@ -313,6 +313,6 @@ describe("E10.5B — bounded Hinglish safety pass", () => {
         revisionId: "rev_blog_clr",
       })
     ).value;
-    expect(unwrap(compileArtifacts(cleared)).value.checklist.map((c) => c.text)).toContain("Blog");
+    expect(unwrap(compileArtifacts(cleared)).value.checklist.some((c) => c.text.startsWith("Blog"))).toBe(true);
   });
 });

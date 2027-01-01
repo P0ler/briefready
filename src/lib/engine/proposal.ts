@@ -22,6 +22,7 @@ import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
   checkPendingChangeAuthorization,
+  classifyReviewFlagKind,
   detectContextualSignals,
   ensureSourceSequences,
   fail,
@@ -72,13 +73,73 @@ function partialMatches(
   return true;
 }
 
+const STOP_WORDS_FOR_CLAUSE = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "will", "want", "need",
+  "have", "keep", "same", "your", "our", "are", "was", "now", "can", "you",
+  "into", "also", "then", "than", "just", "quick", "update", "client", "send",
+  "actually", "instead",
+]);
+
+function significantTokens(text: string): Set<string> {
+  const tokens = text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/i)
+    .filter((t) => t.length >= 3 && !STOP_WORDS_FOR_CLAUSE.has(t));
+  return new Set(tokens);
+}
+
+const SHARED_CLAUSE_CONDITION_RE =
+  /\b(?:except(?:\s+for)?|unless|provided\s+that|subject\s+to|if\s+(?:approved|confirmed|budget|sales|management|board|client|we\s+get\s+approval|they\s+approve))\b/i;
+
+/**
+ * Isolates a single coordinated clause (split on `, and ` or `; `) when a
+ * reply update's tokens unambiguously match only one side of the sentence.
+ * Falls back conservatively to the full sentence whenever matching is ambiguous
+ * or when the sentence contains a potentially shared trailing condition,
+ * approval gate, or exception.
+ */
+function isolatedClauseForUpdate(
+  sourceText: string,
+  span: Evidence,
+  targetText: string
+): string {
+  const sentence = sentenceContextAround(sourceText, span.start, span.end);
+  if (SHARED_CLAUSE_CONDITION_RE.test(sentence)) return sentence;
+  const parts = sentence
+    .split(/,\s+and\s+|;\s+/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length < 2) return sentence;
+
+  const targetTokens = significantTokens(targetText);
+  if (targetTokens.size === 0) return sentence;
+
+  const matchedPartIndices: number[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const partTokens = significantTokens(parts[i]!);
+    let overlap = 0;
+    for (const tok of targetTokens) {
+      if (partTokens.has(tok)) overlap++;
+    }
+    if (overlap > 0) matchedPartIndices.push(i);
+  }
+
+  if (matchedPartIndices.length === 1) {
+    return parts[matchedPartIndices[0]!]!;
+  }
+  return sentence;
+}
+
 function hasStrongUncertaintyOrConditional(
   sourceText: string,
-  spans: readonly Evidence[]
+  spans: readonly Evidence[],
+  targetText?: string
 ): string[] {
   const hits = new Set<string>();
   for (const ev of spans) {
-    const context = sentenceContextAround(sourceText, ev.start, ev.end);
+    const context = targetText
+      ? isolatedClauseForUpdate(sourceText, ev, targetText)
+      : sentenceContextAround(sourceText, ev.start, ev.end);
     for (const signal of detectContextualSignals(context)) {
       hits.add(signal.kind);
     }
@@ -159,12 +220,21 @@ export function buildProposalFromReply({
     kind?: ReviewFlag["kind"],
     decisionId?: string | null
   ) => {
+    const resolvedKind =
+      kind ??
+      classifyReviewFlagKind({
+        id: "tmp",
+        itemId,
+        reason,
+        status: "open",
+        ...(decisionId !== undefined ? { decisionId } : {}),
+      });
     reviewFlags.push({
       id: nextUniqueId(flagIds, "flag_reply"),
       itemId,
       reason,
       status: "open",
-      ...(kind !== undefined ? { kind } : {}),
+      kind: resolvedKind,
       ...(decisionId !== undefined ? { decisionId } : {}),
     });
   };
@@ -261,7 +331,8 @@ export function buildProposalFromReply({
 
     const signals = hasStrongUncertaintyOrConditional(
       replySource.text,
-      evResult.value.verified
+      evResult.value.verified,
+      `${existing.title} ${update.title ?? ""} ${update.description ?? ""}`
     );
     const isUncertainOrConditional =
       signals.includes("uncertainty") || signals.includes("conditional");
@@ -287,7 +358,7 @@ export function buildProposalFromReply({
           continue;
         }
         const msg = `Withdrawal of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Item remains active pending clarification.`;
-        pushFlag(existing.id, msg);
+        pushFlag(existing.id, msg, "advisory");
         warnings.push(msg);
         const keepOptId = nextUniqueId(allIds, "opt_reply");
         const acceptOptId = nextUniqueId(allIds, "opt_reply");
@@ -336,6 +407,21 @@ export function buildProposalFromReply({
         previousLifecycle: existing.lifecycle,
         nextLifecycle: "superseded",
       });
+      // Retire open advisory flags tied to the superseded item (preserving audit history).
+      // Persistent gates (authorization-hold, conditional-scope, conflict) are NOT auto-closed.
+      for (const fl of state.reviewFlags) {
+        if (fl.status === "open" && fl.itemId === existing.id) {
+          const flKind = fl.kind ?? classifyReviewFlagKind(fl);
+          if (flKind === "advisory") {
+            changes.push({
+              type: "resolve_review_flag",
+              flagId: fl.id,
+              previousStatus: "open",
+              nextStatus: "resolved",
+            });
+          }
+        }
+      }
       continue;
     }
 
@@ -355,7 +441,7 @@ export function buildProposalFromReply({
         continue;
       }
       const msg = `Revision of "${existing.title}" held open: reply contains ${signals.join(", ")} signal(s). Existing requirement remains unchanged pending confirmation.`;
-      pushFlag(existing.id, msg);
+      pushFlag(existing.id, msg, "advisory");
       warnings.push(msg);
       const keepOptId = nextUniqueId(allIds, "opt_reply");
       const acceptOptId = nextUniqueId(allIds, "opt_reply");

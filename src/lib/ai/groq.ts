@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ExtractionDraftSchema, ReplyDraftSchema } from '@/lib/contracts';
 import { AiError, type AiAdapter, type AiErrorCode } from './adapter';
 import { analysePrompt, replyPrompt, type Prompt } from './prompts';
+import { exactQuotes } from './quotes';
 
 export const DEFAULT_MODEL = 'openai/gpt-oss-120b';
 export const TIMEOUT_MS = 25_000;
@@ -110,6 +111,6 @@ async function structured<T>(prompt: Prompt, name: string, shape: z.ZodType<T>):
 }
 
 export const groq: AiAdapter = {
-  analyse: ({ text }) => structured(analysePrompt(text), 'extraction', ExtractionDraftSchema),
-  reply: ({ project, reply }) => structured(replyPrompt(project, reply), 'reply_changes', ReplyDraftSchema),
+  analyse: async ({ text }) => exactQuotes(await structured(analysePrompt(text), 'extraction', ExtractionDraftSchema), text),
+  reply: async ({ project, reply }) => exactQuotes(await structured(replyPrompt(project, reply), 'reply_changes', ReplyDraftSchema), reply),
 };

@@ -24,6 +24,7 @@ import {
   MoreHorizontalIcon,
   PackageIcon,
   PencilIcon,
+  RotateCcwIcon,
   TrashIcon,
   UsersIcon,
   WalletIcon,
@@ -33,6 +34,7 @@ import { DropdownMenu, MenuItem, ModalDialog } from './primitives';
 import {
   addedSuggestions,
   advisoryReviewFlags,
+  canManuallyReactivateItem,
   classifyDecisionType,
   classifyRequirementType,
   conditionalScopeItemIds,
@@ -41,6 +43,7 @@ import {
   explainAmbiguity,
   hasVerifiedSourceLink,
   highestEvidenceSequence,
+  inactiveItems,
   itemColumnKind,
   missingDecisions,
   newerReplySourcesForSequence,
@@ -53,6 +56,7 @@ import {
   unclearItems,
   type RequirementType,
 } from './selectors';
+import { ReactivateRequirementDialog } from './ReactivateRequirementDialog';
 import { SourceHighlighter } from './SourceHighlighter';
 import { useWorkspaceContext, type EngineCommand } from './WorkspaceContext';
 
@@ -112,6 +116,7 @@ export function RequirementAnalysisSection() {
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [clearingItem, setClearingItem] = useState<Item | null>(null);
+  const [reactivatingItem, setReactivatingItem] = useState<Item | null>(null);
   const [clearSourceId, setClearSourceId] = useState('');
   const [clearQuote, setClearQuote] = useState('');
   const [clearNewReply, setClearNewReply] = useState('');
@@ -125,6 +130,7 @@ export function RequirementAnalysisSection() {
   const unclear = unclearItems(activeProject);
   const missing = missingDecisions(activeProject);
   const excluded = excludedItems(activeProject);
+  const inactive = inactiveItems(activeProject);
   const pendingRecs = suggestions(activeProject);
   const acceptedRecs = addedSuggestions(activeProject);
   const deferredChanges = pendingChangeDecisions(activeProject);
@@ -322,6 +328,18 @@ export function RequirementAnalysisSection() {
                         Verify in Questions
                       </button>
                     )}
+                    {kind === 'conflict' &&
+                      targetItem &&
+                      canManuallyReactivateItem(activeProject, targetItem)
+                        .eligible && (
+                        <button
+                          type="button"
+                          onClick={() => setReactivatingItem(targetItem)}
+                          className="br-btn-sky min-h-[34px] px-3 text-xs"
+                        >
+                          Reactivate
+                        </button>
+                      )}
                   </div>
                 </li>
               );
@@ -891,8 +909,9 @@ export function RequirementAnalysisSection() {
         )}
       </div>
 
-      {/* Collapsible Secondary Scope Panel: Excluded, Suggestions & Review Flags */}
+      {/* Collapsible Secondary Scope Panel: Excluded, Inactive, Suggestions & Review Flags */}
       {(excluded.length > 0 ||
+        inactive.length > 0 ||
         pendingRecs.length > 0 ||
         acceptedRecs.length > 0 ||
         openFlags.length > 0) && (
@@ -907,8 +926,9 @@ export function RequirementAnalysisSection() {
                 Additional scope signals
               </span>
               <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-xs font-medium text-[#43474F]">
-                Excluded ({excluded.length}) · Suggestions (
-                {pendingRecs.length + acceptedRecs.length}) · Flags (
+                Excluded ({excluded.length})
+                {inactive.length > 0 ? ` · Inactive (${inactive.length})` : ''} ·
+                Suggestions ({pendingRecs.length + acceptedRecs.length}) · Flags (
                 {openFlags.length})
               </span>
             </div>
@@ -920,7 +940,13 @@ export function RequirementAnalysisSection() {
           </button>
 
           {showAdditional && (
-            <div className="mt-4 grid gap-4 border-t border-[#E4E5E0] pt-4 md:grid-cols-3">
+            <div
+              className={`mt-4 grid gap-4 border-t border-[#E4E5E0] pt-4 ${
+                inactive.length > 0
+                  ? 'md:grid-cols-2 lg:grid-cols-4'
+                  : 'md:grid-cols-3'
+              }`}
+            >
               {/* Excluded */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#43474F]">
@@ -946,6 +972,96 @@ export function RequirementAnalysisSection() {
                   ))
                 )}
               </div>
+
+              {/* Inactive (Paused) — distinct from Excluded & Superseded */}
+              {inactive.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#43474F]">
+                    Inactive requirements ({inactive.length})
+                  </h3>
+                  {inactive.map((item) => {
+                    const eligibility = canManuallyReactivateItem(
+                      activeProject,
+                      item
+                    );
+                    const originLabel =
+                      item.deactivationOrigin === 'manual'
+                        ? 'Manual pause'
+                        : eligibility.eligible
+                          ? 'Paused'
+                          : 'Paused by dependency';
+
+                    return (
+                      <div
+                        key={item.id}
+                        data-inactive-item={item.id}
+                        className="rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#1A1B1F]">
+                              {item.title}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  item.deactivationOrigin === 'manual' ||
+                                  eligibility.eligible
+                                    ? 'bg-[#FFF0D9] text-[#1A1B1F]'
+                                    : 'border border-[#D4D5CF] bg-white text-[#43474F]'
+                                }`}
+                              >
+                                {originLabel}
+                              </span>
+                              <span className="text-[11px] text-[#43474F]">
+                                {item.commitment === 'excluded'
+                                  ? 'Excluded'
+                                  : item.commitment === 'tentative'
+                                    ? 'Unclear'
+                                    : 'Confirmed'}{' '}
+                                ·{' '}
+                                {item.reviewStatus === 'reviewed'
+                                  ? 'Reviewed'
+                                  : 'Pending review'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {eligibility.eligible && (
+                            <DropdownMenu
+                              label={`Actions for ${item.title}`}
+                              trigger={<MoreHorizontalIcon size={16} />}
+                            >
+                              {(close) => (
+                                <MenuItem
+                                  onClick={() => {
+                                    close();
+                                    setReactivatingItem(item);
+                                  }}
+                                >
+                                  <RotateCcwIcon size={14} />
+                                  Reactivate
+                                </MenuItem>
+                              )}
+                            </DropdownMenu>
+                          )}
+                        </div>
+
+                        {item.evidence[0] && (
+                          <p className="mt-1.5 text-xs italic text-[#43474F]">
+                            “{item.evidence[0].quote}”
+                          </p>
+                        )}
+                        {!eligibility.eligible && (
+                          <p className="mt-1.5 text-[11.5px] text-[#43474F]">
+                            Controlled by dependency rule — update in Questions.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* AI Suggestions — kept separate from client commitments */}
               <div className="space-y-2">
@@ -1039,6 +1155,12 @@ export function RequirementAnalysisSection() {
           )}
         </div>
       )}
+
+      {/* Governed Manual Reactivation Confirmation Modal */}
+      <ReactivateRequirementDialog
+        item={reactivatingItem}
+        onClose={() => setReactivatingItem(null)}
+      />
 
       {/* Governed Conditional-Scope Clearance Modal (clearConditionalScope) */}
       <ModalDialog

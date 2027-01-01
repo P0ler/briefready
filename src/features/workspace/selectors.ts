@@ -15,6 +15,7 @@ import {
   compileArtifacts,
   getOpenQuoteBlockers,
   getSourceSequenceMap,
+  isConditionSatisfied,
   isDecisionRelevantToCurrentScope,
   prioritizeDecisions,
 } from '@/lib/engine';
@@ -93,6 +94,99 @@ export function inactiveItems(state: ProjectState): Item[] {
 
 export function supersededItems(state: ProjectState): Item[] {
   return state.items.filter((i) => i.lifecycle === 'superseded');
+}
+
+export interface ManualReactivationEligibility {
+  eligible: boolean;
+  reason: string;
+  /** Non-blocking advisory note when a dependency rule still governs this item. */
+  dependencyNote?: string;
+}
+
+/**
+ * Authoritatively determines whether an item is eligible for governed manual
+ * reactivation via `reactivateItemManually`, strictly following engine
+ * lifecycle, `deactivationOrigin`, and DecisionGraph rules.
+ */
+export function canManuallyReactivateItem(
+  state: ProjectState,
+  item: Item
+): ManualReactivationEligibility {
+  if (item.lifecycle === 'superseded') {
+    return {
+      eligible: false,
+      reason: 'Superseded or removed requirements cannot be reactivated.',
+    };
+  }
+  if (item.lifecycle === 'active') {
+    return {
+      eligible: false,
+      reason:
+        item.commitment === 'excluded'
+          ? 'Client-excluded requirements cannot be reactivated as paused scope.'
+          : 'This requirement is already active.',
+    };
+  }
+
+  const governingDeps = state.dependencies.filter((dep) =>
+    dep.effects.some(
+      (e) =>
+        e.targetType === 'item' &&
+        e.targetId === item.id &&
+        (e.action === 'activate' || e.action === 'deactivate')
+    )
+  );
+
+  if (item.deactivationOrigin === 'dependency') {
+    return {
+      eligible: false,
+      reason:
+        'Paused by a dependency rule. Update the related decision in Questions to activate this requirement.',
+    };
+  }
+
+  // Legacy inactive items without deactivationOrigin: handle conservatively
+  // when governed by a dependency rule.
+  if (item.deactivationOrigin === undefined && governingDeps.length > 0) {
+    return {
+      eligible: false,
+      reason:
+        'Paused by a dependency rule. Update the related decision in Questions to activate this requirement.',
+    };
+  }
+
+  if (governingDeps.length > 0) {
+    const startsOff = governingDeps.some((dep) =>
+      dep.effects.some(
+        (e) =>
+          e.targetType === 'item' &&
+          e.targetId === item.id &&
+          e.action === 'activate'
+      )
+    );
+    const firedEffects = governingDeps
+      .filter((dep) => isConditionSatisfied(dep, state.decisions))
+      .flatMap((dep) => dep.effects)
+      .filter((e) => e.targetType === 'item' && e.targetId === item.id);
+    const isActivated = firedEffects.some((e) => e.action === 'activate');
+    const isDeactivated = firedEffects.some((e) => e.action === 'deactivate');
+    const willBeHeldOffByDependency =
+      isDeactivated || (startsOff && !isActivated);
+
+    if (willBeHeldOffByDependency) {
+      return {
+        eligible: true,
+        reason: 'Eligible to clear manual pause.',
+        dependencyNote:
+          'Clearing the manual pause returns this requirement to its governing dependency rule, which currently keeps it paused until the linked decision is updated.',
+      };
+    }
+  }
+
+  return {
+    eligible: true,
+    reason: 'Eligible for manual reactivation.',
+  };
 }
 
 export function confirmedItems(state: ProjectState): Item[] {
@@ -1422,6 +1516,18 @@ export function formatStateChangeLabel(change: StateChange): string {
       }
       if (nextKeys.length === 1 && nextKeys[0] === 'clearances') {
         return 'Conditional scope cleared';
+      }
+      if (
+        change.previous.lifecycle === 'inactive' &&
+        change.next.lifecycle === 'active'
+      ) {
+        return 'Requirement reactivated';
+      }
+      if (
+        change.previous.lifecycle === 'active' &&
+        change.next.lifecycle === 'inactive'
+      ) {
+        return 'Requirement paused';
       }
       if (change.next.commitment === 'excluded') {
         return 'Requirement excluded';

@@ -1,16 +1,20 @@
 'use client';
 
 import { useState } from 'react';
+import type { Item } from '@/lib/contracts';
 import { classifyReviewFlagKind, getOpenQuoteBlockers } from '@/lib/engine';
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   HistoryIcon,
+  RotateCcwIcon,
   ShieldCheckIcon,
 } from './icons';
+import { ReactivateRequirementDialog } from './ReactivateRequirementDialog';
 import {
   advisoryReviewFlags,
+  canManuallyReactivateItem,
   computeReadiness,
   formatRevisionSummary,
   formatStateChangeLabel,
@@ -309,6 +313,8 @@ function MetricTile({
 
 export function RequirementHistorySection() {
   const { activeProject } = useWorkspaceContext();
+  const [reactivatingItem, setReactivatingItem] = useState<Item | null>(null);
+
   if (!activeProject) return null;
 
   const revisions = [...activeProject.revisions].reverse();
@@ -406,23 +412,82 @@ export function RequirementHistorySection() {
           <h2 className="br-sub-heading">
             Inactive requirements ({inactive.length})
           </h2>
-          <ul className="mt-3 space-y-2">
-            {inactive.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E5E0] bg-[#F0F0EE] px-4 py-3 text-[14px]"
-              >
-                <span className="font-medium text-[#43474F]">{item.title}</span>
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-[#43474F]">
-                  {item.deactivationOrigin === 'manual'
-                    ? 'Manual pause'
-                    : 'Paused by dependency rule'}
-                </span>
-              </li>
-            ))}
+          <p className="br-support mt-1">
+            Manually paused requirements can be reactivated without altering
+            their original classification, review status, or client evidence.
+          </p>
+          <ul className="mt-3 space-y-2.5">
+            {inactive.map((item) => {
+              const eligibility = canManuallyReactivateItem(
+                activeProject,
+                item
+              );
+              const originLabel =
+                item.deactivationOrigin === 'manual'
+                  ? 'Manual pause'
+                  : eligibility.eligible
+                    ? 'Paused'
+                    : 'Paused by dependency rule';
+
+              return (
+                <li
+                  key={item.id}
+                  data-inactive-item={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] px-4 py-3 text-[14px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[#1A1B1F]">{item.title}</p>
+                    <p className="mt-0.5 text-xs text-[#43474F]">
+                      {item.commitment === 'excluded'
+                        ? 'Excluded'
+                        : item.commitment === 'tentative'
+                          ? 'Unclear'
+                          : 'Confirmed'}{' '}
+                      ·{' '}
+                      {item.reviewStatus === 'reviewed'
+                        ? 'Reviewed'
+                        : 'Pending review'}
+                    </p>
+                    {item.evidence[0] && (
+                      <p className="mt-1 text-xs italic text-[#43474F]">
+                        Original phrase: “{item.evidence[0].quote}”
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        item.deactivationOrigin === 'manual' ||
+                        eligibility.eligible
+                          ? 'bg-[#FFF0D9] text-[#1A1B1F]'
+                          : 'border border-[#D4D5CF] bg-white text-[#43474F]'
+                      }`}
+                    >
+                      {originLabel}
+                    </span>
+                    {eligibility.eligible && (
+                      <button
+                        type="button"
+                        aria-label={`Reactivate ${item.title}`}
+                        onClick={() => setReactivatingItem(item)}
+                        className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#BCE6FA] px-3 py-1 text-xs font-semibold text-[#1A1B1F] transition-colors hover:bg-[#a9dcf4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1B1F]"
+                      >
+                        <RotateCcwIcon size={13} />
+                        Reactivate
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
+
+      <ReactivateRequirementDialog
+        item={reactivatingItem}
+        onClose={() => setReactivatingItem(null)}
+      />
     </section>
   );
 }

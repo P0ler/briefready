@@ -12,7 +12,7 @@ const DOMAIN_PATTERNS: ReadonlyArray<{
   {
     domain: "design",
     pattern:
-      /\b(?:logo|brand\s+identity|branding|visual\s+identity|business\s+card|flyer|poster|brochure|packaging|social\s+media\s+graphics)\b/i,
+      /\b(?:logo|brand\s+identity|branding|visual\s+identity|business\s+card|flyer|poster|brochure|packaging|box\s+sleeve|label\s+design|front\/back\s+labels?|social\s+media\s+graphics|instagram\s+posts?|static\s+designs?|catalog(?:ue)?\s+pdf|wedding\s+invite|digital\s+invite|print\s+layout|pitch\s+deck)\b/i,
   },
   {
     domain: "video",
@@ -21,12 +21,27 @@ const DOMAIN_PATTERNS: ReadonlyArray<{
   },
 ];
 
+// Strip clearly negated phrases/clauses so excluded mentions (e.g., "no promo video",
+// "Reel editing abhi nahi chahiye") do not determine project domain.
+const NEGATED_ENGLISH_CLAUSE_RE =
+  /\b(?:no|not|without|don'?t\s+need|do\s+not\s+need|doesn'?t\s+need|skip|exclude[ds]?|avoid)\b[^.!?\n,;]{0,40}/gi;
+const NEGATED_HINGLISH_CLAUSE_RE =
+  /[^.!?\n,;]{0,40}\b(?:abhi\s+)?(?:nahi|nhi|na)\s+chahiye\b|[^.!?\n,;]{0,40}\brehne\s+do\b/gi;
+
+function stripNegatedDomainMentions(text: string): string {
+  return text
+    .replace(NEGATED_HINGLISH_CLAUSE_RE, " ")
+    .replace(NEGATED_ENGLISH_CLAUSE_RE, " ");
+}
+
 /**
- * Conservatively infers a project domain from existing project text.
+ * Conservatively infers a project domain from non-excluded project text.
+ * Ignores clearly negated English and bounded Hinglish exclusion phrases.
  * Returns `"general"` when no domain matches unambiguously.
  */
 export function inferProjectDomain(text: string): ProjectDomain {
-  const matches = DOMAIN_PATTERNS.filter(({ pattern }) => pattern.test(text));
+  const cleaned = stripNegatedDomainMentions(text);
+  const matches = DOMAIN_PATTERNS.filter(({ pattern }) => pattern.test(cleaned));
   if (matches.length === 1) {
     return matches[0]!.domain;
   }

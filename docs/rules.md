@@ -53,6 +53,10 @@ Whenever beginning a new task or synchronizing with `main`:
 - Update `docs/rules.md` when shared engineering agreements change.
 - Update `docs/contracts.md` when approved technical contracts change.
 - **Explicit Authorization Contract (E12.1–E12.1E)**: Additive `schemaVersion: 1` extensions (`Source.sequence`, `AuthorizationBinding`, `ReviewFlag.kind`, `ScopeClearance`) are active in `src/lib/contracts/`. Applying any `pendingChange` acceptance requires an explicit `mode: "builder-verified"` binding (via `authorizeProposalPendingChanges`, `buildBuilderAuthorizationBinding`, or `applyAuthorizedBatch`). Coordinate frontend and AI/API updates before merging into `main` so deferred-change confirmation flows remain unbroken.
+- **Scope-Relevance & E17 Integration Helpers (E17.1–E17.3)**:
+  - Frontend callers **must** pass `state.items` to `getOpenQuoteBlockers(state.decisions, state.items)` (not single-argument `getOpenQuoteBlockers(state.decisions)`) so open `quote-blocking` decisions linked exclusively to `superseded` items cannot falsely block readiness.
+  - `compiler.ts` renders material `item.description` values (`title: description`) across agreed and non-agreed sections; checklist completion tracking continues to key off canonical `itemId`.
+  - `inferProjectDomain` ignores clearly negated English and bounded Hinglish phrases; `gaps.ts` suppresses `website.auth_roles` when single-user login is confirmed and team roles are excluded, and inspects linked evidence quotes for approximate/flexible budget qualifiers.
 
 ## 7. Final Cleanup
 

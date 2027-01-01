@@ -1,5 +1,8 @@
 import type { Decision, DetectedGap, ProjectState } from "@/lib/contracts";
-import { prioritizeDecisions } from "./scopeguard";
+import {
+  isDecisionRelevantToCurrentScope,
+  prioritizeDecisions,
+} from "./scopeguard";
 import {
   getTemplatesForDomain,
   inferProjectDomain,
@@ -8,13 +11,15 @@ import type { DecisionTemplate } from "./templates/types";
 
 function projectContextText(project: ProjectState): string {
   const parts: string[] = [project.title];
-  for (const source of project.sources) {
-    parts.push(source.text);
-  }
   for (const item of project.items) {
     if (item.lifecycle !== "superseded" && item.commitment !== "excluded") {
       parts.push(item.title, item.description);
     }
+  }
+  // Include source text for context-gated templates; domain inference strips
+  // negated English and bounded Hinglish phrases internally.
+  for (const source of project.sources) {
+    parts.push(source.text);
   }
   return parts.join("\n");
 }
@@ -31,7 +36,7 @@ function decisionCoveredByExisting(
 }
 
 const CONCRETE_DATE_OR_DURATION =
-  /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+\s+(?:business\s+)?(?:days?|weeks?|months?))\b/i;
+  /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+\s+(?:business\s+)?(?:days?|weeks?|months?|din|hafte?|mahine?))\b/i;
 const DEADLINE_CUE =
   /\b(?:deadline|launch(?:\s+date)?|due(?:\s+date)?|deliver(?:y|able)?\s+(?:date|by)|turnaround|complete(?:d|ion)?\s+by)\b/i;
 const VAGUE_DEADLINE = /\b(?:asap|as\s+soon\s+as\s+possible|soon|tbd|flexible)\b/i;
@@ -55,6 +60,11 @@ function itemText(item: ProjectState["items"][number]): string {
   return `${item.title} ${item.description}`;
 }
 
+function itemTextWithEvidence(item: ProjectState["items"][number]): string {
+  const quotes = item.evidence.map((ev) => ev.quote).join(" ");
+  return `${item.title} ${item.description} ${quotes}`;
+}
+
 function isEstablishedConfirmedItem(
   item: ProjectState["items"][number]
 ): boolean {
@@ -66,9 +76,18 @@ function isEstablishedConfirmedItem(
   );
 }
 
+const BARE_BUDGET_AMOUNT =
+  /\bbudget\b[^.!?\n]{0,20}?(\d[\d,]*(?:\.\d+)?(?:\s*(?:k|m|lakhs?|lacs?))?)\b/gi;
+
 function extractMoneyAmounts(text: string): string[] {
   const matches = text.match(MONEY_AMOUNT) ?? [];
-  return [...new Set(matches.map((m) => m.toLowerCase().replace(/\s+/g, " ").trim()))];
+  const results = matches.map((m) => m.toLowerCase().replace(/\s+/g, " ").trim());
+  if (results.length > 0) return [...new Set(results)];
+  const bare: string[] = [];
+  for (const m of text.matchAll(BARE_BUDGET_AMOUNT)) {
+    if (m[1]) bare.push(m[1].toLowerCase().replace(/\s+/g, " ").trim());
+  }
+  return [...new Set(bare)];
 }
 
 const EXPLICIT_ORDERING_METHOD =
@@ -114,6 +133,26 @@ type BudgetAssessment =
   | { status: "approximate-or-flexible" }
   | { status: "missing" };
 
+const SINGLE_ROLE_LOGIN = /\b(?:single[- ]user\s+login|single\s+login|only\s+one\s+user)\b/i;
+const EXCLUDED_TEAM_ROLES = /\b(?:no|without|exclude[ds]?)\s+(?:team\s+roles?|multiple\s+roles?|multi[- ]user)\b/i;
+
+function hasEstablishedSingleRoleAuth(project: ProjectState): boolean {
+  const hasSingleLogin = project.items.some(
+    (item) =>
+      item.lifecycle === "active" &&
+      item.commitment === "confirmed" &&
+      item.evidence.length > 0 &&
+      SINGLE_ROLE_LOGIN.test(itemText(item))
+  );
+  const excludesRoles = project.items.some(
+    (item) =>
+      item.lifecycle === "active" &&
+      (item.commitment === "excluded" || EXCLUDED_TEAM_ROLES.test(itemText(item))) &&
+      /\b(?:team\s+roles?|multiple\s+roles?|multi[- ]user|roles?)\b/i.test(itemText(item))
+  );
+  return hasSingleLogin && excludesRoles;
+}
+
 function assessBudgetInItems(project: ProjectState): BudgetAssessment {
   const activeBudgetItems = project.items.filter(
     (item) =>
@@ -129,11 +168,11 @@ function assessBudgetInItems(project: ProjectState): BudgetAssessment {
   let sawHistoricalWithAmount = false;
 
   for (const item of activeBudgetItems) {
-    const text = itemText(item);
-    const amounts = extractMoneyAmounts(text);
+    const text = itemTextWithEvidence(item);
+    const amounts = extractMoneyAmounts(itemText(item));
     if (amounts.length === 0) continue;
 
-    const isHistorical = HISTORICAL_OR_NEGATED_BUDGET.test(text);
+    const isHistorical = HISTORICAL_OR_NEGATED_BUDGET.test(itemText(item));
     const isApproxOrFlex = APPROX_OR_FLEX_MARKER.test(text);
 
     if (isHistorical) {
@@ -179,6 +218,7 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
   const templates = getTemplatesForDomain(domain);
   const explicitDeadline = hasExplicitDeadlineInItems(project);
   const explicitOrderingMethod = hasEstablishedOrderingMethodInItems(project);
+  const establishedSingleRoleAuth = hasEstablishedSingleRoleAuth(project);
   const budget = assessBudgetInItems(project);
 
   return templates
@@ -195,6 +235,12 @@ export function getMissingTemplates(project: ProjectState): DecisionTemplate[] {
       if (
         template.key === "website.ordering_method" &&
         explicitOrderingMethod
+      ) {
+        return false;
+      }
+      if (
+        template.key === "website.auth_roles" &&
+        establishedSingleRoleAuth
       ) {
         return false;
       }
@@ -297,7 +343,9 @@ export function detectGaps(project: ProjectState): DetectedGap[] {
   }
 
   const openDecisions = prioritizeDecisions(
-    project.decisions.filter((decision) => decision.status === "open")
+    project.decisions.filter((decision) =>
+      isDecisionRelevantToCurrentScope(decision, project.items)
+    )
   );
   for (const decision of openDecisions) {
     gaps.push({

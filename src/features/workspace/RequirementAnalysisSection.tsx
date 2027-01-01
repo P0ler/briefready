@@ -537,22 +537,30 @@ export function RequirementAnalysisSection() {
                         </span>
                       )}
                       {item.reviewStatus === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            runCommands((ctx) =>
-                              updateItemManually({
-                                ...ctx,
-                                itemId: item.id,
-                                patch: { reviewStatus: 'reviewed' },
-                              })
-                            );
-                          }}
-                          className="cursor-pointer rounded-full bg-[#DCE7D9] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F] hover:bg-[#CFDDCB]"
-                        >
-                          Needs review · Approve
-                        </button>
+                        <>
+                          <span
+                            data-review-status="pending"
+                            className="inline-flex items-center rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]"
+                          >
+                            Pending review
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              runCommands((ctx) =>
+                                updateItemManually({
+                                  ...ctx,
+                                  itemId: item.id,
+                                  patch: { reviewStatus: 'reviewed' },
+                                })
+                              );
+                            }}
+                            className="cursor-pointer rounded-full border border-[#D4D5CF] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#ECECE8]"
+                          >
+                            Approve
+                          </button>
+                        </>
                       )}
                       {item.provenance === 'builder-edited' && (
                         <span className="rounded-full bg-[#ECECE8] px-2.5 py-0.5 text-[11.5px] font-medium text-[#43474F]">
@@ -717,6 +725,15 @@ export function RequirementAnalysisSection() {
                         <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#9A6300]">
                           <LinkIcon size={12} />
                           Linked to source
+                        </span>
+                      )}
+                      {item.reviewStatus === 'pending' && (
+                        <span
+                          data-review-status="pending"
+                          title="Requires review — reviewing confirms you inspected this unclear requirement without resolving its ambiguity"
+                          className="inline-flex items-center rounded-full bg-[#BCE6FA] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]"
+                        >
+                          Pending review
                         </span>
                       )}
                       {item.reviewStatus === 'reviewed' && (

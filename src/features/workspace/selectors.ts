@@ -75,16 +75,11 @@ export function hasOpenFlag(state: ProjectState, itemId: string): boolean {
 }
 
 export function itemColumnKind(
-  state: ProjectState,
+  _state: ProjectState,
   item: Item
 ): 'confirmed' | 'unclear' | 'excluded' {
   if (item.commitment === 'excluded') return 'excluded';
-  if (
-    item.commitment === 'tentative' ||
-    (item.reviewStatus === 'pending' && hasOpenFlag(state, item.id))
-  ) {
-    return 'unclear';
-  }
+  if (item.commitment === 'tentative') return 'unclear';
   return 'confirmed';
 }
 
@@ -185,6 +180,94 @@ export function advisoryReviewFlags(state: ProjectState): ReviewFlag[] {
   );
 }
 
+export interface ConditionalScopeEntry {
+  label: string;
+  itemId: string | null;
+}
+
+function compilerLabelForItem(item: Item): string {
+  const title = item.title.trim();
+  const desc = item.description.trim();
+  let base = title;
+  if (desc.length > 0) {
+    const tLow = title.toLowerCase();
+    const dLow = desc.toLowerCase();
+    if (dLow === tLow || tLow.includes(dLow)) {
+      base = title;
+    } else if (dLow.includes(tLow)) {
+      base = desc;
+    } else {
+      base = `${title}: ${desc}`;
+    }
+  }
+  if (item.specStatus === 'under-specified' && item.commitment !== 'excluded') {
+    return `${base} (To be confirmed: implementation details)`;
+  }
+  return base;
+}
+
+/**
+ * Extracts the exact engine-generated "Conditional scope (pending confirmation)"
+ * entries from `compileArtifacts(state).value.brief`, matched back to active
+ * item IDs when resolvable (zero duplicated engine heuristics).
+ */
+export function conditionalScopeEntries(
+  state: ProjectState
+): ConditionalScopeEntry[] {
+  const compiled = compileArtifacts(state);
+  if (!compiled.ok) return [];
+  const marker = 'Conditional scope (pending confirmation)\n';
+  const start = compiled.value.brief.indexOf(marker);
+  if (start < 0) return [];
+
+  const rest = compiled.value.brief.slice(start + marker.length);
+  const section = rest.split('\n\n')[0] ?? '';
+  const rawLabels = section
+    .split('\n')
+    .filter((line) => line.startsWith('- '))
+    .map((line) =>
+      line
+        .replace(/^- /, '')
+        .replace(/ \[conditional scope\]$/, '')
+        .trim()
+    )
+    .filter(Boolean);
+
+  if (rawLabels.length === 0) return [];
+
+  const active = activeItems(state);
+  const usedIds = new Set<string>();
+  const seenLabels = new Set<string>();
+  const entries: ConditionalScopeEntry[] = [];
+
+  for (const label of rawLabels) {
+    const matched =
+      active.find(
+        (item) =>
+          !usedIds.has(item.id) &&
+          item.commitment === 'confirmed' &&
+          item.reviewStatus === 'reviewed' &&
+          item.provenance === 'client-quoted' &&
+          (compilerLabelForItem(item) === label || item.title.trim() === label)
+      ) ??
+      active.find(
+        (item) =>
+          !usedIds.has(item.id) &&
+          (compilerLabelForItem(item) === label || item.title.trim() === label)
+      );
+
+    if (matched) {
+      usedIds.add(matched.id);
+      entries.push({ label, itemId: matched.id });
+    } else if (!seenLabels.has(label)) {
+      entries.push({ label, itemId: null });
+    }
+    seenLabels.add(label);
+  }
+
+  return entries;
+}
+
 /**
  * Authoritatively identifies active items currently held out of agreed scope
  * under `"Conditional scope (pending confirmation)"` using the engine compiler
@@ -197,24 +280,9 @@ export function conditionalScopeItemIds(state: ProjectState): Set<string> {
       ids.add(flag.itemId);
     }
   }
-  const compiled = compileArtifacts(state);
-  if (compiled.ok) {
-    const marker = 'Conditional scope (pending confirmation)\n';
-    const start = compiled.value.brief.indexOf(marker);
-    if (start >= 0) {
-      const rest = compiled.value.brief.slice(start + marker.length);
-      const section = rest.split('\n\n')[0] ?? '';
-      const heldTitles = new Set(
-        section
-          .split('\n')
-          .map((line) => line.replace(/^- /, '').replace(/ \[conditional scope\]$/, '').trim())
-          .filter(Boolean)
-      );
-      for (const item of activeItems(state)) {
-        if (heldTitles.has(item.title)) {
-          ids.add(item.id);
-        }
-      }
+  for (const entry of conditionalScopeEntries(state)) {
+    if (entry.itemId) {
+      ids.add(entry.itemId);
     }
   }
   return ids;
@@ -889,11 +957,19 @@ export function buildStructuredBrief(
     ofType('Constraint').filter((t) => !budgetAnswer || !/budget|inr|usd|rs\b|\$|₹/i.test(t))
   );
 
+  const conditionalScope = conditionalScopeEntries(project);
+  const conditionalScopeIds = new Set(
+    conditionalScope
+      .map((entry) => entry.itemId)
+      .filter((id): id is string => id !== null)
+  );
+
   const builderEdited = activeItems(project).filter(
     (i) => i.provenance === 'builder-edited' && i.commitment !== 'excluded'
   );
   const pendingReview = activeItems(project).filter(
     (i) =>
+      !conditionalScopeIds.has(i.id) &&
       i.provenance === 'client-quoted' &&
       i.reviewStatus === 'pending' &&
       i.commitment !== 'excluded' &&
@@ -917,14 +993,25 @@ export function buildStructuredBrief(
     ...(deliverables.length > 0
       ? deliverables.map((c) => `• ${c.text}`)
       : ['• To be confirmed (review and approve quoted requirements first)']),
+  ];
+
+  if (conditionalScope.length > 0) {
+    lines.push(
+      '',
+      'Conditional scope (pending confirmation):',
+      ...conditionalScope.map((entry) => `• ${entry.label}`)
+    );
+  }
+
+  lines.push(
     '',
     `Design preferences: ${styleValue}`,
     `Required pages: ${pagesValue}`,
     `Constraints & budget: ${budgetValue}`,
     `Dates and deadlines: ${deadlineValue}`,
     `Responsibilities & content ownership: ${contentValue}`,
-    `Acceptance criteria: ${criteriaValue}`,
-  ];
+    `Acceptance criteria: ${criteriaValue}`
+  );
 
   if (builderEdited.length > 0) {
     lines.push(

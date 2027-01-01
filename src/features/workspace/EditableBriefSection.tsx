@@ -9,7 +9,7 @@ import {
 } from './icons';
 import { downloadTextFile } from './persistence';
 import { CopyActionButton, ModalDialog } from './primitives';
-import { buildStructuredBrief } from './selectors';
+import { buildStructuredBrief, conditionalScopeEntries } from './selectors';
 import { useWorkspaceContext } from './WorkspaceContext';
 
 export function EditableBriefSection() {
@@ -22,6 +22,7 @@ export function EditableBriefSection() {
     addBriefSection,
     deleteBriefSection,
     exportActiveProject,
+    setSection,
   } = useWorkspaceContext();
 
   const [addSectionOpen, setAddSectionOpen] = useState(false);
@@ -29,6 +30,8 @@ export function EditableBriefSection() {
   const [sectionContent, setSectionContent] = useState('');
 
   if (!activeProject || !activeMeta) return null;
+
+  const conditionalScope = conditionalScopeEntries(activeProject);
 
   const compiledText = buildStructuredBrief(
     activeProject,
@@ -89,6 +92,51 @@ export function EditableBriefSection() {
           <CopyActionButton text={briefText} label="Copy brief" />
         </div>
       </div>
+
+      {conditionalScope.length > 0 && (
+        <div
+          data-section="conditional-scope"
+          className="rounded-[14px] border border-[#F3BC76]/85 bg-[#FFF0D9] px-5 py-4 text-[#1A1B1F]"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[15px] font-semibold text-[#1A1B1F]">
+                  Conditional scope (pending confirmation)
+                </h2>
+                <span className="rounded-full border border-[#F3BC76] bg-white/80 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
+                  Pending confirmation
+                </span>
+              </div>
+              <p className="text-[13px] text-[#43474F]">
+                Held out of confirmed deliverables until explicitly confirmed by
+                the client.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSection('analysis')}
+              className="cursor-pointer rounded-full border border-[#D4D5CF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1B1F] transition-colors hover:border-[#1A1B1F] hover:bg-[#ECECE8]"
+            >
+              Review in Analysis
+            </button>
+          </div>
+          <ul className="mt-3 space-y-1.5 text-[14px] text-[#1A1B1F]">
+            {conditionalScope.map((entry) => (
+              <li
+                key={entry.itemId ?? entry.label}
+                className="flex items-start gap-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1A1B1F]/70"
+                />
+                <span>{entry.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Editable White Document Surface matching approved screenshot */}
       <div className="br-card bg-white p-2 sm:p-3">

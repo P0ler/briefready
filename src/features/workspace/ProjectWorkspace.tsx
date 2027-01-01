@@ -26,7 +26,7 @@ import {
 } from './ReadinessHistorySection';
 import { RequestInputSection } from './RequestInputSection';
 import { RequirementAnalysisSection } from './RequirementAnalysisSection';
-import type { WorkspaceSection } from './types';
+import { FOLDER_COLORS, type WorkspaceSection } from './types';
 import { WarningBanner } from './WarningBanner';
 import {
   useWorkspaceContext,
@@ -216,6 +216,8 @@ export function ProjectWorkspace() {
     return null;
   }
 
+  const folderDotColor = FOLDER_COLORS[activeMeta.color]?.hex ?? '#FA8F65';
+
   const analysisCount = activeProject
     ? confirmedItems(activeProject).length +
       unclearItems(activeProject).length +
@@ -247,7 +249,8 @@ export function ProjectWorkspace() {
 
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#FA8F65]"
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-[#1A1B1F]/15"
+                style={{ backgroundColor: folderDotColor }}
                 aria-hidden="true"
               />
               <span className="truncate text-[15px] font-bold text-[#1A1B1F]">
@@ -323,7 +326,8 @@ export function ProjectWorkspace() {
               <div className="min-w-0 pl-1">
                 <div className="flex items-center gap-2">
                   <span
-                    className="h-3 w-3 shrink-0 rounded-full bg-[#FA8F65]"
+                    className="h-3 w-3 shrink-0 rounded-full ring-1 ring-[#1A1B1F]/15"
+                    style={{ backgroundColor: folderDotColor }}
                     aria-hidden="true"
                   />
                   <span className="truncate text-sm font-bold text-[#1A1B1F]">

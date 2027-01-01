@@ -101,6 +101,15 @@ export interface ManualItemUpdateInput {
   revisionId: string;
 }
 
+export interface ClearConditionalScopeInput {
+  project: ProjectState;
+  itemId: string;
+  evidence: Evidence[];
+  decisionId?: string;
+  now: string;
+  revisionId: string;
+}
+
 export interface UpdateRecommendationStatusInput {
   project: ProjectState;
   recommendationId: string;

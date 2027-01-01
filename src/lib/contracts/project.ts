@@ -12,6 +12,11 @@ export const SourceSchema = z.object({
   /** Original source text retained verbatim without normalization or rewriting. */
   text: z.string().min(1),
   createdAt: IsoTimestampSchema,
+  /**
+   * Engine-assigned strictly increasing ingest sequence within a project.
+   * Immune to equal wall-clock timestamps and array reordering.
+   */
+  sequence: z.number().int().positive().optional(),
 });
 export type Source = z.infer<typeof SourceSchema>;
 
@@ -48,6 +53,31 @@ export type ReviewStatus = z.infer<typeof ReviewStatusSchema>;
 export const DeactivationOriginSchema = z.enum(["manual", "dependency"]);
 export type DeactivationOrigin = z.infer<typeof DeactivationOriginSchema>;
 
+export const ScopeClearanceModeSchema = z.enum([
+  "decision-resolved",
+  "builder-verified",
+]);
+export type ScopeClearanceMode = z.infer<typeof ScopeClearanceModeSchema>;
+
+/**
+ * Governed recovery record clearing a conditional/uncertain scope restriction
+ * for a specific item snapshot using strictly subsequent verified client evidence.
+ */
+export const ScopeClearanceSchema = z.object({
+  id: z.string().min(1),
+  itemId: z.string().min(1),
+  /** Snapshot of item title when clearance was recorded; invalidated if title changes materially. */
+  itemTitle: z.string().min(1),
+  /** Canonical semantic snapshot fingerprint covering id, title, description, commitment, and specStatus. */
+  itemFingerprint: z.string().min(1).optional(),
+  clearsUpToSequence: z.number().int().positive(),
+  mode: ScopeClearanceModeSchema,
+  decisionId: z.string().min(1).optional(),
+  evidence: z.array(EvidenceSchema).min(1),
+  verifiedAt: IsoTimestampSchema,
+});
+export type ScopeClearance = z.infer<typeof ScopeClearanceSchema>;
+
 export const ItemSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -60,6 +90,7 @@ export const ItemSchema = z.object({
   evidence: z.array(EvidenceSchema),
   linkedDecisionIds: z.array(z.string().min(1)),
   deactivationOrigin: DeactivationOriginSchema.optional(),
+  clearances: z.array(ScopeClearanceSchema).optional(),
 });
 export type Item = z.infer<typeof ItemSchema>;
 
@@ -82,10 +113,35 @@ export const DecisionOptionSchema = z.object({
 });
 export type DecisionOption = z.infer<typeof DecisionOptionSchema>;
 
+export const AuthorizationModeSchema = z.enum([
+  "ai-proposal",
+  "builder-verified",
+  "manual-override",
+]);
+export type AuthorizationMode = z.infer<typeof AuthorizationModeSchema>;
+
+/**
+ * Structured authorization record binding a decision, pending change,
+ * canonical operation fingerprint, project version, and verified evidence.
+ * Prevents silent cross-decision transfer and stale operation reuse.
+ */
+export const AuthorizationBindingSchema = z.object({
+  decisionId: z.string().min(1),
+  pendingChangeId: z.string().min(1),
+  operationFingerprint: z.string().min(1),
+  baseVersion: z.number().int().nonnegative(),
+  mode: AuthorizationModeSchema,
+  evidence: z.array(EvidenceSchema),
+  verifiedAt: IsoTimestampSchema,
+  revisionId: z.string().min(1).optional(),
+});
+export type AuthorizationBinding = z.infer<typeof AuthorizationBindingSchema>;
+
 export const DecisionAnswerSchema = z.object({
   optionId: z.string().min(1).nullable(),
   text: z.string().min(1),
   evidence: z.array(EvidenceSchema),
+  authorizationBinding: AuthorizationBindingSchema.optional(),
 });
 export type DecisionAnswer = z.infer<typeof DecisionAnswerSchema>;
 
@@ -131,6 +187,7 @@ export const PendingChangeSchema = z.object({
   operation: PendingItemOperationSchema,
   proposalEvidence: z.array(EvidenceSchema).min(1),
   confirmationEvidence: z.array(EvidenceSchema).optional(),
+  authorization: AuthorizationBindingSchema.optional(),
   status: PendingChangeStatusSchema,
 });
 export type PendingChange = z.infer<typeof PendingChangeSchema>;
@@ -221,11 +278,22 @@ export type Recommendation = z.infer<typeof RecommendationSchema>;
 export const ReviewFlagStatusSchema = z.enum(["open", "resolved"]);
 export type ReviewFlagStatus = z.infer<typeof ReviewFlagStatusSchema>;
 
+export const ReviewFlagKindSchema = z.enum([
+  "advisory",
+  "authorization-hold",
+  "conditional-scope",
+  "conflict",
+]);
+export type ReviewFlagKind = z.infer<typeof ReviewFlagKindSchema>;
+
 export const ReviewFlagSchema = z.object({
   id: z.string().min(1),
   itemId: z.string().min(1).nullable(),
   reason: z.string().min(1),
   status: ReviewFlagStatusSchema,
+  kind: ReviewFlagKindSchema.optional(),
+  decisionId: z.string().min(1).nullable().optional(),
+  resolutionEvidence: z.array(EvidenceSchema).optional(),
 });
 export type ReviewFlag = z.infer<typeof ReviewFlagSchema>;
 

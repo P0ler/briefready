@@ -5,6 +5,7 @@ export {
   importProjectFromJson,
   listProjects,
   loadProject,
+  migrateLegacySourceSequences,
   saveProject,
 } from "./storage";
 export { MAX_IMPORT_BYTES, STORAGE_KEY_PREFIX } from "./types";

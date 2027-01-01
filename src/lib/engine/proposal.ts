@@ -23,9 +23,12 @@ import {
   canBeClientConfirmed,
   checkPendingChangeAuthorization,
   detectContextualSignals,
+  ensureSourceSequences,
   fail,
+  fingerprintOperation,
   hasExactEvidenceSpan,
   isAdequateItemEvidence,
+  nextSourceSequence,
   ok,
   resolveEditedProvenance,
   sentenceContextAround,
@@ -117,7 +120,18 @@ export function buildProposalFromReply({
   }
 
   const state = validProject.value;
-  const replySource = { ...parsedSource.data };
+  const normalizedProjectSources = ensureSourceSequences(state.sources);
+  const expectedSeq = nextSourceSequence(normalizedProjectSources);
+  if (
+    parsedSource.data.sequence !== undefined &&
+    parsedSource.data.sequence !== expectedSeq
+  ) {
+    return fail(
+      "INVALID_SCHEMA",
+      `Reply source sequence must be ${expectedSeq}, received ${parsedSource.data.sequence}.`
+    );
+  }
+  const replySource = { ...parsedSource.data, sequence: expectedSeq };
   const draft = parsedDraft.data;
 
   if (state.sources.some((s) => s.id === replySource.id)) {
@@ -139,12 +153,19 @@ export function buildProposalFromReply({
   const reviewFlags: ReviewFlag[] = [];
   const warnings: string[] = [];
 
-  const pushFlag = (itemId: string | null, reason: string) => {
+  const pushFlag = (
+    itemId: string | null,
+    reason: string,
+    kind?: ReviewFlag["kind"],
+    decisionId?: string | null
+  ) => {
     reviewFlags.push({
       id: nextUniqueId(flagIds, "flag_reply"),
       itemId,
       reason,
       status: "open",
+      ...(kind !== undefined ? { kind } : {}),
+      ...(decisionId !== undefined ? { decisionId } : {}),
     });
   };
 
@@ -441,6 +462,35 @@ export function buildProposalFromReply({
     }
   }
 
+  // Pre-scan reply decisionResolutions to detect exact shared confirmation spans
+  // across >=2 distinct pendingChange acceptances (P3B). Such replies are held
+  // for explicit decision-specific verification rather than silently auto-applied.
+  const pendingSpanUsage = new Map<string, Set<string>>();
+  for (const res of draft.decisionResolutions) {
+    const d = state.decisions.find((dec) => dec.id === res.targetDecisionId);
+    if (
+      !d ||
+      d.status !== "open" ||
+      d.pendingChange?.status !== "pending" ||
+      res.selectedOptionId !== d.pendingChange.acceptOptionId
+    ) {
+      continue;
+    }
+    const evCheck = verifyEvidence(replySource, res.evidenceQuotes);
+    if (!evCheck.ok) continue;
+    for (const ev of evCheck.value.verified) {
+      const key = `${ev.sourceId}:${ev.start}:${ev.end}`;
+      const set = pendingSpanUsage.get(key) ?? new Set<string>();
+      set.add(d.id);
+      pendingSpanUsage.set(key, set);
+    }
+  }
+  const sharedPendingSpanKeys = new Set(
+    [...pendingSpanUsage.entries()]
+      .filter(([, ids]) => ids.size >= 2)
+      .map(([k]) => k)
+  );
+
   // 3. Decision resolutions (supports predefined options & custom answers)
   for (const res of draft.decisionResolutions) {
     const decision = state.decisions.find((d) => d.id === res.targetDecisionId);
@@ -493,15 +543,36 @@ export function buildProposalFromReply({
       decision.pendingChange?.status === "pending" &&
       res.selectedOptionId === decision.pendingChange.acceptOptionId
     ) {
+      const hasSharedSpan = evResult.value.verified.some((ev) =>
+        sharedPendingSpanKeys.has(`${ev.sourceId}:${ev.start}:${ev.end}`)
+      );
+      if (hasSharedSpan) {
+        const msg = `Decision "${decision.title}" stays open: shared confirmation quote cannot automatically authorize multiple deferred changes without decision-specific verification.`;
+        pushFlag(
+          decision.pendingChange.targetItemId,
+          msg,
+          "authorization-hold",
+          decision.id
+        );
+        warnings.push(msg);
+        continue;
+      }
+      const targetForAuth = state.items.find(
+        (i) => i.id === decision.pendingChange!.targetItemId
+      );
       const auth = checkPendingChangeAuthorization({
         pendingChange: decision.pendingChange,
+        decisionId: decision.id,
+        baseVersion: state.version,
+        requireBuilderVerified: false,
         answerText,
         evidence: evResult.value.verified,
         sourceMap: new Map([
-          ...state.sources.map((s) => [s.id, s] as const),
+          ...normalizedProjectSources.map((s) => [s.id, s] as const),
           [replySource.id, replySource],
         ]),
-        projectSources: [...state.sources, replySource],
+        projectSources: [...normalizedProjectSources, replySource],
+        targetItemTitle: targetForAuth?.title,
       });
       if (!auth.authorized) {
         const msg =
@@ -511,6 +582,33 @@ export function buildProposalFromReply({
         warnings.push(msg);
         continue;
       }
+    }
+
+    const isPendingAcceptance =
+      decision.pendingChange?.status === "pending" &&
+      validOption?.id === decision.pendingChange.acceptOptionId;
+    const candidateBinding = isPendingAcceptance
+      ? {
+          decisionId: decision.id,
+          pendingChangeId: decision.pendingChange!.id,
+          operationFingerprint: fingerprintOperation(
+            decision.pendingChange!.operation
+          ),
+          baseVersion: state.version,
+          mode: "ai-proposal" as const,
+          evidence: evResult.value.verified,
+          verifiedAt: replySource.createdAt,
+        }
+      : undefined;
+    if (isPendingAcceptance) {
+      const holdMsg = `Pending change "${decision.pendingChange!.id}" requires explicit builder verification before applying.`;
+      pushFlag(
+        decision.pendingChange!.targetItemId,
+        holdMsg,
+        "authorization-hold",
+        decision.id
+      );
+      warnings.push(holdMsg);
     }
 
     changes.push({
@@ -523,6 +621,7 @@ export function buildProposalFromReply({
         optionId: validOption?.id ?? null,
         text: answerText,
         evidence: evResult.value.verified,
+        ...(candidateBinding ? { authorizationBinding: candidateBinding } : {}),
       },
     });
 
@@ -833,6 +932,19 @@ export function validateProposal({
     );
   }
 
+  const expectedPropSeq = nextSourceSequence(state.sources);
+  if (
+    prop.source.sequence !== undefined &&
+    prop.source.sequence !== expectedPropSeq
+  ) {
+    return fail(
+      "INVALID_SCHEMA",
+      `Proposal source sequence must be ${expectedPropSeq}, received ${prop.source.sequence}.`
+    );
+  }
+
+  const pendingAuthSpanOwner = new Map<string, string>();
+
   const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
   sourceMap.set(prop.source.id, prop.source);
 
@@ -1031,12 +1143,31 @@ export function validateProposal({
           current.pendingChange?.status === "pending" &&
           change.nextAnswer.optionId === current.pendingChange.acceptOptionId
         ) {
+          for (const ev of change.nextAnswer.evidence) {
+            const spanKey = `${ev.sourceId}:${ev.start}:${ev.end}`;
+            const priorDecisionId = pendingAuthSpanOwner.get(spanKey);
+            if (priorDecisionId && priorDecisionId !== change.decisionId) {
+              return fail(
+                "INVALID_TRANSITION",
+                `Shared confirmation evidence span cannot automatically authorize multiple deferred changes ("${priorDecisionId}" and "${change.decisionId}").`
+              );
+            }
+            pendingAuthSpanOwner.set(spanKey, change.decisionId);
+          }
+          const targetForAuth = state.items.find(
+            (i) => i.id === current.pendingChange!.targetItemId
+          );
           const auth = checkPendingChangeAuthorization({
             pendingChange: current.pendingChange,
+            decisionId: change.decisionId,
+            baseVersion: state.version,
+            authorizationBinding: change.nextAnswer.authorizationBinding,
+            requireBuilderVerified: true,
             answerText: change.nextAnswer.text,
             evidence: change.nextAnswer.evidence,
             sourceMap,
-            projectSources: [...state.sources, prop.source],
+            projectSources: ensureSourceSequences([...state.sources, prop.source]),
+            targetItemTitle: targetForAuth?.title,
           });
           if (!auth.authorized) {
             return fail(
@@ -1198,6 +1329,114 @@ function summarizeProposalChanges(prop: ChangeProposal): string {
   const total = prop.changes.length;
   const detail = parts.length > 0 ? ` (${parts.join(", ")})` : "";
   return `Applied ${total} ${total === 1 ? "change" : "changes"} from client reply${detail}.`;
+}
+
+/**
+ * Governed builder action upgrading selected pending-change resolutions inside
+ * a `ChangeProposal` from `mode: "ai-proposal"` to `mode: "builder-verified"`.
+ * Integrates directly with selective proposal approval so one intentional
+ * builder action can authorize and apply the selected operations via `applyProposal`.
+ */
+export function authorizeProposalPendingChanges(input: {
+  project: ProjectState;
+  proposal: ChangeProposal;
+  decisionIds: readonly string[];
+  verifiedAt: string;
+}): EngineResult<ChangeProposal> {
+  const validProject = validateProjectState(input.project);
+  if (!validProject.ok) return validProject;
+  const parsedProposal = ChangeProposalSchema.safeParse(input.proposal);
+  if (!parsedProposal.success) {
+    return fail("INVALID_SCHEMA", "ChangeProposal failed schema validation.", {
+      issues: parsedProposal.error.issues,
+    });
+  }
+  const state = validProject.value;
+  const prop = parsedProposal.data;
+  const selected = new Set(input.decisionIds);
+  const normalizedSources = ensureSourceSequences([...state.sources, prop.source]);
+  const sourceMap = new Map(normalizedSources.map((s) => [s.id, s]));
+
+  const nextChanges: StateChange[] = [];
+  for (const change of prop.changes) {
+    if (change.type === "resolve_decision" && selected.has(change.decisionId)) {
+      const decision = state.decisions.find((d) => d.id === change.decisionId);
+      const pc = decision?.pendingChange;
+      if (
+        decision &&
+        pc?.status === "pending" &&
+        change.nextAnswer.optionId === pc.acceptOptionId
+      ) {
+        const target = state.items.find((i) => i.id === pc.targetItemId);
+        const auth = checkPendingChangeAuthorization({
+          pendingChange: pc,
+          decisionId: decision.id,
+          baseVersion: state.version,
+          requireBuilderVerified: false,
+          answerText: change.nextAnswer.text,
+          evidence: change.nextAnswer.evidence,
+          sourceMap,
+          projectSources: normalizedSources,
+          targetItemTitle: target?.title,
+        });
+        if (!auth.authorized) {
+          return fail(
+            auth.errorCode ?? "INVALID_TRANSITION",
+            auth.reason ?? `Cannot authorize pending change "${pc.id}".`
+          );
+        }
+        nextChanges.push({
+          ...change,
+          nextAnswer: {
+            ...change.nextAnswer,
+            authorizationBinding: {
+              decisionId: decision.id,
+              pendingChangeId: pc.id,
+              operationFingerprint: fingerprintOperation(pc.operation),
+              baseVersion: state.version,
+              mode: "builder-verified",
+              evidence: [...change.nextAnswer.evidence],
+              verifiedAt: input.verifiedAt,
+            },
+          },
+        });
+        continue;
+      }
+    }
+    if (
+      change.type === "update_decision" &&
+      selected.has(change.decisionId) &&
+      change.next.pendingChange?.status === "applied"
+    ) {
+      const decision = state.decisions.find((d) => d.id === change.decisionId);
+      const pc = decision?.pendingChange;
+      if (decision && pc?.status === "pending") {
+        const matchingResolve = nextChanges.find(
+          (c) => c.type === "resolve_decision" && c.decisionId === decision.id
+        );
+        if (
+          matchingResolve &&
+          matchingResolve.type === "resolve_decision" &&
+          matchingResolve.nextAnswer.authorizationBinding
+        ) {
+          nextChanges.push({
+            ...change,
+            next: {
+              ...change.next,
+              pendingChange: {
+                ...change.next.pendingChange,
+                authorization: matchingResolve.nextAnswer.authorizationBinding,
+              },
+            },
+          });
+          continue;
+        }
+      }
+    }
+    nextChanges.push(change);
+  }
+
+  return ok({ ...prop, changes: nextChanges });
 }
 
 /**

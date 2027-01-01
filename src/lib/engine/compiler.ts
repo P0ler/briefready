@@ -8,9 +8,13 @@ import { validateProjectState } from "./integrity";
 import { prioritizeDecisions } from "./scopeguard";
 import {
   canBeClientConfirmed,
+  classifyReviewFlagKind,
   detectContextualSignals,
   extractNormalizedAmounts,
+  fingerprintItemSemantics,
   getBudgetConflictStatus,
+  getSourceSequenceMap,
+  hasDeferralQualifier,
   hasExactEvidenceSpan,
   isAdequateItemEvidence,
   isScopeGatingConditionalSentence,
@@ -149,18 +153,112 @@ export function compileArtifacts(
   );
   const inadequateIds = new Set(inadequateEvidenceItems.map((i) => i.id));
 
-  // Scope-gating conditional & unresolved uncertainty gate: items whose latest
-  // supporting client sentence is a scope-gating condition or uncertainty cue
-  // (English or bounded Hinglish) cannot become agreed commitments via ordinary
-  // review alone.
+  // Canonical source chronology via engine-assigned `source.sequence`
+  // (falls back deterministically to timestamp then array index for legacy records).
+  const sourceRank = getSourceSequenceMap(state.sources);
+
+  // Enforceable persistent review gates: open explicit `authorization-hold`,
+  // `conditional-scope`, or `conflict` flags (and legacy un-typed authorization
+  // holds) block items out of agreed scope regardless of `reviewStatus` or
+  // warning dismissal. Generic legacy extraction advisories about conditional/
+  // conflict wording are enforced structurally below so behavioral UX rules and
+  // resolved budget conflicts are not deadlocked.
+  const gatedItemIds = new Set<string>();
+  const decisionById = new Map(state.decisions.map((d) => [d.id, d]));
+  for (const flag of state.reviewFlags) {
+    if (flag.status !== "open" || !flag.itemId) continue;
+    // An authorization hold on a *proposed* revision/withdrawal decision must
+    // NOT suppress the previously agreed confirmed commitment on that item.
+    if (flag.kind === "authorization-hold" && flag.decisionId) {
+      const linkedDec = decisionById.get(flag.decisionId);
+      if (linkedDec?.pendingChange?.status === "pending") {
+        continue;
+      }
+    }
+    const isExplicitGate =
+      flag.kind === "authorization-hold" ||
+      flag.kind === "conditional-scope" ||
+      flag.kind === "conflict";
+    const isLegacyAuthHold =
+      flag.kind === undefined &&
+      classifyReviewFlagKind(flag) === "authorization-hold";
+    if (isExplicitGate || isLegacyAuthHold) {
+      gatedItemIds.add(flag.itemId);
+    }
+  }
+
+  const isInterrogativeContext = (ctx: string): boolean =>
+    ctx.trim().endsWith("?");
+
+  // Scope-gating conditional & unresolved uncertainty gate:
+  // A restriction at canonical sequence `k` holds the item out of agreed
+  // deliverables UNLESS cleared by:
+  // 1. A resolved linked decision with strictly newer (`seq > k`) clean client evidence, OR
+  // 2. An explicit governed `item.clearances[]` entry matching the item's current
+  //    title snapshot with `clearsUpToSequence >= k` and strictly newer (`seq > k`)
+  //    clean client evidence.
+  // Topic-relevant unlinked prose does NOT automatically clear restrictions.
   const hasUnresolvedScopeConditionOrUncertainty = (item: Item): boolean => {
-    const latestEv = item.evidence[item.evidence.length - 1];
-    if (!latestEv) return false;
-    const source = sourceMap.get(latestEv.sourceId);
-    if (!source) return false;
-    const ctx = sentenceContextAround(source.text, latestEv.start, latestEv.end);
-    if (isScopeGatingConditionalSentence(ctx)) return true;
-    return detectContextualSignals(ctx).some((s) => s.kind === "uncertainty");
+    let highestRestrictedRank = -1;
+
+    for (const ev of item.evidence) {
+      const source = sourceMap.get(ev.sourceId);
+      if (!source) continue;
+      const rank = sourceRank.get(ev.sourceId) ?? -1;
+      const ctx = sentenceContextAround(source.text, ev.start, ev.end);
+      const isRestricted =
+        isScopeGatingConditionalSentence(ctx) ||
+        detectContextualSignals(ctx).some((s) => s.kind === "uncertainty");
+      if (isRestricted && rank > highestRestrictedRank) {
+        highestRestrictedRank = rank;
+      }
+    }
+
+    if (highestRestrictedRank < 0) return false;
+
+    const isCleanNewerEvidence = (ev: { sourceId: string; quote: string; start: number; end: number }) => {
+      const source = sourceMap.get(ev.sourceId);
+      if (!source) return false;
+      const rank = sourceRank.get(ev.sourceId) ?? -1;
+      if (rank <= highestRestrictedRank) return false;
+      if (!hasExactEvidenceSpan(source, ev)) return false;
+      const ctx = sentenceContextAround(source.text, ev.start, ev.end);
+      return (
+        !isInterrogativeContext(ctx) &&
+        !isScopeGatingConditionalSentence(ctx) &&
+        !hasDeferralQualifier(ctx) &&
+        !detectContextualSignals(ctx).some((s) => s.kind === "uncertainty")
+      );
+    };
+
+    // 1. Formal linked-decision clearing. Requires an applied, explicitly
+    // builder-verified pendingChange targeting this item — topic-token overlap
+    // alone is NEVER sufficient to clear conditional scope.
+    const clearedByDecision = state.decisions.some((decision) => {
+      if (decision.status !== "resolved" || !decision.answer) return false;
+      if (
+        decision.pendingChange?.targetItemId !== item.id ||
+        decision.pendingChange.status !== "applied" ||
+        decision.pendingChange.authorization?.mode !== "builder-verified"
+      ) {
+        return false;
+      }
+      return decision.answer.evidence.some(isCleanNewerEvidence);
+    });
+    if (clearedByDecision) return false;
+
+    // 2. Governed ScopeClearance entry bound to full semantic item snapshot.
+    const currentItemFp = fingerprintItemSemantics(item);
+    const clearedByGovernance = (item.clearances ?? []).some(
+      (clearance) =>
+        clearance.itemId === item.id &&
+        clearance.itemTitle === item.title &&
+        (clearance.itemFingerprint === undefined ||
+          clearance.itemFingerprint === currentItemFp) &&
+        clearance.clearsUpToSequence >= highestRestrictedRank &&
+        clearance.evidence.some(isCleanNewerEvidence)
+    );
+    return !clearedByGovernance;
   };
   const conditionalScopeItems = activeItems.filter(
     (item) =>
@@ -180,6 +278,7 @@ export function compileArtifacts(
       !conflictingIds.has(item.id) &&
       !inadequateIds.has(item.id) &&
       !conditionalIds.has(item.id) &&
+      !gatedItemIds.has(item.id) &&
       item.reviewStatus === "reviewed" &&
       item.commitment === "confirmed" &&
       item.provenance === "client-quoted" &&

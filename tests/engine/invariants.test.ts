@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Decision, Dependency, ProjectState, Source } from "@/lib/contracts";
 import {
   applyProposal,
+  buildBuilderAuthorizationBinding,
   buildProposalFromReply,
   compileArtifacts,
   propagateDependencies,
@@ -413,20 +414,30 @@ describe("E5.4C seeded invariant testing (engine)", () => {
       ],
     };
 
+    const mtEvidence = [
+      {
+        sourceId: "src_mt_confirm",
+        quote: confirmText,
+        start: 0,
+        end: confirmText.length,
+      },
+    ];
+    const mtBinding = buildBuilderAuthorizationBinding({
+      project: withConfirmSource,
+      decisionId: confirmDecision.id,
+      evidence: mtEvidence,
+      verifiedAt: "2026-12-31T08:00:00.000Z",
+    });
+    expect(mtBinding.ok).toBe(true);
+    if (!mtBinding.ok) return;
     const resolved = resolveDecision({
       project: withConfirmSource,
       decisionId: confirmDecision.id,
       answer: {
         optionId: applyOption.id,
         text: confirmText,
-        evidence: [
-          {
-            sourceId: "src_mt_confirm",
-            quote: confirmText,
-            start: 0,
-            end: confirmText.length,
-          },
-        ],
+        evidence: mtEvidence,
+        authorizationBinding: mtBinding.value,
       },
       now: "2026-12-31T08:00:00.000Z",
       revisionId: "rev_mt_2",

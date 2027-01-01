@@ -1,5 +1,5 @@
 import { ProjectStateSchema, type ProjectState } from "@/lib/contracts";
-import { validateProjectState } from "@/lib/engine";
+import { getSourceSequenceMap, validateProjectState } from "@/lib/engine";
 import {
   MAX_IMPORT_BYTES,
   STORAGE_KEY_PREFIX,
@@ -126,6 +126,25 @@ function validateProjectObject(
   }
 
   return ok(verified.value, verified.warnings);
+}
+
+/**
+ * Deterministic, idempotent, non-destructive migration for legacy
+ * `schemaVersion: 1` projects whose sources lack `sequence`.
+ * Does not modify already-sequenced projects or mutate input objects.
+ */
+export function migrateLegacySourceSequences(project: ProjectState): ProjectState {
+  if (project.sources.every((s) => s.sequence !== undefined)) {
+    return project;
+  }
+  const seqMap = getSourceSequenceMap(project.sources);
+  return {
+    ...project,
+    sources: project.sources.map((src) => ({
+      ...src,
+      sequence: src.sequence ?? seqMap.get(src.id)!,
+    })),
+  };
 }
 
 function parseAndValidateJson(rawJson: string): StorageResult<ProjectState> {

@@ -8,7 +8,7 @@ import {
 import { propagateDependenciesInternal } from "./dependencies";
 import { buildMissingDecisionsFromTemplates } from "./gaps";
 import { validateProjectState } from "./integrity";
-import { fail, ok } from "./shared";
+import { ensureSourceSequences, fail, ok } from "./shared";
 
 export interface CommitMeta {
   changes: StateChange[];
@@ -46,9 +46,13 @@ export function commitTransaction(
     );
   }
 
+  const rawSources = nextPartial.sources ?? previous.sources;
+  const normalizedSources = ensureSourceSequences(rawSources);
+
   const candidate: ProjectState = {
     ...previous,
     ...nextPartial,
+    sources: normalizedSources,
     version: previous.version + 1,
     updatedAt: parsedNow.data,
   };

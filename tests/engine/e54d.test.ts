@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ProjectStateSchema, type ProjectState, type Source } from "@/lib/contracts";
 import {
   applyProposal,
+  authorizeProposalPendingChanges,
+  buildBuilderAuthorizationBinding,
   buildProposalFromReply,
   propagateDependencies,
   reopenDecision,
@@ -182,20 +184,30 @@ describe("E5.4D: deferred scope changes & lifecycle ownership", () => {
     const acceptOpt = pendingDec.options.find((o) =>
       o.label.toLowerCase().includes("apply")
     )!;
+    const staleEvidence = [
+      {
+        sourceId: "src_e54d_conf",
+        quote: confirmText,
+        start: 0,
+        end: confirmText.length,
+      },
+    ];
+    const staleBinding = buildBuilderAuthorizationBinding({
+      project: withConfirm,
+      decisionId: pendingDec.id,
+      evidence: staleEvidence,
+      verifiedAt: "2026-12-31T08:20:00.000Z",
+    });
+    expect(staleBinding.ok).toBe(true);
+    if (!staleBinding.ok) return;
     const staleConfirm = resolveDecision({
       project: withConfirm,
       decisionId: pendingDec.id,
       answer: {
         optionId: acceptOpt.id,
         text: confirmText,
-        evidence: [
-          {
-            sourceId: "src_e54d_conf",
-            quote: confirmText,
-            start: 0,
-            end: confirmText.length,
-          },
-        ],
+        evidence: staleEvidence,
+        authorizationBinding: staleBinding.value,
       },
       now: "2026-12-31T08:20:00.000Z",
       revisionId: "rev_e54d_stale",
@@ -237,20 +249,30 @@ describe("E5.4D: deferred scope changes & lifecycle ownership", () => {
         },
       ],
     };
+    const okEvidence = [
+      {
+        sourceId: "src_e54d_ok",
+        quote: confirmText,
+        start: 0,
+        end: confirmText.length,
+      },
+    ];
+    const okBinding = buildBuilderAuthorizationBinding({
+      project: confirmOnly,
+      decisionId: pendingDec.id,
+      evidence: okEvidence,
+      verifiedAt: "2026-12-31T08:30:00.000Z",
+    });
+    expect(okBinding.ok).toBe(true);
+    if (!okBinding.ok) return;
     const confirmed = resolveDecision({
       project: confirmOnly,
       decisionId: pendingDec.id,
       answer: {
         optionId: acceptOpt.id,
         text: confirmText,
-        evidence: [
-          {
-            sourceId: "src_e54d_ok",
-            quote: confirmText,
-            start: 0,
-            end: confirmText.length,
-          },
-        ],
+        evidence: okEvidence,
+        authorizationBinding: okBinding.value,
       },
       now: "2026-12-31T08:30:00.000Z",
       revisionId: "rev_e54d_ok",
@@ -430,9 +452,17 @@ describe("E5.4D: deferred scope changes & lifecycle ownership", () => {
     expect(prop2.ok).toBe(true);
     if (!prop2.ok) return;
 
-    const after2 = applyProposal({
+    const prop2Auth = authorizeProposalPendingChanges({
       project: after1.value,
       proposal: prop2.value,
+      decisionIds: [pendingDec.id],
+      verifiedAt: "2026-12-31T09:00:00.000Z",
+    });
+    expect(prop2Auth.ok).toBe(true);
+    if (!prop2Auth.ok) return;
+    const after2 = applyProposal({
+      project: after1.value,
+      proposal: prop2Auth.value,
       now: "2026-12-31T09:00:00.000Z",
       revisionId: "rev_full_2",
     });

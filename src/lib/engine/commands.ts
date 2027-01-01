@@ -1,11 +1,15 @@
 import {
   DecisionAnswerSchema,
+  type AuthorizationBinding,
+  type ClearConditionalScopeInput,
   type Decision,
   type EngineResult,
+  type Evidence,
   type Item,
   type ManualItemUpdateInput,
   type ProjectState,
   type ResolveDecisionInput,
+  type ScopeClearance,
   type StateChange,
   type UpdateRecommendationStatusInput,
 } from "@/lib/contracts";
@@ -13,12 +17,85 @@ import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
   checkPendingChangeAuthorization,
+  classifyReviewFlagKind,
+  detectContextualSignals,
+  ensureSourceSequences,
   fail,
+  fingerprintItemSemantics,
+  fingerprintOperation,
+  getSourceSequenceMap,
+  hasDeferralQualifier,
   hasExactEvidenceSpan,
+  isAdequateItemEvidence,
+  isScopeGatingConditionalSentence,
   ok,
   resolveEditedProvenance,
+  sentenceContextAround,
 } from "./shared";
 import { commitTransaction } from "./transaction";
+
+/**
+ * Governed builder action constructing an explicit `AuthorizationBinding`
+ * for a pending change. AI-generated candidates must never call this directly.
+ */
+export function buildBuilderAuthorizationBinding(input: {
+  project: ProjectState;
+  decisionId: string;
+  evidence: Evidence[];
+  verifiedAt: string;
+  revisionId?: string;
+}): EngineResult<AuthorizationBinding> {
+  const validProject = validateProjectState(input.project);
+  if (!validProject.ok) return validProject;
+  const state = validProject.value;
+  const decision = state.decisions.find((d) => d.id === input.decisionId);
+  if (!decision || !decision.pendingChange) {
+    return fail(
+      "NOT_FOUND",
+      `Decision "${input.decisionId}" does not have a pending change.`
+    );
+  }
+  const pc = decision.pendingChange;
+  const normalizedSources = ensureSourceSequences(state.sources);
+  const sourceMap = new Map(normalizedSources.map((s) => [s.id, s]));
+  for (const ev of input.evidence) {
+    const src = sourceMap.get(ev.sourceId);
+    if (!src || !hasExactEvidenceSpan(src, ev)) {
+      return fail(
+        "EVIDENCE_NOT_FOUND",
+        `Invalid evidence span supplied for authorization binding on "${input.decisionId}".`
+      );
+    }
+  }
+  const target = state.items.find((i) => i.id === pc.targetItemId);
+  const auth = checkPendingChangeAuthorization({
+    pendingChange: pc,
+    decisionId: decision.id,
+    baseVersion: state.version,
+    requireBuilderVerified: false,
+    answerText: input.evidence.map((e) => e.quote).join(" "),
+    evidence: input.evidence,
+    sourceMap,
+    projectSources: normalizedSources,
+    targetItemTitle: target?.title,
+  });
+  if (!auth.authorized) {
+    return fail(
+      auth.errorCode ?? "INVALID_TRANSITION",
+      auth.reason ?? `Cannot authorize pending change "${pc.id}".`
+    );
+  }
+  return ok({
+    decisionId: decision.id,
+    pendingChangeId: pc.id,
+    operationFingerprint: fingerprintOperation(pc.operation),
+    baseVersion: state.version,
+    mode: "builder-verified",
+    evidence: [...input.evidence],
+    verifiedAt: input.verifiedAt,
+    ...(input.revisionId ? { revisionId: input.revisionId } : {}),
+  });
+}
 
 /**
  * Resolves or updates a decision answer (predefined option or custom text),
@@ -112,12 +189,48 @@ export function resolveDecision({
         );
       }
 
+      // Enforce authorization binding invariants and prevent unverified
+      // sequential reuse of the exact same confirmation span across multiple
+      // pendingChange acceptances unless each carries an explicit
+      // `builder-verified` binding.
+      const hasBuilderVerifiedBinding =
+        nextAnswer.authorizationBinding?.mode === "builder-verified";
+      if (!hasBuilderVerifiedBinding) {
+        const reusedFrom = state.decisions.find(
+          (other) =>
+            other.id !== decisionId &&
+            other.pendingChange?.status === "applied" &&
+            other.pendingChange.confirmationEvidence?.some((prevEv) =>
+              nextAnswer.evidence.some(
+                (ev) =>
+                  ev.sourceId === prevEv.sourceId &&
+                  ev.start === prevEv.start &&
+                  ev.end === prevEv.end
+              )
+            )
+        );
+        if (reusedFrom) {
+          return fail(
+            "INVALID_TRANSITION",
+            `Shared confirmation evidence span was already used to authorize "${reusedFrom.id}". Provide an explicit builder-verified AuthorizationBinding for "${decisionId}".`
+          );
+        }
+      }
+
+      const normalizedSources = ensureSourceSequences(state.sources);
+      const normalizedSourceMap = new Map(normalizedSources.map((s) => [s.id, s]));
+      const targetForAuth = state.items.find((i) => i.id === pc.targetItemId);
       const auth = checkPendingChangeAuthorization({
         pendingChange: pc,
+        decisionId: decision.id,
+        baseVersion: state.version,
+        authorizationBinding: nextAnswer.authorizationBinding,
+        requireBuilderVerified: true,
         answerText: nextAnswer.text,
         evidence: nextAnswer.evidence,
-        sourceMap,
-        projectSources: state.sources,
+        sourceMap: normalizedSourceMap,
+        projectSources: normalizedSources,
+        targetItemTitle: targetForAuth?.title,
       });
       if (!auth.authorized) {
         return fail(
@@ -169,6 +282,9 @@ export function resolveDecision({
           ...pc,
           status: "applied" as const,
           confirmationEvidence: nextAnswer.evidence,
+          ...(nextAnswer.authorizationBinding
+            ? { authorization: nextAnswer.authorizationBinding }
+            : {}),
         };
         updatedDecision = { ...updatedDecision, pendingChange: appliedPc };
         items = state.items.map((item) =>
@@ -196,6 +312,9 @@ export function resolveDecision({
           ...pc,
           status: "applied" as const,
           confirmationEvidence: nextAnswer.evidence,
+          ...(nextAnswer.authorizationBinding
+            ? { authorization: nextAnswer.authorizationBinding }
+            : {}),
         };
         updatedDecision = { ...updatedDecision, pendingChange: appliedPc };
         const mergedEvidence = [
@@ -307,6 +426,8 @@ export function updateItemManually({
   const provenance = resolveEditedProvenance(before, {
     title: patch.title,
     description: patch.description,
+    commitment: patch.commitment,
+    specStatus: patch.specStatus,
   });
 
   const nextCommitment = patch.commitment ?? before.commitment;
@@ -361,8 +482,14 @@ export function updateItemManually({
 
   let reviewFlags = state.reviewFlags;
   if (after.reviewStatus === "reviewed") {
+    // Ordinary review only clears `advisory` flags. Enforceable gates
+    // (`authorization-hold`, `conditional-scope`, `conflict`) remain open
+    // until resolved through governed actions.
     const openFlags = state.reviewFlags.filter(
-      (f) => f.itemId === itemId && f.status === "open"
+      (f) =>
+        f.itemId === itemId &&
+        f.status === "open" &&
+        classifyReviewFlagKind(f) === "advisory"
     );
     if (openFlags.length > 0) {
       const openIds = new Set(openFlags.map((f) => f.id));
@@ -538,6 +665,412 @@ export function reopenDecision({
     {
       changes: [change],
       summary: `Reopened decision "${before.title}".`,
+      now,
+      revisionId,
+    }
+  );
+}
+
+/**
+ * Governed recovery command for clearing a conditional or uncertain scope
+ * restriction on an item (including items without a linked decision).
+ * Bound to the item's ID and current title snapshot, requiring strictly
+ * subsequent, adequate, non-interrogative, clean client evidence.
+ */
+export function clearConditionalScope({
+  project,
+  itemId,
+  evidence,
+  decisionId,
+  now,
+  revisionId,
+}: ClearConditionalScopeInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+  const state = validProject.value;
+
+  const item = state.items.find((i) => i.id === itemId);
+  if (!item) {
+    return fail("NOT_FOUND", `Item "${itemId}" not found.`);
+  }
+  if (item.lifecycle !== "active") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Cannot clear conditional scope on non-active item "${itemId}".`
+    );
+  }
+  if (evidence.length === 0) {
+    return fail(
+      "EVIDENCE_NOT_FOUND",
+      `Clearing conditional scope on "${itemId}" requires verified client confirmation evidence.`
+    );
+  }
+  if (decisionId && !state.decisions.some((d) => d.id === decisionId)) {
+    return fail("INVALID_REFERENCE", `Decision "${decisionId}" not found.`);
+  }
+
+  const sourceMap = new Map(state.sources.map((s) => [s.id, s]));
+  const seqMap = getSourceSequenceMap(state.sources);
+
+  let restrictedSeq = 0;
+  for (const ev of item.evidence) {
+    const src = sourceMap.get(ev.sourceId);
+    if (!src) continue;
+    const seq = seqMap.get(ev.sourceId) ?? 0;
+    const ctx = sentenceContextAround(src.text, ev.start, ev.end);
+    if (
+      isScopeGatingConditionalSentence(ctx) ||
+      detectContextualSignals(ctx).some((s) => s.kind === "uncertainty")
+    ) {
+      restrictedSeq = Math.max(restrictedSeq, seq);
+    }
+  }
+  if (restrictedSeq === 0) {
+    restrictedSeq = Math.max(
+      1,
+      ...item.evidence.map((ev) => seqMap.get(ev.sourceId) ?? 1)
+    );
+  }
+
+  for (const ev of evidence) {
+    const src = sourceMap.get(ev.sourceId);
+    if (!src || !hasExactEvidenceSpan(src, ev)) {
+      return fail(
+        "EVIDENCE_NOT_FOUND",
+        `Clearance evidence for "${itemId}" does not match its source verbatim.`
+      );
+    }
+    if (!isAdequateItemEvidence(ev, src)) {
+      return fail(
+        "EVIDENCE_NOT_FOUND",
+        `Clearance evidence quote "${ev.quote}" is too short or non-informative.`
+      );
+    }
+    const evSeq = seqMap.get(ev.sourceId) ?? 0;
+    if (evSeq <= restrictedSeq) {
+      return fail(
+        "INVALID_TRANSITION",
+        `Clearance evidence must come from a source strictly newer than the conditional restriction.`
+      );
+    }
+    const ctx = sentenceContextAround(src.text, ev.start, ev.end);
+    if (ctx.trim().endsWith("?")) {
+      return fail(
+        "INVALID_TRANSITION",
+        `A question cannot clear conditional scope on "${itemId}".`
+      );
+    }
+    if (
+      isScopeGatingConditionalSentence(ctx) ||
+      hasDeferralQualifier(ctx) ||
+      detectContextualSignals(ctx).some((s) => s.kind === "uncertainty")
+    ) {
+      return fail(
+        "INVALID_TRANSITION",
+        `Clearance evidence contains conditional, uncertainty, or deferral wording.`
+      );
+    }
+  }
+
+  const clearance: ScopeClearance = {
+    id: `clr_${itemId}_${(item.clearances?.length ?? 0) + 1}`,
+    itemId: item.id,
+    itemTitle: item.title,
+    itemFingerprint: fingerprintItemSemantics(item),
+    clearsUpToSequence: restrictedSeq,
+    mode: decisionId ? "decision-resolved" : "builder-verified",
+    ...(decisionId ? { decisionId } : {}),
+    evidence: [...evidence],
+    verifiedAt: now,
+  };
+
+  const nextItem: Item = {
+    ...item,
+    clearances: [...(item.clearances ?? []), clearance],
+  };
+  const items = state.items.map((i) => (i.id === item.id ? nextItem : i));
+  const changes: StateChange[] = [
+    {
+      type: "update_item",
+      itemId: item.id,
+      previous: { clearances: item.clearances ?? [] },
+      next: { clearances: nextItem.clearances ?? [] },
+    },
+  ];
+
+  const reviewFlags = state.reviewFlags.map((flag) => {
+    if (
+      flag.itemId === item.id &&
+      flag.status === "open" &&
+      classifyReviewFlagKind(flag) === "conditional-scope"
+    ) {
+      changes.push({
+        type: "resolve_review_flag",
+        flagId: flag.id,
+        previousStatus: "open",
+        nextStatus: "resolved",
+      });
+      return {
+        ...flag,
+        status: "resolved" as const,
+        resolutionEvidence: [...evidence],
+      };
+    }
+    return flag;
+  });
+
+  return commitTransaction(
+    state,
+    { items, reviewFlags },
+    {
+      changes,
+      summary: `Cleared conditional scope on "${item.title}" with verified client confirmation.`,
+      now,
+      revisionId,
+    }
+  );
+}
+
+export interface AuthorizedBatchApproval {
+  decisionId: string;
+  optionId: string;
+  text: string;
+  evidence: Evidence[];
+  authorizationBinding: AuthorizationBinding;
+}
+
+export interface ApplyAuthorizedBatchInput {
+  project: ProjectState;
+  approvals: AuthorizedBatchApproval[];
+  now: string;
+  revisionId: string;
+}
+
+/**
+ * Atomically authorizes and applies multiple explicitly approved pending-change
+ * decisions in a single transaction (version increments exactly once).
+ *
+ * - Every approval must carry an explicit `mode: "builder-verified"` binding
+ *   matching `project.version`, its `decisionId`, its `pendingChangeId`, and
+ *   its canonical `operationFingerprint`.
+ * - No version invalidation occurs between operations in the same batch.
+ * - All-or-nothing: if any approval fails, returns error with zero state change.
+ */
+export function applyAuthorizedBatch({
+  project,
+  approvals,
+  now,
+  revisionId,
+}: ApplyAuthorizedBatchInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+  const state = validProject.value;
+
+  if (approvals.length === 0) {
+    return fail("INVALID_SCHEMA", "Authorized batch must contain at least one approval.");
+  }
+
+  const seenDecisions = new Set<string>();
+  const normalizedSources = ensureSourceSequences(state.sources);
+  const sourceMap = new Map(normalizedSources.map((s) => [s.id, s]));
+  const itemsById = new Map(state.items.map((i) => [i.id, i]));
+  const decisionsById = new Map(state.decisions.map((d) => [d.id, d]));
+  const changes: StateChange[] = [];
+  const reviewFlags = [...state.reviewFlags];
+
+  for (const approval of approvals) {
+    if (seenDecisions.has(approval.decisionId)) {
+      return fail(
+        "DUPLICATE_ID",
+        `Duplicate decisionId "${approval.decisionId}" in authorized batch.`
+      );
+    }
+    seenDecisions.add(approval.decisionId);
+
+    const decision = decisionsById.get(approval.decisionId);
+    if (!decision) {
+      return fail("NOT_FOUND", `Decision "${approval.decisionId}" not found.`);
+    }
+    if (decision.status === "deactivated") {
+      return fail(
+        "INVALID_TRANSITION",
+        `Deactivated decision "${approval.decisionId}" cannot be authorized.`
+      );
+    }
+    const pc = decision.pendingChange;
+    if (!pc || pc.status !== "pending") {
+      return fail(
+        "INVALID_TRANSITION",
+        `Decision "${approval.decisionId}" has no pending change to authorize.`
+      );
+    }
+    if (approval.optionId !== pc.acceptOptionId) {
+      return fail(
+        "INVALID_TRANSITION",
+        `Approval option "${approval.optionId}" does not match acceptOptionId "${pc.acceptOptionId}" on "${approval.decisionId}".`
+      );
+    }
+    if (approval.authorizationBinding.mode !== "builder-verified") {
+      return fail(
+        "INVALID_TRANSITION",
+        `Batch approval for "${approval.decisionId}" requires mode "builder-verified".`
+      );
+    }
+
+    for (const ev of approval.evidence) {
+      const src = sourceMap.get(ev.sourceId);
+      if (!src || !hasExactEvidenceSpan(src, ev)) {
+        return fail(
+          "EVIDENCE_NOT_FOUND",
+          `Invalid evidence span supplied for "${approval.decisionId}".`
+        );
+      }
+    }
+
+    const target = itemsById.get(pc.targetItemId);
+    const auth = checkPendingChangeAuthorization({
+      pendingChange: pc,
+      decisionId: decision.id,
+      baseVersion: state.version,
+      authorizationBinding: approval.authorizationBinding,
+      requireBuilderVerified: true,
+      answerText: approval.text,
+      evidence: approval.evidence,
+      sourceMap,
+      projectSources: normalizedSources,
+      targetItemTitle: target?.title,
+    });
+    if (!auth.authorized) {
+      return fail(
+        auth.errorCode ?? "INVALID_TRANSITION",
+        auth.reason ?? `Authorization failed for "${approval.decisionId}".`
+      );
+    }
+
+    const isStale =
+      !target ||
+      target.lifecycle === "superseded" ||
+      (pc.operation.kind === "supersede" &&
+        target.lifecycle !== pc.operation.previousLifecycle) ||
+      (pc.operation.kind === "revise" &&
+        Object.entries(pc.operation.previous).some(
+          ([k, v]) => v !== undefined && target[k as keyof Item] !== v
+        ));
+    if (isStale || !target) {
+      return fail(
+        "INVALID_TRANSITION",
+        `Deferred change "${pc.id}" is stale because target item "${pc.targetItemId}" changed or was superseded.`
+      );
+    }
+
+    const appliedPc = {
+      ...pc,
+      status: "applied" as const,
+      confirmationEvidence: [...approval.evidence],
+      authorization: approval.authorizationBinding,
+    };
+    const nextAnswer = {
+      optionId: approval.optionId,
+      text: approval.text,
+      evidence: [...approval.evidence],
+      authorizationBinding: approval.authorizationBinding,
+    };
+    decisionsById.set(decision.id, {
+      ...decision,
+      status: "resolved",
+      answer: nextAnswer,
+      pendingChange: appliedPc,
+    });
+    changes.push(
+      {
+        type: "resolve_decision",
+        decisionId: decision.id,
+        previousStatus: decision.status,
+        previousAnswer: decision.answer,
+        nextStatus: "resolved",
+        nextAnswer,
+      },
+      {
+        type: "update_decision",
+        decisionId: decision.id,
+        previous: { pendingChange: pc },
+        next: { pendingChange: appliedPc },
+      }
+    );
+
+    if (pc.operation.kind === "supersede") {
+      itemsById.set(target.id, { ...target, lifecycle: "superseded" });
+      changes.push({
+        type: "supersede_item",
+        itemId: target.id,
+        supersededByItemId: null,
+        previousLifecycle: target.lifecycle,
+        nextLifecycle: "superseded",
+      });
+    } else {
+      const mergedEvidence = [
+        ...target.evidence,
+        ...pc.proposalEvidence,
+        ...approval.evidence,
+      ];
+      const nextItem: Item = {
+        ...target,
+        ...pc.operation.next,
+        provenance: "client-quoted",
+        reviewStatus: "pending",
+        evidence: mergedEvidence,
+      };
+      itemsById.set(target.id, nextItem);
+      changes.push({
+        type: "update_item",
+        itemId: target.id,
+        previous: {
+          ...pc.operation.previous,
+          provenance: target.provenance,
+          reviewStatus: target.reviewStatus,
+          evidence: target.evidence,
+        },
+        next: {
+          ...pc.operation.next,
+          provenance: "client-quoted",
+          reviewStatus: "pending",
+          evidence: mergedEvidence,
+        },
+      });
+    }
+
+    for (let i = 0; i < reviewFlags.length; i++) {
+      const flag = reviewFlags[i]!;
+      if (
+        flag.status === "open" &&
+        classifyReviewFlagKind(flag) === "authorization-hold" &&
+        flag.decisionId === decision.id
+      ) {
+        reviewFlags[i] = {
+          ...flag,
+          status: "resolved",
+          resolutionEvidence: [...approval.evidence],
+        };
+        changes.push({
+          type: "resolve_review_flag",
+          flagId: flag.id,
+          previousStatus: "open",
+          nextStatus: "resolved",
+        });
+      }
+    }
+  }
+
+  return commitTransaction(
+    state,
+    {
+      items: state.items.map((i) => itemsById.get(i.id)!),
+      decisions: state.decisions.map((d) => decisionsById.get(d.id)!),
+      reviewFlags,
+    },
+    {
+      changes,
+      summary: `Applied ${approvals.length} explicitly verified deferred scope change(s).`,
       now,
       revisionId,
     }

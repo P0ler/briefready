@@ -3,7 +3,7 @@ import { replyPrompt } from '@/lib/ai/prompts';
 import { proposeReply } from '@/lib/ai/propose';
 import { tidyReply } from '@/lib/ai/tidy';
 import type { ProjectState, ReplyDraft, Source } from '@/lib/contracts';
-import { applyProposal, buildProposalFromReply, createProjectState, updateItemManually } from '@/lib/engine';
+import { applyProposal, authorizeProposalPendingChanges, buildProposalFromReply, createProjectState, updateItemManually } from '@/lib/engine';
 
 const NOW = '2026-12-31T00:00:00.000Z';
 const source = (id: string, kind: Source['kind'], text: string): Source => ({ id, kind, text, createdAt: NOW });
@@ -66,15 +66,41 @@ describe('pending changes', () => {
     const text = 'Yes, make it INR 25,000.';
     const proposal = propose(text, { ...empty, itemUpdates: [repeat('Budget is INR 25,000', 'make it INR 25,000')], decisionResolutions: [yes('Yes, make it INR 25,000')] });
     expect(proposal.changes.filter((c) => c.type === 'update_item')).toHaveLength(1);
-    const next = value(applyProposal({ project, proposal, now: NOW, revisionId: 'r3' }));
+    // Unverified AI proposal cannot be applied directly before explicit builder authorization.
+    expect(applyProposal({ project, proposal, now: NOW, revisionId: 'r3_unauth' }).ok).toBe(false);
+    const authorized = value(authorizeProposalPendingChanges({ project, proposal, decisionIds: [decision.id], verifiedAt: NOW }));
+    const next = value(applyProposal({ project, proposal: authorized, now: NOW, revisionId: 'r3' }));
     expect(next.decisions.find((d) => d.id === decision.id)!.pendingChange!.status).toBe('applied');
     expect(next.items.filter((i) => i.lifecycle === 'active').map((i) => i.title)).toEqual(['Budget is INR 25,000']);
+    // Authorized proposal cannot be reused against the updated/stale project version.
+    expect(applyProposal({ project: next, proposal: authorized, now: NOW, revisionId: 'r3_reuse' }).ok).toBe(false);
+    // Mutating the proposed operation after authorization invalidates the operation fingerprint.
+    const tampered = {
+      ...authorized,
+      changes: authorized.changes.map((c) =>
+        c.type === 'update_decision' && c.decisionId === decision.id && c.next.pendingChange
+          ? {
+              ...c,
+              next: {
+                ...c.next,
+                pendingChange: {
+                  ...c.next.pendingChange,
+                  operation: { kind: 'revise' as const, previous: { title: 'Budget is INR 20,000' }, next: { title: 'Budget is INR 99,000' } },
+                },
+              },
+            }
+          : c
+      ),
+    };
+    expect(applyProposal({ project, proposal: tampered, now: NOW, revisionId: 'r3_tampered' }).ok).toBe(false);
   });
 
   it('keeps a new description that arrives with the yes', () => {
     const update = { targetItemId: pending.targetItemId, description: 'Includes hosting for one year', evidenceQuotes: ['that includes hosting for one year'] };
     const proposal = propose('Yes, make it INR 25,000, and that includes hosting for one year.', { ...empty, itemUpdates: [update], decisionResolutions: [yes('Yes, make it INR 25,000')] });
-    const next = value(applyProposal({ project, proposal, now: NOW, revisionId: 'r4' }));
+    expect(applyProposal({ project, proposal, now: NOW, revisionId: 'r4_unauth' }).ok).toBe(false);
+    const authorized = value(authorizeProposalPendingChanges({ project, proposal, decisionIds: [decision.id], verifiedAt: NOW }));
+    const next = value(applyProposal({ project, proposal: authorized, now: NOW, revisionId: 'r4' }));
     const [item, ...others] = next.items.filter((i) => i.lifecycle === 'active');
     expect(others).toEqual([]);
     expect(item).toMatchObject({ title: 'Budget is INR 25,000', description: 'Includes hosting for one year' });

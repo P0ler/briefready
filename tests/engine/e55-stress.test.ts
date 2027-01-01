@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Decision, Dependency, Item, ProjectState, Source } from "@/lib/contracts";
 import {
   applyProposal,
+  authorizeProposalPendingChanges,
   buildProposalFromReply,
   compileArtifacts,
   propagateDependencies,
@@ -172,9 +173,17 @@ describe("E5.5 stress testing & performance measurements", () => {
     expect(p2.ok).toBe(true);
     if (!p2.ok) return;
 
-    const s2 = applyProposal({
+    const p2Auth = authorizeProposalPendingChanges({
       project: s1.value,
       proposal: p2.value,
+      decisionIds: [dec.id],
+      verifiedAt: "2026-12-31T08:00:00.000Z",
+    });
+    expect(p2Auth.ok).toBe(true);
+    if (!p2Auth.ok) return;
+    const s2 = applyProposal({
+      project: s1.value,
+      proposal: p2Auth.value,
       now: "2026-12-31T08:00:00.000Z",
       revisionId: "rev_e55_drop_2",
     });

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ReplyDraft, Source } from "@/lib/contracts";
 import {
   applyProposal,
+  authorizeProposalPendingChanges,
   buildProposalFromReply,
+  clearConditionalScope,
   compileArtifacts,
   createProjectState,
   updateItemManually,
@@ -134,8 +136,16 @@ describe("E10.5B — bounded Hinglish safety pass", () => {
         },
       })
     ).value;
+    const yesAuth = unwrap(
+      authorizeProposalPendingChanges({
+        project: held,
+        proposal: yesProp,
+        decisionIds: [dec.id],
+        verifiedAt: NOW,
+      })
+    ).value;
     const applied = unwrap(
-      applyProposal({ project: held, proposal: yesProp, now: NOW, revisionId: "r3" })
+      applyProposal({ project: held, proposal: yesAuth, now: NOW, revisionId: "r3" })
     ).value;
     expect(applied.decisions.find((d) => d.id === dec.id)?.pendingChange?.status).toBe("applied");
     expect(applied.items.find((i) => i.id === base.items[0]!.id)?.title).toBe("Budget is 30000 rupees");
@@ -291,6 +301,18 @@ describe("E10.5B — bounded Hinglish safety pass", () => {
         revisionId: "rev_blog_rev",
       })
     ).value;
-    expect(unwrap(compileArtifacts(reviewedAgain)).value.checklist.map((c) => c.text)).toContain("Blog");
+    // Unlinked prose + ordinary review alone stays held under E12.1C.
+    expect(unwrap(compileArtifacts(reviewedAgain)).value.checklist.map((c) => c.text)).not.toContain("Blog");
+    const updatedBlog = reviewedAgain.items.find((i) => i.id === blogItem.id)!;
+    const cleared = unwrap(
+      clearConditionalScope({
+        project: reviewedAgain,
+        itemId: blogItem.id,
+        evidence: [updatedBlog.evidence[updatedBlog.evidence.length - 1]!],
+        now: NOW,
+        revisionId: "rev_blog_clr",
+      })
+    ).value;
+    expect(unwrap(compileArtifacts(cleared)).value.checklist.map((c) => c.text)).toContain("Blog");
   });
 });

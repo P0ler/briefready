@@ -691,36 +691,35 @@ export function buildStructuredBrief(
       : `${dec.answer.text} (manually added — awaiting client confirmation)`;
   };
 
-  const findConfirmedMatch = (pattern: RegExp): string[] =>
-    checklist.filter((c) => pattern.test(c.text)).map((c) => c.text);
+  const itemsById = new Map(project.items.map((i) => [i.id, i]));
+  const typeOf = (itemId: string) => {
+    const it = itemsById.get(itemId);
+    return it ? classifyRequirementType(it) : 'Feature';
+  };
+  const ofType = (type: string) => checklist.filter((c) => typeOf(c.itemId) === type).map((c) => c.text);
+  const deliverables = checklist.filter((c) => !['Date', 'Constraint', 'Responsibility'].includes(typeOf(c.itemId)));
+  const joined = (answer: string | null, items: string[]) =>
+    [...new Set([...(answer ? [answer] : []), ...items])].join('; ') || 'To be confirmed';
 
-  const confirmedItemMap = new Map(project.items.map((i) => [i.id, i]));
-  const deliverableEntry = checklist.find((c) => {
-    const it = confirmedItemMap.get(c.itemId);
-    return it ? classifyRequirementType(it) === 'Deliverable' : false;
-  });
-  const primaryObjective = deliverableEntry?.text
-    ? `Deliver ${deliverableEntry.text.toLowerCase()} aligned with confirmed client requirements.`
-    : checklist[0]?.text
-      ? checklist[0].text
-      : 'To be confirmed';
+  const primaryObjective =
+    (deliverables.find((c) => typeOf(c.itemId) === 'Deliverable') ?? deliverables[0])?.text ?? 'To be confirmed';
 
   const pagesValue = findResolvedAnswer(/page|sitemap/i) ?? 'To be confirmed';
-  const deadlineValue =
-    findResolvedAnswer(/deadline|delivery date|launch|timeline/i) ??
-    findConfirmedMatch(/deadline|october|november|december|january|weeks|days/i)[0] ??
-    'To be confirmed';
-  const contentValue =
-    findResolvedAnswer(/content|copy|text|image|photo/i) ?? 'To be confirmed';
+  const deadlineAnswer = findResolvedAnswer(/deadline|delivery date|launch|timeline/i);
+  const deadlineValue = joined(deadlineAnswer, deadlineAnswer ? [] : ofType('Date'));
+  const contentAnswer = findResolvedAnswer(/content|copy|text|image|photo/i);
+  const contentValue = joined(contentAnswer, ofType('Responsibility'));
   const criteriaValue =
     findResolvedAnswer(/completion|criteria|sign[- ]?off|accept/i) ??
     'To be confirmed';
   const styleValue =
     findResolvedAnswer(/style|design/i) ?? 'To be confirmed';
-  const budgetValue =
-    findResolvedAnswer(/budget|price|cost/i) ??
-    findConfirmedMatch(/budget|inr|usd|\$|₹/i)[0] ??
-    'To be confirmed';
+  const budgetAnswer = findResolvedAnswer(/budget|price|cost/i);
+  const budgetValue = joined(
+    budgetAnswer,
+    // an answered budget replaces the older budget line, other limits stay
+    ofType('Constraint').filter((t) => !budgetAnswer || !/budget|inr|usd|rs\b|\$|₹/i.test(t))
+  );
 
   const builderEdited = activeItems(project).filter(
     (i) => i.provenance === 'builder-edited' && i.commitment !== 'excluded'
@@ -729,7 +728,12 @@ export function buildStructuredBrief(
     (i) =>
       i.provenance === 'client-quoted' &&
       i.reviewStatus === 'pending' &&
-      i.commitment !== 'excluded'
+      i.commitment !== 'excluded' &&
+      !(
+        i.commitment === 'tentative' &&
+        i.linkedDecisionIds.length > 0 &&
+        i.linkedDecisionIds.every((id) => project.decisions.find((d) => d.id === id)?.status === 'resolved')
+      )
   );
 
   const lines: string[] = [
@@ -742,14 +746,9 @@ export function buildStructuredBrief(
     primaryObjective,
     '',
     'Confirmed deliverables:',
-    ...(checklist.length > 0
-      ? checklist.map((c) => `• ${c.text}`)
+    ...(deliverables.length > 0
+      ? deliverables.map((c) => `• ${c.text}`)
       : ['• To be confirmed (review and approve quoted requirements first)']),
-    '',
-    'Functional requirements:',
-    ...(checklist.length > 0
-      ? checklist.map((c) => `• ${c.text}`)
-      : ['• To be confirmed']),
     '',
     `Design preferences: ${styleValue}`,
     `Required pages: ${pagesValue}`,

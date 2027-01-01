@@ -14,7 +14,7 @@ import type {
   EngineResult,
   ProjectState,
 } from '@/lib/contracts';
-import { applyProposal, buildProposalFromReply, resolveDecision } from '@/lib/engine';
+import { applyProposal, buildProposalFromReply, resolveDecision, updateItemManually } from '@/lib/engine';
 import {
   analyseClientReply,
   analyseClientRequest,
@@ -189,6 +189,7 @@ export interface WorkspaceContextValue {
   deleteProject: (projectId: string) => void;
   openProject: (projectId: string, initialSection?: WorkspaceSection) => void;
   openNewAnalysisFromLanding: () => void;
+  pasteFromLanding: () => void;
   openSampleFromLanding: () => void;
 
   busy: boolean;
@@ -504,6 +505,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     window.scrollTo(0, 0);
   }, []);
 
+  const pasteFromLanding = useCallback(() => {
+    const empty = meta.projects.find((p) => !projectsById[p.id] && !p.draftRequestText.trim());
+    if (empty) {
+      openProject(empty.id, 'input');
+      return;
+    }
+    const client = meta.clients[0] ?? createClient('My client');
+    createProject(client.id, 'Untitled project', FOLDER_COLOR_ORDER[meta.projects.length % FOLDER_COLOR_ORDER.length]!);
+    window.scrollTo(0, 0);
+  }, [meta.projects, meta.clients, projectsById, openProject, createClient, createProject]);
+
   const openSampleFromLanding = useCallback(() => {
     const existingSample = meta.projects.find((p) => p.id === SAMPLE_PROJECT_ID);
     if (existingSample) {
@@ -572,9 +584,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadSampleIntoActiveProject = useCallback(() => {
-    if (!activeProjectId) return;
-    const sample = briefSampleState(activeProjectId);
-    persistProject(sample);
+    if (!activeProjectId || projectsById[activeProjectId]) return;
+    const typed = activeMeta?.draftRequestText.trim();
+    if (typed && typed !== briefSampleText.trim() && !window.confirm('Replace the text you typed with the example?')) return;
+    if (!persistProject(briefSampleState(activeProjectId))) return;
     updateActiveMeta((cur) => ({
       ...cur,
       draftRequestText: briefSampleText,
@@ -585,7 +598,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setProposal(null);
     setError(null);
     setSection('analysis');
-  }, [activeProjectId, persistProject, updateActiveMeta]);
+  }, [activeProjectId, activeMeta?.draftRequestText, projectsById, persistProject, updateActiveMeta]);
 
   const analyseRequest = useCallback(
     async (text: string) => {
@@ -634,6 +647,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                   analysisOutdated: false,
                   isSample: false,
                   briefDraft: null,
+                  completedItemIds: [],
+                  checklistOrder: [],
+                  hiddenDecisionIds: [],
+                  questionTextOverrides: {},
+                  questionPriorityOverrides: {},
                   updatedAt: new Date().toISOString(),
                 }
               : p
@@ -774,7 +792,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setError({ message: res.error.message, retryable: false });
         return false;
       }
-      persistProject(res.value);
+      let next = res.value;
+      for (const change of approved.changes) {
+        const id = change.type === 'add_item' ? change.item.id : change.type === 'update_item' ? change.itemId : null;
+        const item = next.items.find((i) => i.id === id);
+        if (!item || item.commitment !== 'confirmed' || item.reviewStatus !== 'pending') continue;
+        if (next.reviewFlags.some((f) => f.itemId === item.id && f.status === 'open')) continue;
+        const reviewed = updateItemManually({ project: next, ...makeStamp(), itemId: item.id, patch: { reviewStatus: 'reviewed' } });
+        if (reviewed.ok) next = reviewed.value;
+      }
+      persistProject(next);
       setProposal(null);
       setError(null);
       if (res.warnings.length > 0) {
@@ -1264,6 +1291,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     deleteProject,
     openProject,
     openNewAnalysisFromLanding,
+    pasteFromLanding,
     openSampleFromLanding,
     busy,
     busyLabel,

@@ -23,7 +23,7 @@ export function Workspace() {
 }
 
 function WorkspaceRouter() {
-  const { screen, openNewAnalysisFromLanding, openSampleFromLanding } = useWorkspaceContext();
+  const { screen, openNewAnalysisFromLanding, pasteFromLanding, openSampleFromLanding } = useWorkspaceContext();
   if (screen === 'landing') {
     return (
       <>
@@ -41,7 +41,7 @@ function WorkspaceRouter() {
             <button type="button" className="lp-cta" onClick={openNewAnalysisFromLanding}><i aria-hidden>↗</i><span>Open the tool</span></button>
           </div>
         </header>
-        <Landing onPaste={openNewAnalysisFromLanding} onExample={openSampleFromLanding} />
+        <Landing onPaste={pasteFromLanding} onExample={openSampleFromLanding} />
       </>
     );
   }

@@ -125,8 +125,10 @@ export function sentenceContextAround(
  */
 export function detectContextualSignals(text: string): ContextualSignal[] {
   const signals: ContextualSignal[] = [];
+  // phones and word processors type ’ where the patterns expect '
+  const plain = text.replace(/[\u2018\u2019]/g, "'");
   for (const { kind, pattern } of CONTEXTUAL_SIGNAL_PATTERNS) {
-    const match = pattern.exec(text);
+    const match = pattern.exec(plain);
     if (match) {
       signals.push({ kind, match: match[0] });
     }

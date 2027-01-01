@@ -54,6 +54,15 @@ describe('saved email', () => {
     expect(parseEmail(Uint8Array.from(eightBit, (ch) => ch.charCodeAt(0)))).toBe('Budget is £500');
     expect(parseEmail(new TextEncoder().encode(mail('text/plain; charset=utf-8', '', 'Budget is ₹500')))).toBe('Budget is ₹500');
   });
+  it('keeps a forwarded message instead of treating it as an old thread', () => {
+    const head = ['From: Client <a@y.com>', 'Date: Mon', 'Subject: Site', 'To: <me@y.com>', '', 'I need a website.'];
+    expect(parseEmail(mail('text/plain', '', '---------- Forwarded message ---------', ...head))).toBe('I need a website.');
+    expect(parseEmail(mail('text/plain', '', 'FYI', 'Begin forwarded message:', '', ...head.map((l) => '> ' + l)))).toBe('FYI\n\nI need a website.');
+    expect(parseEmail(mail('text/plain', '', '________________________________', 'From: a@y.com', 'Sent: Monday', 'Subject: Site', '', 'I need a website.'))).toBe('I need a website.');
+  });
+  it('keeps an answer written under the quote', () => {
+    expect(parseEmail(mail('text/plain', '', 'On Tue, you wrote:', '> How many pages?', 'Five pages.'))).toBe('Five pages.');
+  });
   it('does not mistake a note that starts with "To:" for an email', () => {
     expect(looksLikeEmail('To: build\nwebsite for bakery\n\nBudget 10k')).toBe(false);
     expect(looksLikeEmail('From: a@x.com\nSubject: Logo\n\nHi')).toBe(true);

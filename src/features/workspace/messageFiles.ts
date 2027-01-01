@@ -126,13 +126,37 @@ export function looksLikeEmail(raw: string): boolean {
 export function parseEmail(raw: string | Uint8Array): string {
   const binary = typeof raw !== 'string';
   const source = typeof raw === 'string' ? raw : Array.from(raw, (b) => String.fromCharCode(b)).join('');
-  const all = plainText(source.replace(/\r\n?/g, '\n'), binary).split('\n');
+  return newestMessage(plainText(source.replace(/\r\n?/g, '\n'), binary).split('\n'));
+}
+
+const FORWARD = /^(?:-{2,}\s*forwarded message\s*-{2,}|begin forwarded message:)$/i;
+const HEADER = /^(?:from|sent|date|to|cc|subject|reply-to):(?:\s|$)/i;
+
+/** Drops the older thread. A forwarded message is kept, without its header block. */
+function newestMessage(all: string[]): string {
   const lines: string[] = [];
-  for (const [i, line] of all.entries()) {
+  const written = () => lines.some((l) => l.trim());
+  for (let i = 0; i < all.length; i++) {
+    const line = all[i]!;
     const t = line.trim();
-    // where the older thread starts: "On … wrote:", "Original Message", or Outlook's line and From/Sent block
-    if (/^(?:on .+wrote:|-{2,}\s*original message\s*-{2,}|_{10,})$/i.test(t)) break;
-    if (/^from:\s/i.test(t) && all.slice(i + 1, i + 4).some((next) => /^(?:sent|date):\s/i.test(next.trim()))) break;
+    const forward = FORWARD.test(t);
+    const marker = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i.test(t);
+    const headers = /^from:\s/i.test(t) && all.slice(i + 1, i + 4).some((next) => /^(?:sent|date):\s/i.test(next.trim()));
+    // nothing written above it, so what follows is the message itself (Outlook forward)
+    if (forward || ((marker || headers) && !written())) {
+      let j = headers ? i : i + 1;
+      // Apple Mail quotes the forwarded message with ">"
+      const rest = all.slice(j).map((l) => (forward ? l.replace(/^(?:>\s?)+/, '') : l));
+      j = 0;
+      while (j < rest.length && (!rest[j]!.trim() || HEADER.test(rest[j]!.trim()))) j++;
+      return [lines.join('\n').trim(), newestMessage(rest.slice(j))].filter(Boolean).join('\n\n');
+    }
+    if (marker || headers) break;
+    // "On … wrote:" ends the message, unless the answer is written under the quote
+    if (/^on .+wrote:$/i.test(t)) {
+      if (written()) break;
+      continue;
+    }
     if (!line.startsWith('>')) lines.push(line);
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();

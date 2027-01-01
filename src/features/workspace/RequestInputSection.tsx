@@ -112,7 +112,7 @@ export function RequestInputSection() {
                     Try again
                   </button>
                 )}
-                {error.canOfferSample && (
+                {error.canOfferSample && !activeProject && (
                   <button
                     type="button"
                     onClick={loadSampleIntoActiveProject}
@@ -126,14 +126,16 @@ export function RequestInputSection() {
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={loadSampleIntoActiveProject}
-              className="br-btn-outline"
-            >
-              Try example
-            </button>
+            {activeProject ? <span /> : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={loadSampleIntoActiveProject}
+                className="br-btn-outline"
+              >
+                Try example
+              </button>
+            )}
 
             <div className="flex items-center gap-2.5">
               {busy && (

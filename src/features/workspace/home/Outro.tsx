@@ -5,7 +5,7 @@ import './outro.css';
 import type { SectionProps } from './types';
 import { useProgress } from './useProgress';
 
-const REPO = 'https://github.com/P0ler/briefready';
+const REPO = 'https://github.com/adisyadav/briefready';
 
 const FAQ = [
   ['What does the AI do here?', 'It reads the client’s message and proposes points, each with a quote, plus questions to ask. It decides nothing: a point counts as agreed only after you accept it.'],

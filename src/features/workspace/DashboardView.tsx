@@ -2,6 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import {
+  ClientAvatar,
+  DashboardHeroShapes,
+  NewProjectFolderCard,
+  SidebarShapeCluster,
+} from '@/components/ui';
+import {
   ArrowUpRightIcon,
   FolderIcon,
   HomeIcon,
@@ -96,23 +102,22 @@ export function DashboardView() {
   }
 
   return (
-    <div className="br-fade-in flex min-h-dvh flex-col bg-[#FAF9FE] text-[#1A1B1F]">
-      {/* Top Header matching approved screenshot */}
-      <header className="sticky top-0 z-30 border-b border-[#DDD9CE] bg-[#FAF9FE]">
+    <div className="br-dashboard br-fade-in flex min-h-dvh flex-col bg-[var(--dash-canvas-bg)] text-[#1A1B1F]">
+      {/* Top Header matching approved visual reference */}
+      <header className="br-dash-header sticky top-0 z-30">
         <div className="mx-auto flex max-w-[92rem] flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F] hover:text-[#002555]"
+              className="br-heading min-h-[44px] cursor-pointer text-[22px] font-bold tracking-tight text-[#1A1B1F] hover:opacity-75"
             >
               briefready.
             </button>
-            <span className="hidden h-5 w-px bg-[#DDD9CE] sm:inline-block" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setScreen('landing')}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#43474F] transition-colors hover:bg-[#F7F5F0] hover:text-[#002555]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#2E332E] transition-colors hover:bg-black/5 hover:text-[#1A1B1F]"
             >
               <HomeIcon size={15} />
               <span>Home</span>
@@ -120,7 +125,7 @@ export function DashboardView() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <label className="br-btn-outline cursor-pointer">
+            <label className="br-dash-outline-pill cursor-pointer">
               <UploadIcon size={15} />
               <span className="hidden sm:inline">Import JSON</span>
               <input
@@ -140,7 +145,7 @@ export function DashboardView() {
                 setNewClientName('');
                 setNewClientOpen(true);
               }}
-              className="br-btn-navy"
+              className="br-dash-cta-pill"
             >
               <PlusIcon size={15} />
               New client
@@ -173,113 +178,121 @@ export function DashboardView() {
         </div>
       )}
 
-      {/* Main Two-Column Dashboard matching screenshot */}
+      {/* Main Two-Column Dashboard matching approved visual reference */}
       <div className="mx-auto grid w-full max-w-[92rem] flex-1 md:grid-cols-[276px_1fr]">
-        {/* Left Sidebar — YOUR CLIENTS */}
+        {/* Left Sidebar — Clients */}
         <aside
           aria-label="Clients"
-          className="border-b border-[#DDD9CE] bg-[#F7F5F0]/75 p-5 md:border-b-0 md:border-r"
+          className="br-dash-sidebar flex flex-col overflow-hidden border-b md:border-b-0 md:border-r"
         >
-          <p className="text-[12px] font-semibold text-[#43474F]">
-            Clients
-          </p>
+          <div className="p-5 pb-4">
+            <p className="text-[13px] font-semibold text-[#1A1B1F]">
+              Clients
+            </p>
 
-          {/* Search Clients */}
-          <div className="relative mt-3">
-            <SearchIcon
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#43474F]"
-            />
-            <input
-              type="search"
-              value={clientSearch}
-              onChange={(e) => setClientSearch(e.target.value)}
-              placeholder="Search clients…"
-              aria-label="Search clients"
-              className="br-input br-input-search py-2 pr-3 text-sm"
-            />
+            {/* Search Clients */}
+            <div className="relative mt-3">
+              <SearchIcon
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#525652]"
+              />
+              <input
+                type="search"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                placeholder="Search clients…"
+                aria-label="Search clients"
+                className="br-input br-input-search rounded-xl border-[#D9DBD5] bg-white py-2 pr-3 text-sm"
+              />
+            </div>
+
+            <ul className="mt-4 space-y-2.5">
+              {filteredClients.map((client, clientIdx) => {
+                const isSelected = selectedClient?.id === client.id;
+                const count = countForClient(client.id);
+                return (
+                  <li key={client.id}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      data-selected={isSelected}
+                      onClick={() => selectClient(client.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          selectClient(client.id);
+                        }
+                      }}
+                      className="br-dash-client-row group flex cursor-pointer items-center justify-between gap-2 rounded-2xl px-3.5 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ClientAvatar
+                          name={client.name}
+                          index={clientIdx}
+                          selected={isSelected}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-[15px] font-semibold text-[#1A1B1F]">
+                            {client.name}
+                          </p>
+                          <p
+                            className={`text-[13px] ${
+                              isSelected
+                                ? 'text-[var(--dash-selected-muted)]'
+                                : 'text-[#525652]'
+                            }`}
+                          >
+                            {count} {count === 1 ? 'project' : 'projects'}
+                          </p>
+                        </div>
+                      </div>
+                      <DropdownMenu
+                        label={`Manage ${client.name}`}
+                        trigger={<MoreHorizontalIcon size={15} />}
+                      >
+                        {(close) => (
+                          <>
+                            <MenuItem
+                              onClick={() => {
+                                close();
+                                setEditingClient(client);
+                                setEditClientName(client.name);
+                              }}
+                            >
+                              <PencilIcon size={14} /> Rename client
+                            </MenuItem>
+                            <MenuItem
+                              danger
+                              onClick={() => {
+                                close();
+                                setDeletingClient(client);
+                              }}
+                            >
+                              <TrashIcon size={14} /> Delete client
+                            </MenuItem>
+                          </>
+                        )}
+                      </DropdownMenu>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {filteredClients.length === 0 && (
+              <p className="mt-4 rounded-xl border border-dashed border-[#C7CCC3] p-4 text-center text-sm text-[#4A5349]">
+                {clients.length ? 'No matching clients.' : 'No clients yet.'}
+              </p>
+            )}
           </div>
 
-          <ul className="mt-4 space-y-2">
-            {filteredClients.map((client) => {
-              const isSelected = selectedClient?.id === client.id;
-              const count = countForClient(client.id);
-              return (
-                <li key={client.id}>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => selectClient(client.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        selectClient(client.id);
-                      }
-                    }}
-                    className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl px-4 py-3 transition-colors ${
-                      isSelected
-                        ? 'bg-[#D8E2FE] text-[#002555]'
-                        : 'bg-[#FFFFFF]/80 text-[#1A1B1F] hover:bg-[#FFFFFF]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p
-                        className={`truncate text-[15px] font-semibold ${
-                          isSelected ? 'text-[#002555]' : 'text-[#1A1B1F]'
-                        }`}
-                      >
-                        {client.name}
-                      </p>
-                      <p
-                        className={`text-[13px] ${
-                          isSelected ? 'text-[#002555]/80' : 'text-[#43474F]'
-                        }`}
-                      >
-                        {count} {count === 1 ? 'project' : 'projects'}
-                      </p>
-                    </div>
-                    <DropdownMenu
-                      label={`Manage ${client.name}`}
-                      trigger={<MoreHorizontalIcon size={15} />}
-                    >
-                      {(close) => (
-                        <>
-                          <MenuItem
-                            onClick={() => {
-                              close();
-                              setEditingClient(client);
-                              setEditClientName(client.name);
-                            }}
-                          >
-                            <PencilIcon size={14} /> Rename client
-                          </MenuItem>
-                          <MenuItem
-                            danger
-                            onClick={() => {
-                              close();
-                              setDeletingClient(client);
-                            }}
-                          >
-                            <TrashIcon size={14} /> Delete client
-                          </MenuItem>
-                        </>
-                      )}
-                    </DropdownMenu>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          {filteredClients.length === 0 && (
-            <p className="mt-4 rounded-xl border border-dashed border-[#DDD9CE] p-4 text-center text-sm text-[#43474F]">
-              {clients.length ? 'No matching clients.' : 'No clients yet.'}
-            </p>
-          )}
+          <div className="mt-auto hidden pt-6 md:block">
+            <SidebarShapeCluster />
+          </div>
         </aside>
 
         {/* Main Project Folders Grid */}
-        <main className="p-6 sm:p-9">
+        <main className="bg-[var(--dash-canvas-bg)] p-6 sm:px-10 sm:py-9">
           {!selectedClient ? (
             <div className="br-card mx-auto mt-10 max-w-md p-8 text-center">
               <h1 className="text-xl font-bold text-[#1A1B1F]">
@@ -295,47 +308,42 @@ export function DashboardView() {
                   setNewClientName('');
                   setNewClientOpen(true);
                 }}
-                className="br-btn-navy mt-5"
+                className="br-dash-cta-pill mt-5"
               >
                 <PlusIcon size={15} />
                 New client
               </button>
             </div>
           ) : (
-            <div className="mx-auto max-w-4xl">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-[26px] font-semibold leading-tight text-[#1A1B1F] sm:text-[28px]">
+            <div className="mx-auto max-w-5xl">
+              <div className="flex items-start justify-between gap-6">
+                <div className="min-w-0 pt-1">
+                  <h1 className="break-words text-[34px] font-bold leading-[1.06] tracking-[-0.03em] text-[#1A1B1F] sm:text-[44px]">
                     {selectedClient.name}
                   </h1>
-                  <p className="mt-1.5 text-[14px] font-medium text-[#43474F]">
+                  <p className="mt-2 text-[15px] font-medium text-[#4A5349]">
                     Projects
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={openNewProjectModal}
-                  className="br-btn-outline"
-                >
-                  <PlusIcon size={15} />
-                  New project
-                </button>
+                <div className="hidden w-[168px] shrink-0 sm:block lg:w-[208px]">
+                  <DashboardHeroShapes />
+                </div>
               </div>
 
               {visibleProjects.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-[#DDD9CE] bg-[#F7F5F0]/70 p-10 text-center">
+                <div className="mt-6 rounded-2xl border border-dashed border-[#C7CCC3] bg-[#F1F2EF] p-10 text-center">
                   <p className="font-semibold text-[#1A1B1F]">
                     No projects for {selectedClient.name} yet
                   </p>
-                  <p className="mt-1 text-sm text-[#43474F]">
+                  <p className="mt-1 text-sm text-[#4A5349]">
                     Create a project folder to paste a client request and get a
                     brief backed by the client&apos;s words.
                   </p>
                   <button
                     type="button"
                     onClick={openNewProjectModal}
-                    className="br-btn-navy mt-5"
+                    className="br-dash-cta-pill mt-5"
                   >
                     <PlusIcon size={15} />
                     Create first project
@@ -359,7 +367,7 @@ export function DashboardView() {
                             openProject(folder.id);
                           }
                         }}
-                        className="br-folder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#002555]"
+                        className="br-folder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1A1B1F]"
                       >
                         {/* Raised Folder Tab */}
                         <div
@@ -385,11 +393,11 @@ export function DashboardView() {
                               </span>
                               {folder.isSample && (
                                 <span
-                                  className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                  className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                                   style={{
                                     backgroundColor:
                                       palette.text === '#FFFFFF'
-                                        ? 'rgba(255,255,255,0.2)'
+                                        ? 'rgba(255,255,255,0.22)'
                                         : 'rgba(26,27,31,0.12)',
                                   }}
                                 >
@@ -459,22 +467,22 @@ export function DashboardView() {
                             </div>
                           </div>
 
-                          <div className="mt-6">
+                          <div className="mt-7">
                             <h2
-                              className="truncate text-[19px] font-bold"
+                              className="truncate text-[21px] font-bold tracking-[-0.015em]"
                               style={{ color: palette.text }}
                             >
                               {folder.name}
                             </h2>
                             <div
-                              className="mt-1.5 flex items-center justify-between gap-2 text-[13px] font-medium"
+                              className="mt-1.5 flex items-center justify-between gap-2 text-[13.5px] font-medium"
                               style={{ color: palette.muted }}
                             >
                               <span className="inline-flex items-center gap-1">
                                 Open project
                                 <ArrowUpRightIcon size={14} />
                               </span>
-                              <span className="text-[12px] opacity-85">
+                              <span className="text-[12.5px] opacity-90">
                                 {analysed ? 'Brief ready' : 'New request'}
                               </span>
                             </div>
@@ -483,6 +491,8 @@ export function DashboardView() {
                       </div>
                     );
                   })}
+
+                  <NewProjectFolderCard onClick={openNewProjectModal} />
                 </div>
               )}
             </div>

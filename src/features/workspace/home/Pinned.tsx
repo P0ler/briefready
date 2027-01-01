@@ -59,8 +59,8 @@ export function Pinned({ demo }: SectionProps) {
     { name: 'Confirmed', means: 'Said clearly, with a quote', example: title('confirmed'), color: 'lime' },
     { name: 'Unclear', means: 'Said, but still open', example: title('unclear'), color: 'sand' },
     { name: 'Missing', means: 'Not mentioned at all', example: missingDecisions(demo)[0]?.title, color: 'coral' },
-    { name: 'Excluded', means: 'They said no to it', example: title('excluded'), color: 'steel' },
-    { name: 'Suggested', means: 'An idea from the AI', example: suggestions(demo)[0]?.title, color: 'sky' },
+    { name: 'Excluded', means: 'They said no. Listed separately', example: title('excluded'), color: 'steel' },
+    { name: 'Suggested', means: 'An AI idea. Listed separately', example: suggestions(demo)[0]?.title, color: 'sky' },
   ];
 
   return (
@@ -108,7 +108,7 @@ export function Pinned({ demo }: SectionProps) {
               </li>
             ))}
           </ul>
-          <p className="p-stat p-stat-a"><b>5</b> kinds of point</p>
+          <p className="p-stat p-stat-a"><b>3+2</b> kinds of point</p>
           <p className="p-stat p-stat-b"><b>1</b> rule</p>
           <p className="p-stat p-stat-c">no quote,<br />no Confirmed</p>
         </div>

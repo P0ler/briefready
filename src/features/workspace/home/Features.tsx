@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { ProjectState } from '@/lib/contracts';
 import { buildProposalFromReply, compileArtifacts, updateItemManually } from '@/lib/engine';
-import { Tag, type Category } from '@/components/ui';
+import type { Category } from '@/components/ui';
 import { exampleReplyDraft, exampleReplySource } from '../example';
-import { activeItems, categoryOf, hasOpenFlag, highlightsFor, missingDecisions, suggestions } from '../selectors';
+import { activeItems, categoryOf, hasOpenFlag, highlightsFor, missingDecisions, resolveDecisionPriority, suggestions } from '../selectors';
 import type { SectionProps } from './types';
 import { useProgress } from './useProgress';
 import './features.css';
@@ -26,8 +26,8 @@ export function Features({ demo }: SectionProps) {
 
 const CARDS = [
   { color: '--coral', title: 'See the words behind every point', text: 'Each point keeps the exact phrase it came from, marked in your client’s message.', list: ['Quotes, not guesses', 'Checked by plain code, not by AI', 'No matching quote, no agreed point'], Mock: Message },
-  { color: '--sage', title: 'Tell a yes from a maybe', text: 'Every point gets one of five labels, so a passing thought never turns into a promise.', list: ['Confirmed and unclear', 'Missing and excluded', 'Suggestions kept apart'], Mock: Points },
-  { color: '--sky', title: 'Ask what blocks the price first', text: 'Open questions are sorted by how much they affect your quote, ready to send.', list: ['Price blockers on top', 'Note the answers you already know', 'Copy the questions as one message'], Mock: Questions },
+  { color: '--sage', title: 'Tell a yes from a maybe', text: 'Points are shown as Confirmed, Unclear or Missing, so a passing thought never turns into a promise.', list: ['Three groups up front', 'What the client refused, listed separately', 'AI suggestions kept apart'], Mock: Points },
+  { color: '--sky', title: 'Ask what blocks the price first', text: 'Open questions are marked High, Medium or Low, with price blockers first.', list: ['High priority on top', 'Note the answers you already know', 'Copy the questions as one message'], Mock: Questions },
   { color: '--lime', title: 'Approve every change yourself', text: 'Paste the client’s reply and see what it changes. Nothing moves until you say so.', list: ['Old wording next to new', 'A quote with each change', 'Untick what you don’t want'], Mock: Changes },
   { color: '--steel', title: 'Leave with a brief you can send', text: 'Accepted points become plain text you can reword, copy and paste anywhere.', list: ['Editable project brief', 'Deliverables checklist', 'What is not included'], Mock: Brief },
 ];
@@ -85,32 +85,42 @@ function Message({ demo }: { demo: ProjectState }) {
     parts.push(source.text.slice(at, h.start), <mark key={h.start} className={`f-mark cat-${h.category}`}>{source.text.slice(h.start, h.end)}</mark>);
     at = h.end;
   }
-  return <Panel title="Client message"><p className="f-message">{parts}{source.text.slice(at)}</p></Panel>;
+  return <Panel title="Original request"><p className="f-message">{parts}{source.text.slice(at)}</p></Panel>;
 }
 
+// The next mocks copy what the dashboard shows: three category cards, then High / Medium / Low questions.
 function Points({ demo }: { demo: ProjectState }) {
   const items = activeItems(demo);
-  const first = (c: Category) => items.find((i) => categoryOf(demo, i) === c)?.title;
-  const rows: [Category, string | undefined][] = [
-    ['confirmed', first('confirmed')], ['unclear', first('unclear')], ['missing', missingDecisions(demo)[0]?.question],
-    ['excluded', first('excluded')], ['suggested', suggestions(demo)[0]?.title],
+  const missing = missingDecisions(demo);
+  const of = (c: Category) => items.filter((i) => categoryOf(demo, i) === c);
+  const groups: [Category, string, number, string | undefined][] = [
+    ['unclear', 'Unclear', of('unclear').length, of('unclear')[0]?.title],
+    ['confirmed', 'Confirmed', of('confirmed').length, of('confirmed')[0]?.title],
+    ['missing', 'Missing', missing.length, missing[0]?.question],
   ];
   return (
-    <Panel title="Points">
-      <ul className="f-rows">{rows.map(([c, title]) => title && <li key={c} className="f-row"><Tag category={c} /><b>{title}</b></li>)}</ul>
+    <Panel title="Requirement analysis">
+      <ul className="f-cats">{groups.map(([c, name, count]) => <li key={c} className={`cat-${c}`}><b>{name}</b><span>{count} {count === 1 ? 'item' : 'items'}</span></li>)}</ul>
+      <ul className="f-rows">{groups.map(([c, name, , title]) => title && <li key={c} className="f-row"><span className={`tag cat-${c}`}>{name}</span><b>{title}</b></li>)}</ul>
+      <p className="f-aside">Also listed separately: Excluded ({of('excluded').length}) · Suggestions ({suggestions(demo).length})</p>
     </Panel>
   );
 }
 
-const IMPACT = { 'quote-blocking': ['Blocks your price quote', 'missing'], 'effort-shaping': ['Changes the effort', 'unclear'], detail: ['Small detail', 'suggested'] } as const;
-
 function Questions({ demo }: { demo: ProjectState }) {
-  const out = compileArtifacts(demo);
+  const order = { high: 0, medium: 1, low: 2 };
+  const questions = demo.decisions
+    .filter((d) => d.status === 'open')
+    .map((d) => ({ id: d.id, text: d.question, priority: resolveDecisionPriority(demo, d) }))
+    .sort((x, y) => order[x.priority] - order[y.priority]);
   return (
-    <Panel title="Questions for the client">
+    <Panel title="Questions for client">
       <ol className="f-rows">
-        {out.ok && out.value.questions.slice(0, 3).map((q) => (
-          <li key={q.decisionId}><span className={`tag cat-${IMPACT[q.impact][1]}`}>{IMPACT[q.impact][0]}</span><b>{q.text}</b></li>
+        {questions.slice(0, 3).map((q) => (
+          <li key={q.id} className="f-q" data-priority={q.priority}>
+            <b>{q.text}</b>
+            <span className="f-chips"><span className="f-prio">{q.priority[0]!.toUpperCase() + q.priority.slice(1)}</span><span className="f-answer">Record answer</span></span>
+          </li>
         ))}
       </ol>
     </Panel>
@@ -121,19 +131,20 @@ function Changes({ demo }: { demo: ProjectState }) {
   const rows = useMemo(() => {
     const built = buildProposalFromReply({ project: demo, source: exampleReplySource(demo.updatedAt), replyDraft: exampleReplyDraft(demo), proposalId: 'home' });
     return !built.ok ? [] : built.value.changes.flatMap((c) => {
-      if (c.type === 'add_item') return [{ label: 'Added', before: '', title: c.item.title }];
-      if (c.type === 'update_item') return [{ label: 'Revised', before: demo.items.find((i) => i.id === c.itemId)?.title, title: c.next.title }];
-      if (c.type === 'resolve_decision') return [{ label: 'Answered', before: '', title: `${demo.decisions.find((d) => d.id === c.decisionId)?.title}: ${c.nextAnswer.text}` }];
+      if (c.type === 'add_item') return [{ label: 'Added', before: '', title: c.item.title, quote: c.item.evidence[0]?.quote }];
+      if (c.type === 'update_item') return [{ label: 'Revised', before: demo.items.find((i) => i.id === c.itemId)?.title, title: c.next.title, quote: c.next.evidence?.[0]?.quote }];
+      if (c.type === 'resolve_decision') return [{ label: 'Answered', before: '', title: `${demo.decisions.find((d) => d.id === c.decisionId)?.title}: ${c.nextAnswer.text}`, quote: c.nextAnswer.evidence?.[0]?.quote }];
       return [];
     });
   }, [demo]);
   return (
-    <Panel title="Changes in the reply">
+    <Panel title="Review proposed changes">
       <ul className="f-rows">
         {rows.map((r) => (
-          <li key={r.label} className="f-change"><i aria-hidden="true" /><div><small>{r.label}</small>{r.before && <del>{r.before}</del>}<b>{r.title}</b></div></li>
+          <li key={r.label} className="f-change"><i aria-hidden="true" /><div><small>{r.label}</small>{r.before && <del>{r.before}</del>}<b>{r.title}</b>{r.quote && <small>Client quote: “{r.quote}”</small>}</div></li>
         ))}
       </ul>
+      <p className="f-actions"><span>Approve {rows.length} {rows.length === 1 ? 'change' : 'changes'}</span></p>
     </Panel>
   );
 }
@@ -152,8 +163,9 @@ function Brief({ demo }: { demo: ProjectState }) {
   return (
     <Panel title="Project brief">
       <div className="f-brief">
-        {blocks.slice(0, 4).map(([head, ...lines]) => <div key={head}><strong>{head}</strong>{lines.map((l) => <p key={l}>{l}</p>)}</div>)}
+        {blocks.slice(0, 3).map(([head, ...lines]) => <div key={head}><strong>{head}</strong>{lines.map((l) => <p key={l}>{l}</p>)}</div>)}
       </div>
+      <p className="f-actions"><span>Copy brief</span></p>
     </Panel>
   );
 }
@@ -164,7 +176,7 @@ const part = (from: string, i = 0) => ({ style: css({ '--from': from, '--i': i }
 const GROUPS: { tag: string; line: string; tiles: [string, string, ReactNode][] }[] = [
   { tag: 'Read', line: 'Turn a message into a brief', tiles: [
     ['Quote check', '--sky', <>{[0, 100].map((x, i) => <path key={x} d={`M${x} 100V45A45 45 0 0 1 ${x + 45} 0h40v35a20 20 0 0 0-20 20h20v45z`} {...part(`translateY(${i ? 45 : -45}%)`, i)} />)}</>],
-    ['Five labels', '--steel', <><circle cx="24" cy="76" r="24" {...part('translateY(-52px)')} /><path d="M52 100V52h44v48z" {...part('translateY(-26px)', 1)} /><path d="m126 48 26 26-26 26-26-26z" {...part('translateY(-52px) rotate(90deg)', 2)} /><path d="M156 100a24 24 0 0 1 48 0z" {...part('translateY(-26px) rotate(180deg)', 3)} /><path d="m208 100 24-48 24 48z" {...part('translateY(-52px)', 4)} /></>],
+    ['Clear labels', '--steel', <><circle cx="24" cy="76" r="24" {...part('translateY(-52px)')} /><path d="M52 100V52h44v48z" {...part('translateY(-26px)', 1)} /><path d="m126 48 26 26-26 26-26-26z" {...part('translateY(-52px) rotate(90deg)', 2)} /><path d="M156 100a24 24 0 0 1 48 0z" {...part('translateY(-26px) rotate(180deg)', 3)} /><path d="m208 100 24-48 24 48z" {...part('translateY(-52px)', 4)} /></>],
     ['Editable brief', '--coral', <>{[170, 120, 150, 70].map((w, i) => <rect key={w} y={i * 26} width={w} height="20" {...part(`translateX(${i % 2 ? 40 : -14}px) scaleX(${i % 2 ? 1.3 : 0.6})`, i)} />)}</>],
     ['Deliverables checklist', '--lime', <><path d="m0 52 22-22 30 30-22 22z" {...part('translate(-12px,-24px)')} /><path d="m30 82 80-80 22 22-80 80z" {...part('translate(34px,-10px)', 1)} /></>],
   ] },

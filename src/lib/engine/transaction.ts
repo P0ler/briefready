@@ -83,6 +83,10 @@ export function commitTransaction(
 
   const finalState: ProjectState = {
     ...withGaps,
+    reviewFlags:
+      propagated.value.conflictFlags.length > 0
+        ? [...withGaps.reviewFlags, ...propagated.value.conflictFlags]
+        : withGaps.reviewFlags,
     revisions: [...previous.revisions, revision],
   };
 

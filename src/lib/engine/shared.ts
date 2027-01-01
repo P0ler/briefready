@@ -777,6 +777,97 @@ export function isBlockedByUnresolvedBudgetConflict(
 }
 
 /**
+ * Generalized structural conflict isolation (P2 / P13).
+ *
+ * Isolates an active `confirmed` item if:
+ * 1. `getBudgetConflictStatus` detects a budget conflict (open or superseded), OR
+ * 2. It belongs to a multi-item conflict cluster: a `tension` (or `ambiguity`
+ *    presenting competing items) decision linking >= 2 active non-excluded items.
+ *    When open, all cluster items are `"unresolved"`. When resolved with an
+ *    option label matching a different cluster item, losing items are `"superseded"`.
+ *
+ * Conservative by design: a confirmed parent deliverable linked 1-to-1 to an
+ * open implementation-choice decision (e.g., "SMS vs. WhatsApp reminders")
+ * has < 2 linked active items and remains `"none"`.
+ */
+export function getItemConflictStatus(
+  item: Item,
+  state: Pick<
+    import("@/lib/contracts").ProjectState,
+    "items" | "decisions" | "dependencies"
+  >
+): BudgetConflictStatus {
+  const budgetStatus = getBudgetConflictStatus(item, state);
+  if (budgetStatus !== "none") return budgetStatus;
+  if (item.lifecycle !== "active" || item.commitment !== "confirmed") {
+    return "none";
+  }
+
+  for (const decision of state.decisions) {
+    if (decision.origin !== "tension" && decision.origin !== "ambiguity") {
+      continue;
+    }
+    const isItemLinked =
+      item.linkedDecisionIds.includes(decision.id) ||
+      decision.linkedItemIds.includes(item.id);
+    if (!isItemLinked) continue;
+
+    // Collect distinct active non-excluded items linked to this decision.
+    const clusterItems = state.items.filter(
+      (other) =>
+        other.lifecycle === "active" &&
+        other.commitment !== "excluded" &&
+        (other.linkedDecisionIds.includes(decision.id) ||
+          decision.linkedItemIds.includes(other.id))
+    );
+    if (clusterItems.length < 2) continue;
+
+    // For `ambiguity` (as opposed to explicit `tension`), require either
+    // competing amounts or option labels matching multiple cluster items so
+    // complementary requirements linked to a shared clarification stay confirmed.
+    if (decision.origin === "ambiguity") {
+      const amounts = new Set<string>();
+      for (const opt of decision.options) {
+        for (const a of extractNormalizedAmounts(opt.label)) amounts.add(a);
+      }
+      const optionTokens = decision.options.map((opt) =>
+        getContentTokens(opt.label)
+      );
+      const matchedItems = clusterItems.filter((ci) => {
+        const text = `${ci.title} ${ci.description}`.toLowerCase();
+        return optionTokens.some(
+          (toks) => toks.length > 0 && toks.every((t) => text.includes(t))
+        );
+      });
+      if (amounts.size < 2 && matchedItems.length < 2) {
+        continue;
+      }
+    }
+
+    if (decision.status === "open") {
+      return "unresolved";
+    }
+    if (decision.status === "resolved" && decision.answer) {
+      const answerTokens = getContentTokens(decision.answer.text);
+      if (answerTokens.length > 0) {
+        const itemText = `${item.title} ${item.description}`.toLowerCase();
+        const itemMatches = answerTokens.every((t) => itemText.includes(t));
+        const otherMatches = clusterItems.some((other) => {
+          if (other.id === item.id) return false;
+          const otherText = `${other.title} ${other.description}`.toLowerCase();
+          return answerTokens.every((t) => otherText.includes(t));
+        });
+        if (!itemMatches && otherMatches) {
+          return "superseded";
+        }
+      }
+    }
+  }
+
+  return "none";
+}
+
+/**
  * Determines provenance after a builder edit. Modifying any semantic field
  * (`title`, `description`, `commitment`, or `specStatus`) switches provenance
  * to `"builder-edited"` so builder-altered requirements never retain

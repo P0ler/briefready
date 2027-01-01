@@ -4,6 +4,7 @@ import type {
   EngineResult,
   Item,
   ProjectState,
+  ReviewFlag,
   StateChange,
 } from "@/lib/contracts";
 import { validateProjectState } from "./integrity";
@@ -127,11 +128,38 @@ function validateDependencyGraph(
 export function propagateDependenciesInternal(
   state: ProjectState,
   previousState?: ProjectState
-): EngineResult<{ state: ProjectState; changes: StateChange[]; warnings: string[] }> {
+): EngineResult<{
+  state: ProjectState;
+  changes: StateChange[];
+  warnings: string[];
+  conflictFlags: ReviewFlag[];
+}> {
   const graphCheck = validateDependencyGraph(state);
   if (!graphCheck.ok) return graphCheck;
 
   const warnings: string[] = [];
+  const conflictFlags: ReviewFlag[] = [];
+  const pushConflictFlag = (
+    itemId: string | null,
+    decisionId: string | null,
+    reason: string
+  ) => {
+    const exists =
+      state.reviewFlags.some(
+        (f) => f.status === "open" && f.itemId === itemId && f.reason === reason
+      ) ||
+      conflictFlags.some((f) => f.itemId === itemId && f.reason === reason);
+    if (!exists) {
+      conflictFlags.push({
+        id: `flag_dep_${itemId ?? decisionId ?? "graph"}_${conflictFlags.length + 1}`,
+        itemId,
+        decisionId,
+        reason,
+        status: "open",
+        kind: "conflict",
+      });
+    }
+  };
   const allEffects = state.dependencies.flatMap((d) => d.effects);
   const governedTargets = new Set(
     allEffects
@@ -253,14 +281,79 @@ export function propagateDependenciesInternal(
     }
   }
 
+  // Track trigger decisions that transitioned from resolved -> open in this transaction.
+  const reopenedTriggerIds = new Set<string>();
+  if (previousState) {
+    for (const prevDec of previousState.decisions) {
+      const currDec = decisions.find((d) => d.id === prevDec.id);
+      if (prevDec.status === "resolved" && currDec && currDec.status === "open") {
+        reopenedTriggerIds.add(prevDec.id);
+      }
+    }
+  }
+
   const items: Item[] = state.items.map((item) => {
-    if (item.lifecycle === "superseded") return item;
     if (!governedTargets.has(item.id)) return item;
-    // Never reactivate a manually deactivated item even when governed by a rule.
+    if (item.lifecycle === "superseded") {
+      const blockingDep = state.dependencies.find(
+        (dep) =>
+          isConditionSatisfied(dep, decisions) &&
+          dep.effects.some(
+            (e) => e.targetType === "item" && e.targetId === item.id && e.action === "activate"
+          )
+      );
+      if (blockingDep) {
+        const msg = `Superseded item "${item.title}" cannot be reactivated automatically by a dependency rule.`;
+        warnings.push(msg);
+        pushConflictFlag(item.id, blockingDep.triggerDecisionId, msg);
+      }
+      return item;
+    }
+    // Never reactivate a manually deactivated item even when governed by a rule,
+    // and surface a persistent conflict flag when a satisfied decision expects it active.
     if (item.lifecycle === "inactive" && item.deactivationOrigin === "manual") {
+      const blockingDep = state.dependencies.find(
+        (dep) =>
+          isConditionSatisfied(dep, decisions) &&
+          dep.effects.some(
+            (e) => e.targetType === "item" && e.targetId === item.id && e.action === "activate"
+          )
+      );
+      if (blockingDep) {
+        const trigger = decisions.find((d) => d.id === blockingDep.triggerDecisionId);
+        const msg = `Manual deactivation on "${item.title}" blocks activation required by decision "${trigger?.title ?? blockingDep.triggerDecisionId}". Reactivate manually to restore it.`;
+        warnings.push(msg);
+        pushConflictFlag(item.id, blockingDep.triggerDecisionId, msg);
+      }
       return item;
     }
     const shouldBeOff = offTargets.has(item.id);
+    // Preserve independently client-confirmed active items when an upstream
+    // trigger decision reopens, persisting a conflict gate for review instead
+    // of silently deactivating agreed scope.
+    if (
+      shouldBeOff &&
+      item.lifecycle === "active" &&
+      item.provenance === "client-quoted" &&
+      item.commitment === "confirmed" &&
+      item.reviewStatus === "reviewed" &&
+      reopenedTriggerIds.size > 0
+    ) {
+      const triggerDep = state.dependencies.find(
+        (dep) =>
+          reopenedTriggerIds.has(dep.triggerDecisionId) &&
+          dep.effects.some(
+            (e) => e.targetType === "item" && e.targetId === item.id && e.action === "activate"
+          )
+      );
+      if (triggerDep) {
+        const trigger = decisions.find((d) => d.id === triggerDep.triggerDecisionId);
+        const msg = `Upstream decision "${trigger?.title ?? triggerDep.triggerDecisionId}" reopened; independently confirmed item "${item.title}" was kept active for review.`;
+        warnings.push(msg);
+        pushConflictFlag(item.id, triggerDep.triggerDecisionId, msg);
+        return item;
+      }
+    }
     const nextLifecycle: Item["lifecycle"] = shouldBeOff ? "inactive" : "active";
     const nextOrigin =
       nextLifecycle === "inactive"
@@ -271,6 +364,11 @@ export function propagateDependenciesInternal(
       nextOrigin === item.deactivationOrigin
     ) {
       return item;
+    }
+    if (nextLifecycle === "inactive" && item.lifecycle === "active") {
+      warnings.push(
+        `Upstream decision change deactivated dependent item "${item.title}". Review scope if it was confirmed independently.`
+      );
     }
     if (nextOrigin === undefined) {
       const rest = { ...item, lifecycle: nextLifecycle };
@@ -316,6 +414,11 @@ export function propagateDependenciesInternal(
       before.answer !== after.answer ||
       before.deactivationOrigin !== after.deactivationOrigin
     ) {
+      if (after.status === "deactivated" && before.status !== "deactivated") {
+        warnings.push(
+          `Upstream decision change deactivated dependent question "${before.title}".`
+        );
+      }
       if (after.status === "open" && before.status === "resolved") {
         changes.push({
           type: "reopen_decision",
@@ -349,6 +452,7 @@ export function propagateDependenciesInternal(
     state: { ...state, items, decisions },
     changes,
     warnings: [...new Set(warnings)],
+    conflictFlags,
   });
 }
 

@@ -542,6 +542,63 @@ export interface ReopenDecisionInput {
 }
 
 /**
+ * Governed recovery for manually deactivated (`deactivationOrigin: "manual"`)
+ * items. Explicitly clears `deactivationOrigin` and restores `lifecycle: "active"`.
+ * Never resurrects `superseded` (removed) scope.
+ */
+export function reactivateItemManually({
+  project,
+  itemId,
+  now,
+  revisionId,
+}: RemoveItemInput): EngineResult<ProjectState> {
+  const validProject = validateProjectState(project);
+  if (!validProject.ok) return validProject;
+
+  const state = validProject.value;
+  const before = state.items.find((i) => i.id === itemId);
+  if (!before) {
+    return fail("NOT_FOUND", `Item "${itemId}" not found.`);
+  }
+  if (before.lifecycle === "superseded") {
+    return fail(
+      "INVALID_TRANSITION",
+      `Superseded item "${itemId}" cannot be reactivated.`
+    );
+  }
+  if (before.lifecycle === "active") {
+    return ok(state);
+  }
+
+  const nextItem: Item = { ...before, lifecycle: "active" };
+  delete nextItem.deactivationOrigin;
+  const items = state.items.map((i) => (i.id === itemId ? nextItem : i));
+
+  const change: StateChange = {
+    type: "update_item",
+    itemId,
+    previous: {
+      lifecycle: before.lifecycle,
+      ...(before.deactivationOrigin !== undefined
+        ? { deactivationOrigin: before.deactivationOrigin }
+        : {}),
+    },
+    next: { lifecycle: "active" },
+  };
+
+  return commitTransaction(
+    state,
+    { items },
+    {
+      changes: [change],
+      summary: `Manually reactivated item "${before.title}".`,
+      now,
+      revisionId,
+    }
+  );
+}
+
+/**
  * Controlled requirement removal. Transitions the target item to `superseded`
  * while preserving the record, its original evidence, and historical references.
  * Does not convert a freelancer removal into a client-confirmed exclusion.

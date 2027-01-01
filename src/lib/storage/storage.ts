@@ -259,6 +259,20 @@ export function saveProject(
           );
         }
       }
+      if (validated.value.version > existing.version && !options.allowOverwrite) {
+        const isAncestor =
+          validated.value.revisions.length >= existing.revisions.length &&
+          existing.revisions.every(
+            (rev, idx) =>
+              canonicalJson(validated.value.revisions[idx]) === canonicalJson(rev)
+          );
+        if (!isAncestor) {
+          return fail(
+            "VERSION_CONFLICT",
+            `Incoming project "${validated.value.id}" (version ${validated.value.version}) has a revision history that diverges from saved version ${existing.version}.`
+          );
+        }
+      }
     }
   } else if (options.expectedVersion !== undefined) {
     return fail(

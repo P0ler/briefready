@@ -459,14 +459,23 @@ export function ClientQuestionsSection() {
                 )}
               </div>
 
-              <textarea
-                rows={4}
-                maxLength={MAX_INPUT}
-                value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Paste your client's email or WhatsApp reply here…"
-                className="br-input resize-y text-[15px]"
-              />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="br-client-reply-input"
+                  className="block text-xs font-semibold text-[#1A1B1F]"
+                >
+                  Client reply message
+                </label>
+                <textarea
+                  id="br-client-reply-input"
+                  rows={4}
+                  maxLength={MAX_INPUT}
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Paste your client's email or WhatsApp reply here…"
+                  className="br-input resize-y text-[15px]"
+                />
+              </div>
 
               {busy && (
                 <p className="text-xs font-medium text-[#1A1B1F]">
@@ -1308,7 +1317,7 @@ export function ClientQuestionsSection() {
                               : [...prev, dec.id]
                           )
                         }
-                        className="mt-0.5 h-4 w-4 accent-[#1A1B1F]"
+                        className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-[#1A1B1F]"
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <p className="font-semibold text-[#1A1B1F]">
@@ -1497,7 +1506,7 @@ function ProposalReviewer({
           const checked = !skippedKeys.includes(row.key);
           const badgeBg =
             row.tone === 'confirmed'
-              ? 'bg-[#E2ECE0] text-[#128770]'
+              ? 'bg-[#E2ECE0] text-[#0B5D4C]'
               : row.tone === 'unclear'
                 ? 'bg-[#FFF0D9] text-[#1A1B1F]'
                 : row.tone === 'missing'
@@ -1524,7 +1533,7 @@ function ProposalReviewer({
                         : [...prev, row.key]
                     )
                   }
-                  className="mt-1 h-4 w-4 accent-[#1A1B1F]"
+                  className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-[#1A1B1F]"
                 />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <span

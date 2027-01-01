@@ -329,8 +329,8 @@ export function DashboardView() {
                     No projects for {selectedClient.name} yet
                   </p>
                   <p className="mt-1 text-sm text-[#43474F]">
-                    Create a colourful project folder to paste a client request
-                    and generate an evidence-backed brief.
+                    Create a project folder to paste a client request and get a
+                    brief backed by the client&apos;s words.
                   </p>
                   <button
                     type="button"

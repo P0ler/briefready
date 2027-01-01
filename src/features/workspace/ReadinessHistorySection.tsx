@@ -41,7 +41,7 @@ export function ReadinessSection() {
   const badgeStyle =
     readiness.statusLabel === 'Ready to quote'
       ? 'bg-[#E2ECE0] text-[#128770]'
-      : readiness.statusLabel === 'Blocked before quoting'
+      : readiness.statusLabel === 'Not ready to quote'
         ? 'bg-[#FCE4DC] text-[#BA1A1A]'
         : 'bg-[#FFF0D9] text-[#9A6300]';
 
@@ -93,7 +93,7 @@ export function ReadinessSection() {
             bg="#E2ECE0"
           />
           <MetricTile
-            label="Quote blockers"
+            label="Critical questions"
             value={readiness.quoteBlockersCount}
             bg="#FCE4DC"
             alert={readiness.quoteBlockersCount > 0}
@@ -104,7 +104,7 @@ export function ReadinessSection() {
             bg="#FFF0D9"
           />
           <MetricTile
-            label="Pending review"
+            label="Awaiting your review"
             value={readiness.confirmedPendingReviewCount}
             bg="#DCE7D9"
           />
@@ -115,7 +115,7 @@ export function ReadinessSection() {
       <div className="br-card bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="br-sub-heading">
-            Decisions blocking quotation ({blockers.length})
+            Questions to resolve before pricing ({blockers.length})
           </h2>
           {blockers.length > 0 && (
             <button
@@ -157,16 +157,16 @@ export function ReadinessSection() {
       {persistentGates.length > 0 && (
         <div
           role="region"
-          aria-label="Persistent review gates"
+          aria-label="Items needing resolution"
           className="br-card border-[#BA1A1A]/35 bg-[#FCE4DC]/45 p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="br-sub-heading">
-                Enforceable review gates ({persistentGates.length})
+                Items needing resolution ({persistentGates.length})
               </h2>
               <p className="br-support mt-0.5">
-                These gates cannot be dismissed or cleared by ordinary review until verified through client evidence.
+                These stay open until resolved through the required review or client confirmation step.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -192,9 +192,9 @@ export function ReadinessSection() {
               const kind = classifyReviewFlagKind(flag);
               const label =
                 kind === 'authorization-hold'
-                  ? 'Authorization hold'
+                  ? 'Confirmation required'
                   : kind === 'conditional-scope'
-                    ? 'Conditional scope'
+                    ? 'Requirements with conditions'
                     : 'Conflict';
               return (
                 <li
@@ -234,7 +234,7 @@ export function ReadinessSection() {
                 </p>
                 {readiness.pendingDeferredChangesCount > 0 && (
                   <p className="br-support">
-                    {readiness.pendingDeferredChangesCount} deferred{' '}
+                    {readiness.pendingDeferredChangesCount} pending{' '}
                     {readiness.pendingDeferredChangesCount === 1
                       ? 'change awaits'
                       : 'changes await'}{' '}
@@ -263,11 +263,11 @@ export function ReadinessSection() {
             <div className="mt-3 space-y-2 border-t border-[#E4E5E0] pt-3">
               {readiness.invalidatedChangesCount > 0 && (
                 <p className="rounded-xl bg-[#FCE4DC] px-4 py-2.5 text-[13px] font-medium text-[#BA1A1A]">
-                  {readiness.invalidatedChangesCount} deferred{' '}
+                  {readiness.invalidatedChangesCount} pending{' '}
                   {readiness.invalidatedChangesCount === 1
-                    ? 'change was'
-                    : 'changes were'}{' '}
-                  invalidated after target requirements changed.
+                    ? 'change is'
+                    : 'changes are'}{' '}
+                  outdated after target requirements changed.
                 </p>
               )}
               {advisoryFlags.map((f) => (
@@ -375,7 +375,7 @@ export function RequirementHistorySection() {
       {/* Superseded Requirements (Removed / Replaced with preserved evidence) */}
       <div className="br-card bg-white p-6">
         <h2 className="br-sub-heading">
-          Removed &amp; superseded ({superseded.length})
+          Removed &amp; replaced ({superseded.length})
         </h2>
         <p className="br-support mt-1">
           Original client quotes remain preserved for reference.
@@ -383,7 +383,7 @@ export function RequirementHistorySection() {
 
         {superseded.length === 0 ? (
           <p className="mt-3 text-[14px] text-[#43474F]">
-            No requirements have been removed or superseded.
+            No requirements have been removed or replaced.
           </p>
         ) : (
           <ul className="mt-3 space-y-2.5">
@@ -410,10 +410,10 @@ export function RequirementHistorySection() {
       {inactive.length > 0 && (
         <div className="br-card bg-white p-6">
           <h2 className="br-sub-heading">
-            Inactive requirements ({inactive.length})
+            Paused requirements ({inactive.length})
           </h2>
           <p className="br-support mt-1">
-            Manually paused requirements can be reactivated without altering
+            Manually paused requirements can be restored without altering
             their original classification, review status, or client evidence.
           </p>
           <ul className="mt-3 space-y-2.5">
@@ -427,7 +427,7 @@ export function RequirementHistorySection() {
                   ? 'Manual pause'
                   : eligibility.eligible
                     ? 'Paused'
-                    : 'Paused by dependency rule';
+                    : 'Paused by another answer';
 
               return (
                 <li
@@ -446,7 +446,7 @@ export function RequirementHistorySection() {
                       ·{' '}
                       {item.reviewStatus === 'reviewed'
                         ? 'Reviewed'
-                        : 'Pending review'}
+                        : 'Awaiting your review'}
                     </p>
                     {item.evidence[0] && (
                       <p className="mt-1 text-xs italic text-[#43474F]">
@@ -468,12 +468,12 @@ export function RequirementHistorySection() {
                     {eligibility.eligible && (
                       <button
                         type="button"
-                        aria-label={`Reactivate ${item.title}`}
+                        aria-label={`Restore ${item.title}`}
                         onClick={() => setReactivatingItem(item)}
                         className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#BCE6FA] px-3 py-1 text-xs font-semibold text-[#1A1B1F] transition-colors hover:bg-[#a9dcf4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1B1F]"
                       >
                         <RotateCcwIcon size={13} />
-                        Reactivate
+                        Restore
                       </button>
                     )}
                   </div>

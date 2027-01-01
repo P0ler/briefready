@@ -436,7 +436,7 @@ describe("E10.2 — conditional scope protection", () => {
     const checklistTexts = arts.checklist.map((c) => c.text);
     expect(checklistTexts).not.toContain("Online ordering");
     expect(checklistTexts).toContain("Show an error message if login fails");
-    expect(arts.brief).toContain("Conditional scope (pending confirmation)");
+    expect(arts.brief).toContain("Requirements with conditions (awaiting confirmation)");
 
     // Recovery: subsequent unconditional client confirmation releases it into agreed scope
     const gateItem = cur.items.find((i) => i.title === "Online ordering")!;

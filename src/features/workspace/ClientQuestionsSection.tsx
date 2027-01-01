@@ -429,7 +429,7 @@ export function ClientQuestionsSection() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-[#1A1B1F]">
-                    Paste client reply (ClarifyLoop)
+                    Paste client reply
                   </h2>
                   <p className="text-xs text-[#43474F]">
                     Proposed changes are checked against exact reply quotes and
@@ -443,14 +443,14 @@ export function ClientQuestionsSection() {
                       onClick={() => setReplyText(briefSampleReplyText)}
                       className="cursor-pointer rounded-full bg-[#DCE7D9] px-3 py-1 text-xs font-semibold text-[#1A1B1F]"
                     >
-                      Fill definitive sample reply
+                      Try a clear reply
                     </button>
                     <button
                       type="button"
                       onClick={() => setReplyText(briefSampleUncertainReplyText)}
                       className="cursor-pointer rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-semibold text-[#1A1B1F]"
                     >
-                      Fill uncertain revision sample
+                      Try an unclear reply
                     </button>
                   </div>
                 )}
@@ -755,7 +755,7 @@ export function ClientQuestionsSection() {
                             <div className="space-y-3 rounded-xl border border-[#D4D5CF] bg-[#F0F0EE] p-4">
                               <div className="space-y-1">
                                 <p className="text-xs font-semibold text-[#1A1B1F]">
-                                  Explicit builder verification required before applying
+                                  Confirm with a client reply before applying
                                 </p>
                                 <div className="rounded-lg border border-[#D4D5CF] bg-white px-3 py-2 text-xs">
                                   <p className="font-semibold text-[#1A1B1F]">
@@ -769,7 +769,7 @@ export function ClientQuestionsSection() {
                                   )}
                                   {pc.proposalEvidence[0]?.quote && (
                                     <p className="mt-1 italic text-[#43474F]">
-                                      Tentative quote: “{pc.proposalEvidence[0].quote}”
+                                      Original message: “{pc.proposalEvidence[0].quote}”
                                     </p>
                                   )}
                                 </div>
@@ -1091,14 +1091,19 @@ export function ClientQuestionsSection() {
                   </span>
                   {dec.pendingChange && (
                     <span className="rounded-full bg-[#ECECE8] px-2 py-0.5 font-medium">
-                      Deferred change: {dec.pendingChange.status}
+                      Pending change:{' '}
+                      {dec.pendingChange.status === 'pending'
+                        ? 'Awaiting confirmation'
+                        : dec.pendingChange.status === 'invalidated'
+                          ? 'Outdated (requirement changed)'
+                          : dec.pendingChange.status}
                     </span>
                   )}
                 </div>
               </div>
               <button
                 type="button"
-                title="Reopen decision (does not undo already-applied scope changes)"
+                title="Reopen question (already-applied changes stay as they are)"
                 onClick={() =>
                   runCommands((ctx) =>
                     reopenDecision({ ...ctx, decisionId: dec.id })
@@ -1159,8 +1164,8 @@ export function ClientQuestionsSection() {
       {/* Atomic Multi-Decision Batch Verification Modal (applyAuthorizedBatch) */}
       <ModalDialog
         open={batchOpen}
-        title="Verify deferred scope changes"
-        description="Inspect the exact client quotation beside each proposed diff and tick only the deferred changes explicitly confirmed by the client."
+        title="Confirm pending changes"
+        description="Check the client's reply beside each proposed update and tick only the pending changes the client clearly confirmed."
         onClose={() => setBatchOpen(false)}
       >
         <form
@@ -1244,7 +1249,7 @@ export function ClientQuestionsSection() {
 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[#1A1B1F]">
-              Select deferred changes to authorize ({batchSelectedIds.length} selected)
+              Select pending changes to apply ({batchSelectedIds.length} selected)
             </p>
             <ul className="max-h-56 space-y-2 overflow-y-auto">
               {openPendingDecisions.map((dec) => {
@@ -1281,7 +1286,7 @@ export function ClientQuestionsSection() {
                         )}
                         {pc.proposalEvidence[0]?.quote && (
                           <p className="italic text-[#43474F]">
-                            Original proposal: “{pc.proposalEvidence[0].quote}”
+                            Original message: “{pc.proposalEvidence[0].quote}”
                           </p>
                         )}
                       </div>
@@ -1521,7 +1526,7 @@ function ProposalReviewer({
         <div className="rounded-xl border border-[#BA1A1A]/30 bg-[#FCE4DC]/55 p-3.5 text-xs text-[#1A1B1F]">
           <p className="font-semibold text-[#BA1A1A]">
             {hasAuthHold
-              ? 'Authorization hold (requires explicit verification):'
+              ? 'Confirmation required before applying:'
               : 'Set aside / flagged:'}
           </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">

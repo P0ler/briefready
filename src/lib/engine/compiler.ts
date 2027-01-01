@@ -396,8 +396,8 @@ export function compileArtifacts(
       manualBudgetDecisionsPendingClient
     ),
     ...formatBriefSection(
-      "Conditional scope (pending confirmation)",
-      conditionalScopeItems.map((item) => `${itemLabel(item)} [conditional scope]`)
+      "Requirements with conditions (awaiting confirmation)",
+      conditionalScopeItems.map((item) => `${itemLabel(item)} [condition to confirm]`)
     ),
     ...formatBriefSection(
       "Pending adequate client evidence (not agreed)",

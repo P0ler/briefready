@@ -112,8 +112,8 @@ function VersionConflictBanner({
 
         <button
           type="button"
-          aria-label="Close notice (conflict stays active)"
-          title="Close notice without resolving conflict"
+          aria-label="Minimize notice (changes remain unsaved)"
+          title="Minimize notice without resolving conflict"
           onClick={onDismiss}
           className="br-icon-btn -mr-1 -mt-1 shrink-0"
         >
@@ -134,7 +134,7 @@ function VersionConflictBanner({
         {unsavedJson && (
           <CopyActionButton
             text={unsavedJson}
-            label="Copy unsaved JSON"
+            label="Copy unsaved backup"
             variant="outline"
           />
         )}
@@ -171,16 +171,19 @@ function VersionConflictBanner({
       {showDetails && (
         <div className="mt-3 rounded-xl border border-[#BA1A1A]/20 bg-white/80 px-3.5 py-2.5 text-xs text-[#43474F]">
           <p className="font-semibold text-[#1A1B1F]">
-            Code: <span className="br-mono">{conflict.code}</span>
+            Another tab or window saved a newer copy
             {conflict.latestSavedVersion !== null && (
               <>
                 {' '}
-                · Saved version: v{conflict.latestSavedVersion} · Local
-                attempt: v{conflict.unsavedProject.version}
+                (v{conflict.latestSavedVersion}). Your copy (v
+                {conflict.unsavedProject.version}) wasn&apos;t saved.
               </>
             )}
           </p>
           <p className="mt-1">{conflict.message}</p>
+          <p className="mt-1 text-[#43474F]/85">
+            Technical details: <span className="br-mono">{conflict.code}</span>
+          </p>
         </div>
       )}
     </div>
@@ -274,7 +277,7 @@ export function ProjectWorkspace() {
                   className="br-btn-charcoal"
                 >
                   <DownloadIcon size={14} />
-                  Export JSON
+                  Export backup
                 </button>
               )}
             </div>
@@ -339,8 +342,8 @@ export function ProjectWorkspace() {
               role="status"
               className="rounded-xl border border-[#E5A114]/45 bg-[#FFF0D9] px-4 py-2.5 text-xs font-medium text-[#1A1B1F]"
             >
-              Browser storage could not save the latest change. Use Export JSON
-              to keep a backup copy.
+              Couldn&apos;t save to this browser. Click Export backup to keep a
+              copy of your latest changes.
             </p>
           )}
           {warnings.length > 0 && (

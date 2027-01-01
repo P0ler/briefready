@@ -48,7 +48,7 @@ export function ReactivateRequirementDialog({
       : 'bg-[#E2ECE0] text-[#1A1B1F]';
 
   const reviewLabel =
-    item?.reviewStatus === 'reviewed' ? 'Reviewed' : 'Pending review';
+    item?.reviewStatus === 'reviewed' ? 'Reviewed' : 'Awaiting your review';
 
   const reviewClass =
     item?.reviewStatus === 'reviewed'
@@ -74,7 +74,7 @@ export function ReactivateRequirementDialog({
   return (
     <ModalDialog
       open={Boolean(item)}
-      title="Reactivate requirement"
+      title="Restore requirement"
       description="Restore this paused requirement to active scope while keeping its existing classification, review status, and client evidence intact."
       onClose={handleClose}
     >
@@ -159,7 +159,7 @@ export function ReactivateRequirementDialog({
               className="br-btn-navy inline-flex items-center gap-1.5"
             >
               <RotateCcwIcon size={14} />
-              Reactivate requirement
+              Restore requirement
             </button>
           </div>
         </div>

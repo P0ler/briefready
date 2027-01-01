@@ -87,7 +87,7 @@ export function EditableBriefSection() {
             className="br-btn-outline"
           >
             <DownloadIcon size={15} />
-            Save JSON
+            Export backup
           </button>
           <CopyActionButton text={briefText} label="Copy brief" />
         </div>
@@ -102,7 +102,7 @@ export function EditableBriefSection() {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-[#1A1B1F]">
-                  Conditional scope (pending confirmation)
+                  Requirements with conditions (awaiting confirmation)
                 </h2>
                 <span className="rounded-full border border-[#F3BC76] bg-white/80 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1A1B1F]">
                   Pending confirmation
@@ -154,14 +154,14 @@ export function EditableBriefSection() {
 
       {hasCosmeticEdits && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#43474F]">
-          <span>Custom wording edits are active on this draft.</span>
+          <span>You&apos;ve edited this brief manually.</span>
           <button
             type="button"
             onClick={resetBriefDraft}
             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 font-semibold text-[#1A1B1F] hover:underline"
           >
             <RotateCcwIcon size={13} />
-            Reset to compiled brief
+            Reset to generated brief
           </button>
         </div>
       )}

@@ -306,7 +306,7 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
     expect(brief).toContain('To be confirmed');
 
     const readiness = computeReadiness(applied.value);
-    expect(['Ready to quote', 'Review required', 'Blocked before quoting']).toContain(
+    expect(['Ready to quote', 'Review required', 'Not ready to quote']).toContain(
       readiness.statusLabel
     );
   });
@@ -771,7 +771,7 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
     expect(readiness.quoteBlockersCount).toBe(0);
     expect(readiness.invalidatedChangesCount).toBe(1);
     expect(readiness.statusLabel).toBe('Review required');
-    expect(readiness.explanation).toContain('1 deferred scope change was invalidated and needs review.');
+    expect(readiness.explanation).toContain('1 pending change is outdated and needs review.');
     expect(readiness.explanation).not.toContain('need manual review');
 
     // Semantic revision labels distinguish pure review checks from requirement edits
@@ -1275,7 +1275,7 @@ describe('BriefReady E12.1 explicit authorization & governed scope reconciliatio
     }
     const lastRev = cleared.value.revisions.at(-1)!;
     expect(
-      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Conditional scope cleared')
+      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Condition confirmed')
     ).toBe(true);
 
     // Material description edit invalidates the clearance (P11A + ScopeClearance fingerprint)
@@ -1348,10 +1348,10 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     const blockedProject = makeMinimalProject('proj_ready_flow');
     // 1. Open quote-blocking decision -> Blocked before quoting (soft rose)
     expect(computeReadiness(blockedProject).statusLabel).toBe(
-      'Blocked before quoting'
+      'Not ready to quote'
     );
     const blockedBadge = dashboardReadinessStatus(blockedProject);
-    expect(blockedBadge.label).toBe('Blocked before quoting');
+    expect(blockedBadge.label).toBe('Not ready to quote');
     expect(blockedBadge.tone).toBe('blocked');
     expect(blockedBadge.bg).toBe('#FCE4DC');
 
@@ -1396,7 +1396,7 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     // 4. Independent projects reflect their own readiness simultaneously
     const sample = briefSampleState('proj_sample_blocked');
     expect(dashboardReadinessStatus(sample).label).toBe(
-      'Blocked before quoting'
+      'Not ready to quote'
     );
     expect(dashboardReadinessStatus(afterReview.value).label).toBe(
       'Brief ready'
@@ -1678,7 +1678,7 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     ).toHaveLength(2);
     expect(computeReadiness(reviewedSite.value).quoteBlockersCount).toBe(2);
     expect(dashboardReadinessStatus(reviewedSite.value).label).toBe(
-      'Blocked before quoting'
+      'Not ready to quote'
     );
 
     // Supersede (remove) Table booking -> its exclusively linked decision must stop blocking readiness
@@ -1700,7 +1700,7 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     expect(remainingBlockers[0]?.title).toBe('Launch date');
     expect(computeReadiness(afterRemove.value).quoteBlockersCount).toBe(1);
     expect(dashboardReadinessStatus(afterRemove.value).label).toBe(
-      'Blocked before quoting'
+      'Not ready to quote'
     );
 
     // Resolving Launch date leaves ONLY the superseded item's obsolete open decision -> Ready to quote!
@@ -1863,7 +1863,7 @@ describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review 
     };
     const brief = buildStructuredBrief(r2.value, 'Olive & Co.', 'Olive Bistro', meta);
     const confirmedIdx = brief.indexOf('Confirmed deliverables:');
-    const condIdx = brief.indexOf('Conditional scope (pending confirmation):');
+    const condIdx = brief.indexOf('Requirements with conditions (awaiting confirmation):');
     const designIdx = brief.indexOf('Design preferences:');
     expect(confirmedIdx).toBeGreaterThan(-1);
     expect(condIdx).toBeGreaterThan(confirmedIdx);
@@ -1876,7 +1876,7 @@ describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review 
     expect(conditionalBlock).toContain(entries[0]!.label);
     // Custom section preserved and no duplicated Pending review entry
     expect(brief).toContain('Hosting:\nVercel');
-    expect(brief).not.toContain('Pending builder review (not yet agreed):');
+    expect(brief).not.toContain('Awaiting your review (not yet agreed):');
 
     // 1) Confirming conditional scope via clearConditionalScope moves it into Confirmed deliverables
     const confirmText = 'Confirmed: include online ordering in phase 1 launch.';
@@ -1910,7 +1910,7 @@ describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review 
       'Olive Bistro',
       meta
     );
-    expect(briefAfterConfirm).not.toContain('Conditional scope (pending confirmation):');
+    expect(briefAfterConfirm).not.toContain('Requirements with conditions (awaiting confirmation):');
     expect(briefAfterConfirm).toContain('Add online ordering module if sales cross 2L');
 
     // 2) Rejecting (excluding) the conditional item removes it from Conditional scope
@@ -1929,7 +1929,7 @@ describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review 
       'Olive & Co.',
       'Olive Bistro'
     );
-    expect(briefAfterReject).not.toContain('Conditional scope (pending confirmation):');
+    expect(briefAfterReject).not.toContain('Requirements with conditions (awaiting confirmation):');
 
     // 3) Superseding / removing the conditional item removes it from Conditional scope
     const removedRes = removeItem({
@@ -1946,7 +1946,7 @@ describe('Remaining Frontend Fixes — Conditional Brief Scope & Pending Review 
       'Olive & Co.',
       'Olive Bistro'
     );
-    expect(briefAfterRemove).not.toContain('Conditional scope (pending confirmation):');
+    expect(briefAfterRemove).not.toContain('Requirements with conditions (awaiting confirmation):');
   });
 
   it('keeps Pending review independent from Unclear in Analysis after an authorised revision and when an open review flag is present', () => {
@@ -2412,14 +2412,14 @@ describe('Manual Reactivation UI — eligibility, engine integration & persisten
       'Olive & Co.',
       'Manual Reactivation Test'
     );
-    expect(briefWhilePending).toContain('Pending builder review (not yet agreed):');
+    expect(briefWhilePending).toContain('Awaiting your review (not yet agreed):');
     expect(briefWhilePending).toContain('• Shopping cart');
 
     // History records accurate summary and semantic change label
     const lastRev = reactCart.value.revisions.at(-1)!;
     expect(lastRev.summary).toBe('Restored "Shopping cart".');
     expect(
-      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Requirement reactivated')
+      lastRev.changes.some((c) => formatStateChangeLabel(c) === 'Requirement restored')
     ).toBe(true);
 
     // 2) Reactivate manually paused tentative+pending item (fast) -> stays Unclear & pending

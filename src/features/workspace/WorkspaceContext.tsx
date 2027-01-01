@@ -1281,7 +1281,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (idx < 0 || rawQuote.length === 0) {
         return {
           ok: false,
-          message: 'The confirmation quote must appear verbatim inside the selected client reply.',
+          message: 'The pasted quote must match the selected client reply word for word.',
         };
       }
       const evidence: Evidence[] = [
@@ -1315,7 +1315,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!decision?.pendingChange || decision.pendingChange.status !== 'pending') {
         return {
           ok: false,
-          message: 'This question does not have an open deferred change.',
+          message: 'This question does not have an open pending change.',
         };
       }
 
@@ -1395,7 +1395,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       const projectId = activeProject.id;
       if (input.decisionIds.length === 0) {
-        return { ok: false, message: 'Select at least one deferred change to authorize.' };
+        return { ok: false, message: 'Select at least one pending change to apply.' };
       }
 
       const resolvedEv = resolveConfirmationEvidence(activeProject, input);
@@ -1414,7 +1414,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           (d) => d.id === decisionId
         );
         if (!decision?.pendingChange || decision.pendingChange.status !== 'pending') {
-          const msg = `Decision "${decisionId}" does not have an open deferred change.`;
+          const msg = `This question does not have an open pending change.`;
           setProjectError(projectId, { message: msg, retryable: false });
           return { ok: false, message: msg };
         }

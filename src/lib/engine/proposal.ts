@@ -17,7 +17,7 @@ import {
   type ValidateProposalInput,
 } from "@/lib/contracts";
 import { hasDependencyCycle } from "./dependencies";
-import { verifyEvidence } from "./evidence";
+import { verifyEvidence, verifyEvidenceWithRecovery } from "./evidence";
 import { validateProjectState } from "./integrity";
 import {
   canBeClientConfirmed,
@@ -172,7 +172,7 @@ export function buildProposalFromReply({
   // 1. New items
   const newItemIdMap = new Map<string, string>();
   for (const candidate of draft.newItems) {
-    const evResult = verifyEvidence(replySource, candidate.evidenceQuotes);
+    const evResult = verifyEvidenceWithRecovery(replySource, candidate.evidenceQuotes);
     if (!evResult.ok) return evResult;
 
     if (evResult.value.verified.length === 0) {
@@ -180,6 +180,14 @@ export function buildProposalFromReply({
       pushFlag(null, msg);
       warnings.push(msg);
       continue;
+    }
+
+    if (evResult.value.recovered.length > 0) {
+      for (const rec of evResult.value.recovered) {
+        const msg = `Recovered exact evidence for reply item "${candidate.title}" (${rec.recoveryKind}): original "${rec.originalQuote}" -> verified "${rec.recoveredQuote}".`;
+        pushFlag(null, msg);
+        warnings.push(msg);
+      }
     }
 
     const itemId = nextUniqueId(allIds, "item_reply");
@@ -242,7 +250,7 @@ export function buildProposalFromReply({
       continue;
     }
 
-    const evResult = verifyEvidence(replySource, update.evidenceQuotes);
+    const evResult = verifyEvidenceWithRecovery(replySource, update.evidenceQuotes);
     if (!evResult.ok) return evResult;
     if (evResult.value.verified.length === 0) {
       const msg = `Quarantined reply update for item "${existing.title}": no verbatim evidence matched the reply.`;
@@ -712,8 +720,16 @@ export function buildProposalFromReply({
 
   // 4. New decisions from reply
   for (const candidate of draft.newDecisions) {
-    const evResult = verifyEvidence(replySource, candidate.evidenceQuotes);
+    const evResult = verifyEvidenceWithRecovery(replySource, candidate.evidenceQuotes);
     if (!evResult.ok) return evResult;
+
+    if (evResult.value.recovered.length > 0) {
+      for (const rec of evResult.value.recovered) {
+        const msg = `Recovered exact evidence for reply decision "${candidate.title}" (${rec.recoveryKind}): original "${rec.originalQuote}" -> verified "${rec.recoveredQuote}".`;
+        pushFlag(null, msg);
+        warnings.push(msg);
+      }
+    }
 
     const decisionId = nextUniqueId(allIds, "dec_reply");
     const linkedItemIds = unique(

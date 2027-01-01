@@ -19,6 +19,7 @@ import {
   UploadIcon,
 } from './icons';
 import { ColorPicker, DropdownMenu, MenuItem, ModalDialog } from './primitives';
+import { dashboardReadinessStatus } from './selectors';
 import { WarningBanner } from './WarningBanner';
 import {
   FOLDER_COLORS,
@@ -48,8 +49,8 @@ export function DashboardView() {
     importProjectFile,
     error,
     clearError,
-    warnings,
-    dismissWarnings,
+    dashboardWarnings,
+    dismissDashboardWarnings,
   } = useWorkspaceContext();
 
   const [clientSearch, setClientSearch] = useState('');
@@ -154,8 +155,8 @@ export function DashboardView() {
         </div>
       </header>
 
-      {/* Banners */}
-      {(error || warnings.length > 0) && (
+      {/* Banners — strictly app-wide notices (project warnings never leak here) */}
+      {(error || dashboardWarnings.length > 0) && (
         <div className="mx-auto w-full max-w-[92rem] space-y-2 px-6 pt-4">
           {error && (
             <div
@@ -172,8 +173,11 @@ export function DashboardView() {
               </button>
             </div>
           )}
-          {warnings.length > 0 && (
-            <WarningBanner warnings={warnings} onDismiss={dismissWarnings} />
+          {dashboardWarnings.length > 0 && (
+            <WarningBanner
+              warnings={dashboardWarnings}
+              onDismiss={dismissDashboardWarnings}
+            />
           )}
         </div>
       )}
@@ -354,7 +358,10 @@ export function DashboardView() {
                 <div className="mt-6 grid gap-6 lg:grid-cols-2">
                   {visibleProjects.map((folder, folderIdx) => {
                     const palette = FOLDER_COLORS[folder.color];
-                    const analysed = Boolean(projectsById[folder.id]);
+                    const projectState = projectsById[folder.id];
+                    const readinessBadge = projectState
+                      ? dashboardReadinessStatus(projectState)
+                      : null;
                     const projectNumber = `Project ${String(folderIdx + 1).padStart(2, '0')}`;
                     return (
                       <div
@@ -477,16 +484,29 @@ export function DashboardView() {
                               {folder.name}
                             </h2>
                             <div
-                              className="mt-1.5 flex items-center justify-between gap-2 text-[13.5px] font-medium"
+                              className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[13.5px] font-medium"
                               style={{ color: palette.muted }}
                             >
                               <span className="inline-flex items-center gap-1">
                                 Open project
                                 <ArrowUpRightIcon size={14} />
                               </span>
-                              <span className="text-[12.5px] opacity-90">
-                                {analysed ? 'Brief ready' : 'New request'}
-                              </span>
+                              {readinessBadge ? (
+                                <span
+                                  data-readiness={readinessBadge.tone}
+                                  style={{
+                                    backgroundColor: readinessBadge.bg,
+                                    color: readinessBadge.fg,
+                                  }}
+                                  className="inline-flex items-center rounded-full border border-[#1A1B1F]/12 px-2.5 py-0.5 text-[11px] font-semibold leading-tight"
+                                >
+                                  {readinessBadge.label}
+                                </span>
+                              ) : (
+                                <span className="text-[12px] opacity-85">
+                                  New request
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

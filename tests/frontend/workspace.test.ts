@@ -24,19 +24,29 @@ import {
 } from '@/features/workspace/example';
 import {
   deleteProjectState,
+  formatProjectJson,
+  isVersionConflictError,
   listAllSavedProjects,
+  loadProjectStateById,
+  parseImportedProject,
   saveProjectState,
 } from '@/features/workspace/persistence';
 import {
+  addAppWarnings,
+  addProjectWarnings,
   advisoryReviewFlags,
   buildChecklistCopyText,
   buildFilteredProposal,
   buildHighlightSegments,
   buildStructuredBrief,
   classifyRequirementType,
+  clearAppWarnings,
+  clearProjectWarnings,
   computeReadiness,
   conditionalScopeItemIds,
   confirmedItems,
+  createScopedWarningStore,
+  dashboardReadinessStatus,
   describePendingOperation,
   explainAmbiguity,
   formatStateChangeLabel,
@@ -45,6 +55,7 @@ import {
   highPriorityReason,
   highlightsForSource,
   itemColumnKind,
+  migrateProjectWarnings,
   missingDecisions,
   orderedChecklistRows,
   persistentReviewGates,
@@ -54,6 +65,7 @@ import {
   summarizeWarnings,
   supersededItems,
   unclearItems,
+  warningsForProject,
 } from '@/features/workspace/selectors';
 
 function createMemoryStorage(): StorageAdapter {
@@ -649,7 +661,17 @@ describe('BriefReady PR #6 & ClarifyLoop frontend flows', () => {
       },
     };
     const replacement = { ...original, title: 'Replaced Title' };
-    const failed = saveProjectState(replacement, failingAdapter);
+    // Routine save rejects divergent same-version writes without allowOverwrite
+    const blockedRoutine = saveProjectState(replacement, normalAdapter);
+    expect(blockedRoutine.ok).toBe(false);
+    if (!blockedRoutine.ok) {
+      expect(blockedRoutine.error.code).toBe('VERSION_CONFLICT');
+    }
+
+    // Even when explicitly confirmed with allowOverwrite, a storage write failure preserves prior state
+    const failed = saveProjectState(replacement, failingAdapter, {
+      allowOverwrite: true,
+    });
     expect(failed.ok).toBe(false);
 
     // Original persisted project must still be intact with zero data loss.
@@ -1262,5 +1284,285 @@ describe('BriefReady E12.1 explicit authorization & governed scope reconciliatio
     if (compiledAfterEdit.ok) {
       expect(compiledAfterEdit.value.checklist.map((c) => c.itemId)).not.toContain(itemId);
     }
+  });
+});
+
+describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwrite protection & VERSION_CONFLICT', () => {
+  const T1 = '2027-01-01T10:00:00.000Z';
+  const T2 = '2027-01-01T11:00:00.000Z';
+  const T3 = '2027-01-01T12:00:00.000Z';
+
+  function makeMinimalProject(id: string) {
+    const created = createProjectState({
+      projectId: id,
+      now: T1,
+      source: {
+        id: 'src_1',
+        kind: 'initial',
+        text: 'Build a restaurant website with a contact form.',
+        createdAt: T1,
+      },
+      draft: {
+        projectTitle: 'Restaurant website',
+        items: [
+          {
+            tempId: 'i1',
+            title: 'Restaurant website',
+            description: '',
+            commitment: 'confirmed',
+            specStatus: 'actionable',
+            evidenceQuotes: ['restaurant website'],
+            linkedDecisionTempIds: [],
+          },
+        ],
+        decisions: [
+          {
+            tempId: 'd1',
+            title: 'Launch deadline',
+            question: 'What is the target delivery date?',
+            linkedItemTempIds: ['i1'],
+            evidenceQuotes: [],
+            origin: 'missing',
+            impact: 'quote-blocking',
+            options: [],
+          },
+        ],
+        dependencies: [],
+        recommendations: [],
+      },
+    });
+    if (!created.ok) throw new Error(created.error.message);
+    return created.value;
+  }
+
+  it('derives dashboard readiness badges strictly from computeReadiness and updates across all states', () => {
+    const blockedProject = makeMinimalProject('proj_ready_flow');
+    // 1. Open quote-blocking decision -> Blocked before quoting (soft rose)
+    expect(computeReadiness(blockedProject).statusLabel).toBe(
+      'Blocked before quoting'
+    );
+    const blockedBadge = dashboardReadinessStatus(blockedProject);
+    expect(blockedBadge.label).toBe('Blocked before quoting');
+    expect(blockedBadge.tone).toBe('blocked');
+    expect(blockedBadge.bg).toBe('#FCE4DC');
+
+    // 2. Answer quote-blocking decision, but item still pending review -> Review required (soft amber)
+    const afterResolve = resolveDecision({
+      project: blockedProject,
+      decisionId: blockedProject.decisions[0]!.id,
+      answer: { optionId: null, text: '20 January', evidence: [] },
+      now: T2,
+      revisionId: 'rev_resolve_blocker',
+    });
+    expect(afterResolve.ok).toBe(true);
+    if (!afterResolve.ok) return;
+
+    expect(computeReadiness(afterResolve.value).statusLabel).toBe(
+      'Review required'
+    );
+    const reviewBadge = dashboardReadinessStatus(afterResolve.value);
+    expect(reviewBadge.label).toBe('Review required');
+    expect(reviewBadge.tone).toBe('review');
+    expect(reviewBadge.bg).toBe('#FFF0D9');
+
+    // 3. Review the confirmed item -> Ready to quote -> dashboard shows Brief ready (soft sage)
+    const afterReview = updateItemManually({
+      project: afterResolve.value,
+      itemId: afterResolve.value.items[0]!.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T3,
+      revisionId: 'rev_mark_reviewed',
+    });
+    expect(afterReview.ok).toBe(true);
+    if (!afterReview.ok) return;
+
+    expect(computeReadiness(afterReview.value).statusLabel).toBe(
+      'Ready to quote'
+    );
+    const readyBadge = dashboardReadinessStatus(afterReview.value);
+    expect(readyBadge.label).toBe('Brief ready');
+    expect(readyBadge.tone).toBe('ready');
+    expect(readyBadge.bg).toBe('#E2ECE0');
+
+    // 4. Independent projects reflect their own readiness simultaneously
+    const sample = briefSampleState('proj_sample_blocked');
+    expect(dashboardReadinessStatus(sample).label).toBe(
+      'Blocked before quoting'
+    );
+    expect(dashboardReadinessStatus(afterReview.value).label).toBe(
+      'Brief ready'
+    );
+  });
+
+  it('isolates warning banners strictly by project and keeps dashboard app-wide warnings separate', () => {
+    let store = createScopedWarningStore(['Corrupted entry skipped.']);
+
+    // Project A warning must not appear in Project B or on the Client Dashboard
+    store = addProjectWarnings(store, 'proj_a', [
+      'Clarification quote in Project A contained hedging.',
+    ]);
+    expect(warningsForProject(store, 'proj_a')).toEqual([
+      'Clarification quote in Project A contained hedging.',
+    ]);
+    expect(warningsForProject(store, 'proj_b')).toEqual([]);
+    expect(store.appWarnings).toEqual(['Corrupted entry skipped.']);
+
+    // Simulated delayed async warning for Project A arrives after user switched to Project B
+    const activeProjectId = 'proj_b';
+    store = addProjectWarnings(store, 'proj_a', [
+      'Delayed analysis notice for Project A.',
+    ]);
+    expect(warningsForProject(store, activeProjectId)).toEqual([]);
+    // Returning to Project A still shows both of Project A's warnings
+    expect(warningsForProject(store, 'proj_a')).toEqual([
+      'Clarification quote in Project A contained hedging.',
+      'Delayed analysis notice for Project A.',
+    ]);
+
+    // Clearing Project A or migrating Project A ID never leaks into Project B or dashboard
+    store = addProjectWarnings(store, 'proj_b', ['Project B notice.']);
+    store = migrateProjectWarnings(store, 'proj_a', 'proj_a_reanalysed', [
+      'Re-analysed notice.',
+    ]);
+    expect(warningsForProject(store, 'proj_a')).toEqual([]);
+    expect(warningsForProject(store, 'proj_a_reanalysed')).toEqual([
+      'Re-analysed notice.',
+    ]);
+    expect(warningsForProject(store, 'proj_b')).toEqual(['Project B notice.']);
+
+    // Clearing app-wide warnings leaves project warnings intact and vice versa
+    store = addAppWarnings(store, ['Second app notice.']);
+    store = clearAppWarnings(store);
+    expect(store.appWarnings).toEqual([]);
+    expect(warningsForProject(store, 'proj_b')).toEqual(['Project B notice.']);
+
+    store = clearProjectWarnings(store, 'proj_b');
+    expect(warningsForProject(store, 'proj_b')).toEqual([]);
+    expect(warningsForProject(store, 'proj_a_reanalysed')).toEqual([
+      'Re-analysed notice.',
+    ]);
+  });
+
+  it('enforces revision-ancestry protection on routine saves and restricts allowOverwrite to confirmed replacements', () => {
+    const adapter = createMemoryStorage();
+    const base = makeMinimalProject('proj_persist_guard');
+    expect(saveProjectState(base, adapter).ok).toBe(true);
+
+    // Legitimate descendant save succeeds without allowOverwrite
+    const tabAEdit = updateItemManually({
+      project: base,
+      itemId: base.items[0]!.id,
+      patch: { title: 'Tab A confirmed restaurant website' },
+      now: T2,
+      revisionId: 'rev_tab_a_1',
+    });
+    expect(tabAEdit.ok).toBe(true);
+    if (!tabAEdit.ok) return;
+    expect(saveProjectState(tabAEdit.value, adapter).ok).toBe(true);
+
+    // Stale lower-version save from Tab B fails with STALE_VERSION
+    const staleRes = saveProjectState(base, adapter);
+    expect(staleRes.ok).toBe(false);
+    if (!staleRes.ok) {
+      expect(staleRes.error.code).toBe('STALE_VERSION');
+      expect(isVersionConflictError(staleRes.error.code)).toBe(true);
+    }
+
+    // Divergent same-version or higher-version history from Tab B fails with VERSION_CONFLICT
+    const tabBEdit1 = updateItemManually({
+      project: base,
+      itemId: base.items[0]!.id,
+      patch: { title: 'Tab B conflicting edit' },
+      now: T2,
+      revisionId: 'rev_tab_b_1',
+    });
+    expect(tabBEdit1.ok).toBe(true);
+    if (!tabBEdit1.ok) return;
+
+    const sameVerConflict = saveProjectState(tabBEdit1.value, adapter);
+    expect(sameVerConflict.ok).toBe(false);
+    if (!sameVerConflict.ok) {
+      expect(sameVerConflict.error.code).toBe('VERSION_CONFLICT');
+      expect(isVersionConflictError(sameVerConflict.error.code)).toBe(true);
+    }
+
+    // Even if Tab B makes a second local edit (higher version than Tab A), non-ancestor revisions MUST still be rejected
+    const tabBEdit2 = updateItemManually({
+      project: tabBEdit1.value,
+      itemId: base.items[0]!.id,
+      patch: { title: 'Tab B second higher-version divergent edit' },
+      now: T3,
+      revisionId: 'rev_tab_b_2',
+    });
+    expect(tabBEdit2.ok).toBe(true);
+    if (!tabBEdit2.ok) return;
+    expect(tabBEdit2.value.version).toBeGreaterThan(tabAEdit.value.version);
+
+    const higherVerConflict = saveProjectState(tabBEdit2.value, adapter);
+    expect(higherVerConflict.ok).toBe(false);
+    if (!higherVerConflict.ok) {
+      expect(higherVerConflict.error.code).toBe('VERSION_CONFLICT');
+      expect(isVersionConflictError(higherVerConflict.error.code)).toBe(true);
+    }
+
+    // Newer persisted history from Tab A must remain untouched in storage
+    const storedAfterConflict = loadProjectStateById(base.id, adapter);
+    expect(storedAfterConflict.ok).toBe(true);
+    if (storedAfterConflict.ok) {
+      expect(storedAfterConflict.value.version).toBe(tabAEdit.value.version);
+      expect(storedAfterConflict.value.items[0]?.title).toBe(
+        'Tab A confirmed restaurant website'
+      );
+    }
+
+    // Tab B's unsaved snapshot can still be formatted cleanly as JSON backup for user recovery
+    const backupJson = formatProjectJson(tabBEdit2.value);
+    expect(backupJson.ok).toBe(true);
+    if (!backupJson.ok) return;
+
+    // Importing that backup detects conflict with existing stored project and exposes metadata
+    const parsedImport = parseImportedProject(backupJson.json, adapter);
+    expect(parsedImport.ok).toBe(true);
+    if (!parsedImport.ok) return;
+    expect(parsedImport.conflictWithExistingId).toBe(true);
+    expect(parsedImport.existingMetadata?.version).toBe(tabAEdit.value.version);
+
+    // Explicit confirmed replacement succeeds ONLY when allowOverwrite: true is explicitly passed
+    const replaced = saveProjectState(parsedImport.project, adapter, {
+      allowOverwrite: true,
+    });
+    expect(replaced.ok).toBe(true);
+
+    // Subsequent routine save MUST NOT inherit overwrite permission
+    const divergentAfterImport = updateItemManually({
+      project: tabAEdit.value,
+      itemId: base.items[0]!.id,
+      patch: { title: 'Stale write after confirmed import' },
+      now: T3,
+      revisionId: 'rev_stale_after_import',
+    });
+    expect(divergentAfterImport.ok).toBe(true);
+    if (!divergentAfterImport.ok) return;
+
+    const blockedAgain = saveProjectState(divergentAfterImport.value, adapter);
+    expect(blockedAgain.ok).toBe(false);
+    if (!blockedAgain.ok) {
+      expect(isVersionConflictError(blockedAgain.error.code)).toBe(true);
+    }
+
+    // Reloading latest version allows normal descendant saves to resume cleanly
+    const reloaded = loadProjectStateById(base.id, adapter);
+    expect(reloaded.ok).toBe(true);
+    if (!reloaded.ok) return;
+    const validFollowUp = updateItemManually({
+      project: reloaded.value,
+      itemId: reloaded.value.items[0]!.id,
+      patch: { reviewStatus: 'reviewed' },
+      now: T3,
+      revisionId: 'rev_valid_after_reload',
+    });
+    expect(validFollowUp.ok).toBe(true);
+    if (!validFollowUp.ok) return;
+    expect(saveProjectState(validFollowUp.value, adapter).ok).toBe(true);
   });
 });

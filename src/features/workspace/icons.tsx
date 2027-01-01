@@ -383,3 +383,31 @@ export function LinkIcon({ size = 13, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function GlobeIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...svg(size, props)}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M2.5 12h19" />
+      <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z" />
+    </svg>
+  );
+}
+
+export function MailIcon({ size = 15, ...props }: IconProps) {
+  return (
+    <svg {...svg(size, props)}>
+      <rect width="18" height="14" x="3" y="5" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </svg>
+  );
+}
+
+export function WhatsAppIcon({ size = 15, ...props }: IconProps) {
+  return (
+    <svg {...svg(size, props)}>
+      <path d="M20.5 11.8a8.5 8.5 0 0 1-12.5 7.5L3.5 20.5l1.2-4.3A8.5 8.5 0 1 1 20.5 11.8Z" />
+      <path d="M9.6 8.8c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.1.2 1.8 2.8 4.4 3.8 2.1.8 2.6.7 3 .6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.5-.3l-1.5-.7c-.2-.1-.4-.1-.6.1l-.7.8c-.1.2-.3.2-.5.1a6.4 6.4 0 0 1-1.9-1.2 7.2 7.2 0 0 1-1.3-1.6c-.1-.2 0-.4.1-.5l.4-.5c.1-.2.2-.3.3-.5.1-.1 0-.3 0-.4l-.6-1.5Z" />
+    </svg>
+  );
+}

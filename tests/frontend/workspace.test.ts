@@ -32,6 +32,10 @@ import {
   saveProjectState,
 } from '@/features/workspace/persistence';
 import {
+  PRIORITY_META,
+  PRIORITY_OPTIONS,
+} from '@/features/workspace/PrioritySelector';
+import {
   addAppWarnings,
   addProjectWarnings,
   advisoryReviewFlags,
@@ -1564,5 +1568,28 @@ describe('BriefReady critical frontend fixes: readiness, scoped warnings, overwr
     expect(validFollowUp.ok).toBe(true);
     if (!validFollowUp.ok) return;
     expect(saveProjectState(validFollowUp.value, adapter).ok).toBe(true);
+  });
+
+  it('keeps Questions priority selector options, ordering, and Bauhaus colour tokens aligned with spec', () => {
+    expect(PRIORITY_OPTIONS.map((o) => o.value)).toEqual([
+      'high',
+      'medium',
+      'low',
+    ]);
+    expect(PRIORITY_META.high).toMatchObject({
+      label: 'High',
+      pastelBg: '#FCE4DC',
+      accent: '#FA8F65',
+    });
+    expect(PRIORITY_META.medium).toMatchObject({
+      label: 'Medium',
+      pastelBg: '#FFF0D9',
+      accent: '#F3BC76',
+    });
+    expect(PRIORITY_META.low).toMatchObject({
+      label: 'Low',
+      pastelBg: '#E2ECE0',
+      accent: '#A8C3A8',
+    });
   });
 });

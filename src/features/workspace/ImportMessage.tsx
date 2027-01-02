@@ -37,7 +37,7 @@ export function ImportMessage({ disabled, onText }: { disabled: boolean; onText:
   return (
     <div className="recess space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px]"><span className="font-semibold">Bring it from WhatsApp or email.</span> <span className="soft">Use an exported chat (.txt) or a saved email (.eml).</span></p>
+        <p className="text-[13px]"><span className="soft">Import a WhatsApp chat (.txt) or email (.eml).</span></p>
         <label className="file-picker btn btn-line btn-small">
           Choose file
           <input type="file" accept=".txt,.eml,text/plain,message/rfc822" disabled={disabled} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} />

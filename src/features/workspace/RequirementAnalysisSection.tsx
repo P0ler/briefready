@@ -15,7 +15,6 @@ import {
   CheckCircleIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
   ChevronRightIcon,
   GridIcon,
   HelpCircleIcon,
@@ -43,6 +42,7 @@ import {
   explainAmbiguity,
   hasVerifiedSourceLink,
   highestEvidenceSequence,
+  highlightsForSource,
   inactiveItems,
   itemColumnKind,
   missingDecisions,
@@ -139,6 +139,9 @@ export function RequirementAnalysisSection() {
   const advisoryFlags = advisoryReviewFlags(activeProject);
   const conditionalIds = conditionalScopeItemIds(activeProject);
   const pendingConfirmed = confirmed.filter((i) => i.reviewStatus === 'pending');
+  const hasAnyHighlights = activeProject.sources.some(
+    (src) => highlightsForSource(activeProject, src).length > 0
+  );
 
   function openConditionalClearModal(item: Item) {
     const minSeq = highestEvidenceSequence(activeProject!, item.evidence);
@@ -155,19 +158,6 @@ export function RequirementAnalysisSection() {
     unclear: unclear.length,
     missing: missing.length,
   };
-
-  // Keep selected category centered between the other two options
-  const centerIdx = CAROUSEL_RING.indexOf(selectedCategory);
-  const orderedSlots: CarouselCategory[] = [
-    CAROUSEL_RING[(centerIdx + 2) % 3]!,
-    selectedCategory,
-    CAROUSEL_RING[(centerIdx + 1) % 3]!,
-  ];
-
-  function rotate(delta: -1 | 1) {
-    const nextIdx = (centerIdx + delta + 3) % 3;
-    setSelectedCategory(CAROUSEL_RING[nextIdx]!);
-  }
 
   function focusCardFromHighlight(itemId: string) {
     const item = activeProject?.items.find((i) => i.id === itemId);
@@ -206,48 +196,49 @@ export function RequirementAnalysisSection() {
   return (
     <section className="br-fade-in mx-auto max-w-5xl space-y-6">
       {/* Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="br-section-title">Requirement analysis</h1>
-          <p className="br-support mt-1">
-            Inspect extracted requirements backed by exact client wording.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="br-section-title">Requirement analysis</h1>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {pendingConfirmed.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                runCommands(
-                  ...pendingConfirmed.map(
-                    (item): EngineCommand => (ctx) =>
-                      updateItemManually({
-                        ...ctx,
-                        itemId: item.id,
-                        patch: { reviewStatus: 'reviewed' },
-                      })
+        {(pendingConfirmed.length > 0 || hasAnyHighlights) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {hasAnyHighlights && (
+              <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-[#43474F]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-4 rounded-[2px] border border-[#D4D5CF] bg-[#E2ECE0]" />
+                  Confirmed
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-4 rounded-[2px] border border-[#D4D5CF] bg-[#FFF0D9]" />
+                  Unclear
+                </span>
+              </div>
+            )}
+            {pendingConfirmed.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  runCommands(
+                    ...pendingConfirmed.map(
+                      (item): EngineCommand => (ctx) =>
+                        updateItemManually({
+                          ...ctx,
+                          itemId: item.id,
+                          patch: { reviewStatus: 'reviewed' },
+                        })
+                    )
                   )
-                )
-              }
-              className="br-btn-sky"
-            >
-              <CheckIcon size={15} className="text-[#1A1B1F]" />
-              Review {pendingConfirmed.length} quoted
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSection('questions')}
-            className="br-btn-apricot"
-          >
-            Questions (
-            {activeProject.decisions.filter((d) => d.status === 'open').length})
-          </button>
-        </div>
+                }
+                className="br-btn-sky"
+              >
+                <CheckIcon size={15} className="text-[#1A1B1F]" />
+                Review {pendingConfirmed.length} quoted
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Original request (always visible above carousel selector) */}
+      {/* Original request (always visible above category selector) */}
       <div id="br-source-request-top" className="space-y-3">
         {activeProject.sources.map((src, idx) => (
           <SourceHighlighter
@@ -435,27 +426,17 @@ export function RequirementAnalysisSection() {
         );
       })()}
 
-      {/* Compact Horizontal Geometric Carousel Category Selector */}
+      {/* Fixed Horizontal Geometric Category Selector */}
       <div
         role="region"
         aria-label="Requirement category selector"
-        className="flex items-center justify-center gap-2 sm:gap-3.5"
       >
-        <button
-          type="button"
-          aria-label="Previous requirement category"
-          onClick={() => rotate(-1)}
-          className="br-carousel-arrow"
-        >
-          <ChevronLeftIcon size={18} />
-        </button>
-
         <div
           role="tablist"
           aria-label="Requirement categories"
-          className="grid flex-1 grid-cols-3 items-center gap-1.5 sm:gap-3"
+          className="grid grid-cols-3 items-center gap-1.5 sm:gap-3"
         >
-          {orderedSlots.map((cat) => {
+          {CAROUSEL_RING.map((cat) => {
             const cfg = CATEGORY_META[cat];
             const selected = cat === selectedCategory;
             const count = counts[cat];
@@ -482,15 +463,6 @@ export function RequirementAnalysisSection() {
             );
           })}
         </div>
-
-        <button
-          type="button"
-          aria-label="Next requirement category"
-          onClick={() => rotate(1)}
-          className="br-carousel-arrow"
-        >
-          <ChevronRightIcon size={18} />
-        </button>
       </div>
 
       {/* Selected Category Panel — Displays ONLY the selected category */}
@@ -544,16 +516,12 @@ export function RequirementAnalysisSection() {
 
                   {/* Content */}
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="br-card-title">{item.title}</h3>
+
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
                       <span className="text-[12.5px] font-medium text-[#43474F]">
                         {reqType}
                       </span>
-                      {sourceVerified && (
-                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0B5D4C]">
-                          <LinkIcon size={12} />
-                          Linked to source
-                        </span>
-                      )}
                       {item.reviewStatus === 'pending' && (
                         <>
                           <span
@@ -609,16 +577,24 @@ export function RequirementAnalysisSection() {
                       )}
                     </div>
 
-                    <h3 className="br-card-title mt-0.5">
-                      {item.title}
-                    </h3>
-
-                    {quote && (
-                      <p className="mt-1 text-[13px] text-[#43474F]">
-                        Original phrase:{' '}
-                        <span className="italic text-[#1A1B1F]">“{quote}”</span>
-                      </p>
-                    )}
+                    {quote &&
+                      (sourceVerified ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            focusSourceFromCard(item.id);
+                          }}
+                          className="mt-1 inline-flex max-w-full cursor-pointer items-center gap-1 text-left text-[12.5px] font-medium text-[#0B5D4C] hover:underline"
+                        >
+                          <LinkIcon size={12} className="shrink-0" />
+                          <span className="italic">“{quote}”</span>
+                        </button>
+                      ) : (
+                        <p className="mt-1 text-[12.5px] italic text-[#43474F]">
+                          “{quote}”
+                        </p>
+                      ))}
                   </div>
 
                   {/* Right: Confirmation Indicator + Compact Action Menu */}
@@ -735,16 +711,12 @@ export function RequirementAnalysisSection() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="br-card-title">{item.title}</h3>
+
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
                       <span className="text-[12.5px] font-medium text-[#7A4D00]">
                         {reqType}
                       </span>
-                      {sourceVerified && (
-                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#7A4D00]">
-                          <LinkIcon size={12} />
-                          Linked to source
-                        </span>
-                      )}
                       {item.reviewStatus === 'pending' && (
                         <span
                           data-review-status="pending"
@@ -777,15 +749,26 @@ export function RequirementAnalysisSection() {
                         </button>
                       )}
                     </div>
-                    <h3 className="br-card-title mt-0.5">
-                      {item.title}
-                    </h3>
-                    {quote && (
-                      <p className="mt-1 text-[13px] text-[#43474F]">
-                        Original phrase:{' '}
-                        <span className="italic text-[#1A1B1F]">“{quote}”</span>
-                      </p>
-                    )}
+
+                    {quote &&
+                      (sourceVerified ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            focusSourceFromCard(item.id);
+                          }}
+                          className="mt-1 inline-flex max-w-full cursor-pointer items-center gap-1 text-left text-[12.5px] font-medium text-[#7A4D00] hover:underline"
+                        >
+                          <LinkIcon size={12} className="shrink-0" />
+                          <span className="italic">“{quote}”</span>
+                        </button>
+                      ) : (
+                        <p className="mt-1 text-[12.5px] italic text-[#43474F]">
+                          “{quote}”
+                        </p>
+                      ))}
+
                     <p className="mt-1.5 text-[13px] leading-relaxed text-[#43474F]">
                       {reason}
                     </p>
@@ -883,12 +866,10 @@ export function RequirementAnalysisSection() {
                     <AlertCircleIcon size={20} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-[12.5px] font-medium text-[#BA1A1A]">
+                    <h3 className="br-card-title">{dec.title}</h3>
+                    <span className="mt-0.5 block text-[12.5px] font-medium text-[#BA1A1A]">
                       {decType}
                     </span>
-                    <h3 className="br-card-title mt-0.5">
-                      {dec.title}
-                    </h3>
                     <p className="mt-1 text-[13px] text-[#43474F]">
                       <span className="font-semibold text-[#1A1B1F]">
                         Suggestion:{' '}

@@ -152,7 +152,7 @@ export function Hero({ onPaste, onExample }: SectionProps) {
           </span>
         </h1>
         <div className="h-intro">
-          <p>Paste what your client wrote. AI suggests the points, then plain code checks that each quote really is in the message.</p>
+          <p>Turn client messages into structured project briefs, with requirements verified against the original conversation.</p>
           <div className="h-actions">
             <button type="button" className="lp-cta" onClick={onPaste}><i aria-hidden>↗</i><span>Paste a message</span></button>
             <button type="button" className="lp-cta h-alt" onClick={onExample}><i aria-hidden>↗</i><span>See an example</span></button>

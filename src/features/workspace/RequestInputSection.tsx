@@ -26,9 +26,9 @@ export function RequestInputSection() {
   return (
     <section className="br-fade-in mx-auto max-w-4xl">
       <div className="br-card bg-white p-5 sm:p-8">
-        <h1 className="br-section-title">What&apos;s the brief?</h1>
+        <h1 className="br-section-title">Client request</h1>
         <p className="mt-1.5 text-[14px] text-[#43474F]">
-          Paste your client&apos;s original project request.
+          Paste your client&apos;s original message.
         </p>
 
         {activeMeta.isSample && (
@@ -44,11 +44,11 @@ export function RequestInputSection() {
             </div>
             <div className="min-w-0">
               <p className="text-[14.5px] font-semibold leading-snug text-[#1A1B1F]">
-                Try it yourself
+                Sample project
               </p>
               <p className="mt-0.5 text-[13.5px] leading-relaxed text-[#43474F]">
-                You&apos;re exploring a sample project. Edit the request and
-                select Analyse request to run a live AI analysis.
+                Edit the request and select Analyse request to run a live
+                analysis.
               </p>
             </div>
           </div>
@@ -156,7 +156,7 @@ export function RequestInputSection() {
                 onClick={loadSampleIntoActiveProject}
                 className="br-btn-outline"
               >
-                Try example
+                Try an example
               </button>
             )}
 
@@ -182,10 +182,9 @@ export function RequestInputSection() {
           </div>
 
           <p className="mt-4 text-xs text-[#43474F]">
-            Privacy note: Pasted requests are sent to an outside AI service
-            (Groq) to suggest points. Leave out private personal details you
-            wouldn&apos;t share. The built-in example stays on your device with
-            no AI call.
+            Requests are sent to Groq for AI analysis. Avoid including sensitive
+            personal information. The built-in example runs locally without an
+            AI call. Project data is not private on shared devices.
           </p>
         </form>
       </div>

@@ -1756,7 +1756,7 @@ export function summarizeWarnings(
       count === 1
         ? '1 verification notice.'
         : `${count} verification notices.`,
-    subtext: 'Review the details below before sharing the brief.',
+    subtext: 'Review before sharing.',
     tone: 'caution',
     details: [...warnings],
     linkToQuestions: false,

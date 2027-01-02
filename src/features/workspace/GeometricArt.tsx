@@ -101,21 +101,24 @@ export function CategoryCardArtwork({
         className="br-cat-art"
         focusable="false"
       >
-        {/* Upper: Soft apricot arch (rounded top, flat bottom) */}
+        {/* Upper: Soft apricot arch (rounded top, flat bottom) with charcoal question mark */}
         <path
           d="M 0 38 L 0 19 A 19 19 0 0 1 38 19 L 38 38 Z"
           fill="#F3BC76"
         />
-        {/* Lower: Lemon yellow square with charcoal question mark */}
-        <rect x="0" y="38" width="38" height="38" fill="#E0F45E" />
         <path
-          d="M 14.8 53 C 14.8 50.3 16.7 48.6 19.2 48.6 C 21.7 48.6 23.4 50.1 23.4 52.3 C 23.4 54.2 22.1 55.2 20.6 56.2 C 19.6 56.9 19.1 57.6 19.1 59.1"
+          d="M 14.8 18 C 14.8 15.3 16.7 13.6 19.2 13.6 C 21.7 13.6 23.4 15.1 23.4 17.3 C 23.4 19.2 22.1 20.2 20.6 21.2 C 19.6 21.9 19.1 22.6 19.1 24.1"
           fill="none"
           stroke="#1A1B1F"
           strokeWidth="2.3"
           strokeLinecap="round"
         />
-        <circle cx="19.1" cy="63.4" r="1.45" fill="#1A1B1F" />
+        <circle cx="19.1" cy="28.4" r="1.45" fill="#1A1B1F" />
+        {/* Lower: Lemon yellow quarter-circle (curved lower-left edge) */}
+        <path
+          d="M 0 38 L 38 38 L 38 76 A 38 38 0 0 1 0 38 Z"
+          fill="#E0F45E"
+        />
       </svg>
     );
   }

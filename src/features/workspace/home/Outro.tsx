@@ -110,12 +110,12 @@ export function Outro({ onPaste, onExample }: SectionProps) {
             <p className="lp-hand">Paste it and see what was really said</p>
             <div className="o-acts">
               <button type="button" className="lp-cta" onClick={onPaste}><i aria-hidden>↗</i><span>Paste a message</span></button>
-              <button type="button" className="o-link" onClick={onExample}>Open the example</button>
+              <button type="button" className="o-link" onClick={onExample}>See an example</button>
             </div>
           </section>
           <div className="o-minis">
-            <div><button type="button" onClick={onPaste}>Paste a message</button><button type="button" onClick={onExample}>Made-up example</button></div>
-            <div><a href={REPO}>Code on GitHub</a><a href={`${REPO}#readme`}>How it works</a></div>
+            <div><button type="button" onClick={onPaste}>Paste a message</button><button type="button" onClick={onExample}>See an example</button></div>
+            <div><a href={REPO}>GitHub</a><a href={`${REPO}#readme`}>How it works</a></div>
             <div><p>BriefReady</p><p className="o-note">A brief is a working draft, not proof that your client agrees</p></div>
           </div>
         </div>

@@ -26,7 +26,7 @@ import {
 } from './ReadinessHistorySection';
 import { RequestInputSection } from './RequestInputSection';
 import { RequirementAnalysisSection } from './RequirementAnalysisSection';
-import { FOLDER_COLORS, type WorkspaceSection } from './types';
+import { type WorkspaceSection } from './types';
 import { WarningBanner } from './WarningBanner';
 import {
   useWorkspaceContext,
@@ -200,7 +200,6 @@ export function ProjectWorkspace() {
     activeProjectId,
     activeMeta,
     activeProject,
-    activeClient,
     error,
     clearError,
     warnings,
@@ -215,8 +214,6 @@ export function ProjectWorkspace() {
   if (!activeMeta) {
     return null;
   }
-
-  const folderDotColor = FOLDER_COLORS[activeMeta.color]?.hex ?? '#FA8F65';
 
   const analysisCount = activeProject
     ? confirmedItems(activeProject).length +
@@ -240,7 +237,7 @@ export function ProjectWorkspace() {
           <div className="flex h-14 items-center gap-2 px-3 md:hidden">
             <button
               type="button"
-              aria-label="Back to Client Workspace"
+              aria-label="Back to Dashboard"
               onClick={() => setScreen('dashboard')}
               className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/80 text-[#1A1B1F] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1B1F]"
             >
@@ -248,11 +245,6 @@ export function ProjectWorkspace() {
             </button>
 
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-[#1A1B1F]/15"
-                style={{ backgroundColor: folderDotColor }}
-                aria-hidden="true"
-              />
               <span className="truncate text-[15px] font-bold text-[#1A1B1F]">
                 {activeMeta.name}
               </span>
@@ -300,50 +292,22 @@ export function ProjectWorkspace() {
                 BriefReady
               </button>
 
-              <span
-                className="hidden h-5 w-px shrink-0 bg-[#A8C3A8]/70 lg:inline-block"
-                aria-hidden="true"
-              />
-
-              <button
-                type="button"
-                onClick={() => setScreen('landing')}
-                className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-[#1A1B1F] transition-colors hover:bg-white/55 lg:px-3"
-              >
-                <HomeIcon size={15} />
-                <span>Home</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => setScreen('dashboard')}
                 className="br-btn-soft shrink-0 whitespace-nowrap"
               >
                 <ArrowLeftIcon size={14} />
-                <span>Client Workspace</span>
+                <span>Dashboard</span>
               </button>
 
-              <div className="min-w-0 flex-1 pl-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="h-3 w-3 shrink-0 rounded-full ring-1 ring-[#1A1B1F]/15"
-                    style={{ backgroundColor: folderDotColor }}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="truncate text-sm font-bold text-[#1A1B1F]"
-                    title={activeMeta.name}
-                  >
-                    {activeMeta.name}
-                  </span>
-                </div>
-                <p
-                  className="truncate text-xs text-[#43474F]"
-                  title={`Home / Client Dashboard / ${activeClient?.name ?? 'Client'} / ${activeMeta.name}`}
+              <div className="flex min-w-0 flex-1 items-center pl-1">
+                <span
+                  className="truncate text-sm font-bold text-[#1A1B1F]"
+                  title={activeMeta.name}
                 >
-                  Home / Client Dashboard / {activeClient?.name ?? 'Client'} /{' '}
                   {activeMeta.name}
-                </p>
+                </span>
               </div>
             </div>
 
@@ -465,12 +429,10 @@ export function ProjectWorkspace() {
 
       <footer className="mt-8 border-t border-[#D4D5CF] bg-[#F0F0EE]">
         <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-[#43474F]">
-          <span className="font-semibold text-[#1A1B1F]">
-            BriefReady — Clarity Before Creation
-          </span>
+          <span className="font-semibold text-[#1A1B1F]">BriefReady</span>
           <span>
-            Saved only in this browser (not private on a shared device). Always
-            confirm final scope directly with your client.
+            Projects are stored in this browser. Confirm final scope with your
+            client.
           </span>
         </div>
       </footer>

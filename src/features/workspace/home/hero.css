@@ -1,6 +1,6 @@
 /* Header, home page only: a floating pill on the page's grey */
 body:has(.lp) .topbar { padding: 14px clamp(12px, 2.2vw, 30px); border: 0; background: none; pointer-events: none; font-family: var(--font-lp), sans-serif; transition: translate .45s var(--ease); }
-body:has(.lp) .topbar > div { max-width: none; padding: 7px 10px 7px 16px; border: 1px solid #b4b4b0; border-radius: 30px; background: rgb(240 240 238 / .94); pointer-events: auto; }
+body:has(.lp) .topbar > div { max-width: none; padding: 7px 10px 7px 16px; border: 1px solid #b4b4b0; border-radius: 30px; background: rgb(240 240 238); pointer-events: auto; }
 body:has(.lp) .topbar .display { font-family: inherit; font-stretch: 100%; font-size: 18px; font-weight: 700; letter-spacing: -.04em; }
 /* the header sits outside .lp, so the button needs the ink colour here */
 body:has(.lp) .topbar { --lp-ink: #0b0b0b; }

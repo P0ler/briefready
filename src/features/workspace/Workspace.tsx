@@ -38,7 +38,7 @@ function WorkspaceRouter() {
               <a href="#f-loop-title">How it works</a>
               <a href="#o-faq-title">Questions</a>
             </nav>
-            <button type="button" className="lp-cta" onClick={openNewAnalysisFromLanding}><i aria-hidden>↗</i><span>Open the tool</span></button>
+            <button type="button" className="lp-cta" onClick={openNewAnalysisFromLanding}><i aria-hidden>↗</i><span>Open workspace</span></button>
           </div>
         </header>
         <Landing onPaste={pasteFromLanding} onExample={openSampleFromLanding} />

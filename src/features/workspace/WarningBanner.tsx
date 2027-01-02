@@ -74,7 +74,7 @@ export function WarningBanner({
             ) : (
               <ChevronRightIcon size={13} />
             )}
-            Details ({summary.details.length})
+            View details
           </button>
           <button
             type="button"

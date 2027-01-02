@@ -31,24 +31,10 @@ export function SourceHighlighter({
       aria-label={heading}
       className="br-card bg-white px-6 py-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="br-card-title flex items-center gap-2 text-[#1A1B1F]">
-          <FileTextIcon size={16} className="shrink-0 text-[#1A1B1F]" />
-          <span>{heading}</span>
-        </h2>
-        {spans.length > 0 && (
-          <div className="flex items-center gap-3 text-[12.5px] text-[#43474F]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-4 rounded-[2px] border border-[#D4D5CF] bg-[#E2ECE0]" />
-              Confirmed
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-4 rounded-[2px] border border-[#D4D5CF] bg-[#FFF0D9]" />
-              Unclear
-            </span>
-          </div>
-        )}
-      </div>
+      <h2 className="br-card-title flex items-center gap-2 text-[#1A1B1F]">
+        <FileTextIcon size={16} className="shrink-0 text-[#1A1B1F]" />
+        <span>{heading}</span>
+      </h2>
 
       <p className="mt-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-8 text-[#1A1B1F] sm:text-[16px]">
         {segments.map((seg) => {

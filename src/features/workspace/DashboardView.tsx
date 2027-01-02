@@ -138,7 +138,7 @@ export function DashboardView() {
               className="br-dash-outline-pill file-picker cursor-pointer focus-within:ring-2 focus-within:ring-[#1A1B1F] focus-within:ring-offset-2"
             >
               <UploadIcon size={15} />
-              <span className="sr-only sm:not-sr-only">Import backup</span>
+              <span>Import backup</span>
               <input
                 type="file"
                 accept="application/json"

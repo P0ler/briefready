@@ -13,6 +13,14 @@ This directory publishes the frozen **E20-B** unseen generalization evaluation a
 
 Both evaluations use `openai/gpt-oss-120b` and the frozen **v6** corpus (6 synthetic projects, 12 cumulative turns per arm, 118/118 exact evidence quotation occurrences) under [`SCORING_RUBRIC.v4.md`](e20b/SCORING_RUBRIC.v4.md). The final integrated commit on `main` (`35867f1`) matches `9ff27e4` byte-for-byte.
 
+> **Provenance note:** Repository history was rewritten to correct an unintended bot attribution. The frozen evaluation reports, artifacts, and checksums remain unchanged and refer to the original evaluated commits (they were not re-evaluated on the rewritten commits). Original-to-current commit equivalents with identical Git tree hashes:
+>
+> | Evaluation | Original Commit | Current Equivalent | Identical Tree Hash |
+> | --- | --- | --- | --- |
+> | Benchmark v3 | `8ed7b35f935e5790ba85acfa6b66e678f83c9791` | `8ed7b35f935e5790ba85acfa6b66e678f83c9791` *(unchanged)* | `bfc8cb5338be68d545dece772cdd01f79cb5e34f` |
+> | E20-B | `408a804f78b54f6bc331d6f5f88b7eaa3230d967` | `f12bbe0122256268cf1553a3d649343baad20300` | `20a8226813d7373585276cb5d752ff916f4e29cd` |
+> | E23 | `9ff27e4f09ebaa146dbdcfd297f364bebec51a73` | `af5664260a0e2c180b2151132978fbbe6f492e3a` | `f15b1a939459fb2374cef18096b722f765d44218` |
+
 ## E20-B — Unseen Generalization (`e20b/`)
 
 - Summary: [`RESULTS_SUMMARY.e20b.md`](e20b/RESULTS_SUMMARY.e20b.md)
